@@ -7,7 +7,10 @@ import { isFixture, type Item } from '../src/core/types';
 import { VoiceBank } from '../src/core/voices';
 import { applyWithSymmetry, mirrored, partnerOf } from '../src/editor/symmetry';
 import { newDoc, parseDoc } from '../src/persist';
+import { BODY, floorAt, obstaclesOf, slide } from '../src/explore/walk';
+import { itemBox } from '../src/render/collide';
 import { STAGE_IDS, VENUES } from '../src/stages';
+import { DOORS, arrival } from '../src/stages/doors';
 
 const DT = 1 / 60, BPM = 126;
 /** Plays one key on a real stage and hands every frame to `see`. */
@@ -45,7 +48,7 @@ describe('movements', () => {
 });
 
 describe('stages', () => {
-  it.each(STAGE_IDS)('%s has unique ids, fits the light budget and can play every key', (id) => {
+  it.each(STAGE_IDS.filter((id) => !VENUES[id].place))('%s has unique ids, fits the light budget and can play every key', (id) => {
     const { items } = VENUES[id].build(), lights = items.filter((i) => isFixture(i.kind));
     expect(new Set(items.map((i) => i.id)).size).toBe(items.length);
     expect(lights.length).toBeLessThanOrEqual(254);
@@ -103,4 +106,20 @@ describe('symmetry', () => {
     expect(applyWithSymmetry(items, [wing.id], false, (i) => ({ ...i, group: 'x' })).filter((i) => i.group === 'x')).toHaveLength(1);
   });
   it('mirroring twice changes nothing', () => expect(mirrored(mirrored(wing))).toEqual(wing));
+});
+
+describe('walking', () => {
+  const wall = { x: 0, z: 0, hx: 2, hz: 0.2, sin: 0, cos: 1, bottom: 0, top: 3 }, far: [number, number, number, number] = [-99, -99, 99, 99];
+  it('stops at a wall and slides along it', () => { const [x, z] = slide([wall], 0.5, 0.3, 0, far); expect(x).toBeCloseTo(0.5); expect(z).toBeCloseTo(0.2 + BODY); });
+  it('gets out when it starts inside something', () => { const [, z] = slide([wall], 0, 0.05, 0, far); expect(Math.abs(z)).toBeGreaterThanOrEqual(0.2 + BODY - 1e-6); });
+  it('steps onto a low deck but not onto a high one', () => { expect(floorAt([{ ...wall, top: 0.5 }], 0, 0, 0)).toBe(0.5); expect(floorAt([wall], 0, 0, 0)).toBe(0); });
+  it('respects turned boxes', () => { const [x] = slide([{ ...wall, sin: 1, cos: 0 }], 0.3, 1, 0, far); expect(x).toBeCloseTo(0.2 + BODY); });
+  it('every door leads back, and you never arrive inside a wall or another door', () => {
+    for (const id of STAGE_IDS) for (const d of DOORS[id]) {
+      expect(DOORS[d.to].some((b) => b.to === id), `${d.to} back to ${id}`).toBe(true);
+      const a = arrival(d.to, id), v = VENUES[d.to], solid = obstaclesOf(v.build().items, itemBox, v.solid), [x, z] = slide(solid, a.x, a.z, 0, far);
+      expect(Math.hypot(x - a.x, z - a.z), `${id} -> ${d.to}`).toBeLessThan(0.05);
+      for (const q of DOORS[d.to]) expect(Math.hypot(q.x - a.x, q.z - a.z)).toBeGreaterThan(1.5);
+    }
+  });
 });

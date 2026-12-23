@@ -73,11 +73,11 @@ export function TopBar() {
   return (
     <header className="top">
       <h1>Beamkeys</h1>
-      <Segmented label="Mode" value={mode} onChange={(m) => setUi({ mode: m })} options={[['play', t('play')], ['edit', t('edit')]]} />
-      <select aria-label={t('venue')} value={stage} onChange={(e) => { ctl.stopOpening(); goVenue(e.target.value as typeof stage); e.target.blur(); }}>{STAGE_IDS.map((id) => <option key={id} value={id}>{VENUES[id][lang]}</option>)}</select>
+      <Segmented label="Mode" value={mode} onChange={(m) => (m === 'walk' ? ctl.explore() : VENUES[stage].place ? undefined : setUi({ mode: m }))} options={[['walk', t('walk')], ['play', t('play')], ['edit', t('edit')]]} />
+      <select aria-label={t('venue')} value={stage} onChange={(e) => { ctl.stopOpening(); const to = e.target.value as typeof stage; if (VENUES[to].place || mode === 'walk') { ctl.explore(); void ctl.travel(to); } else goVenue(to); e.target.blur(); }}>{STAGE_IDS.map((id) => <option key={id} value={id}>{VENUES[id][lang]}</option>)}</select>
       {mode === 'edit' && <span className="pair"><button disabled={!past} onClick={undo}>{t('undo')}</button><button disabled={!future} onClick={redo}>{t('redo')}</button></span>}
       <span className="space" />
-      {!(mode === 'edit' && tab === 'stage') && <Segmented label={t('camera')} value={camera} onChange={(c) => ctl.setCamera(c)} options={CAMERAS.map((c) => [c, t(c)])} />}
+      {mode !== 'walk' && !(mode === 'edit' && tab === 'stage') && <Segmented label={t('camera')} value={camera} onChange={(c) => ctl.setCamera(c)} options={CAMERAS.map((c) => [c, t(c)])} />}
       <span className="bpm"><input type="number" aria-label="BPM" min={60} max={200} value={bpm} onChange={(e) => { const v = Number(e.target.value); if (v >= 60) setBpm(v); }} /><i>BPM</i><button onPointerDown={tap}>{t('tap')}</button></span>
       <button title={t('soundWhat')} aria-pressed={sound} onClick={() => setUi({ sound: !sound, ...(sound ? { metronome: false } : {}) })}>{t(sound ? 'soundOff' : 'sound')}</button>
       <button className="more-button" aria-expanded={more} onClick={() => setMore(!more)}>{t('more')}</button>

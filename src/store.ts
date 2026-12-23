@@ -8,7 +8,7 @@ import { VENUES, type CameraId } from './stages';
 
 export interface UiState {
   doc: ShowDoc;
-  mode: 'play' | 'edit';
+  mode: 'walk' | 'play' | 'edit';
   tab: 'keys' | 'stage';
   lang: Lang;
   camera: CameraId;
@@ -19,6 +19,10 @@ export interface UiState {
   fullStrobe: boolean;
   recording: boolean;
   opening: boolean;
+  /** Black while a door is being crossed. */
+  fade: boolean;
+  /** The light desk is close enough to sit down at. */
+  nearDesk: boolean;
   /** Shown once, after the first key press, until two keys have been held together. */
   mixHint: boolean;
   /** Mirrors of show state that the UI draws. */
@@ -36,8 +40,11 @@ export interface UiState {
 }
 const lang = ((): Lang => { try { return localStorage.getItem('beamkeys.lang') === 'pt' ? 'pt' : 'en'; } catch { return 'en'; } })();
 
+/** The opening needs a light desk, so a session that ended on the street starts at the festival. */
+function loadPlayable(): ShowDoc { const d = loadLocal(); return !d ? newDoc() : VENUES[d.stage.id].place ? { ...d, stage: VENUES.festival.build() } : d; }
+
 export const useUi = create<UiState>(() => ({
-  doc: loadLocal() ?? newDoc(), mode: 'play', tab: 'keys', lang, camera: 'crowd', keyboard: true, sound: false, metronome: false, quantize: 'off', fullStrobe: false, recording: false, opening: true, mixHint: false,
+  doc: loadPlayable(), fade: false, nearDesk: false, mode: 'play', tab: 'keys', lang, camera: 'crowd', keyboard: true, sound: false, metronome: false, quantize: 'off', fullStrobe: false, recording: false, opening: true, mixHint: false,
   ambience: 0, speed: 1, intensity: 1, editKey: 'KeyQ', selection: [], symmetry: true, snap: true, gizmo: 'move', notice: null, past: [], future: [],
 }));
 export const ui = useUi.getState;
@@ -69,6 +76,8 @@ export const setTakes = (label: string, f: (t: Take[]) => Take[]) => edit(label,
 /** Each venue's own edits survive switching to another venue and back during a session. */
 const visited = new Map<StageId, ShowDoc['stage']>();
 export function goVenue(id: StageId) { const d = ui().doc; if (id === d.stage.id) return; visited.set(d.stage.id, d.stage); setUi({ selection: [] }); edit(`venue ${id}`, (x) => ({ ...x, stage: visited.get(id) ?? VENUES[id].build() })); }
+/** Walking through a door is not an edit: it adds no undo step, and undo never pulls you back through one. */
+export function walkTo(id: StageId) { const s = ui(), d = s.doc; visited.set(d.stage.id, d.stage); setUi({ selection: [], past: [], future: [], doc: { ...d, stage: visited.get(id) ?? VENUES[id].build() } }); }
 export const resetStage = () => { setUi({ selection: [] }); edit('reset stage', (d) => ({ ...d, stage: VENUES[d.stage.id].build() })); };
 const tapper = new TapTempo();
 export const tap = () => { const b = tapper.tap(performance.now() / 1000); if (b) setBpm(b); };

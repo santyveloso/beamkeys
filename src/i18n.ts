@@ -1,6 +1,7 @@
 /** English first, European Portuguese as an option. */
 export type Lang = 'en' | 'pt';
 const T = {
+  walk: ['Explore', 'Explorar'], walkHint: ['WASD to walk, drag or click to look around. Doors lead somewhere.', 'WASD para andar, clica ou arrasta para olhar. As portas vão dar a algum lado.'], walkHintDesk: ['Walk up to the light desk to play it', 'Vai até à mesa de luzes para a tocares'], sitDown: ['Play the lights', 'Tocar as luzes'],
   play: ['Play', 'Tocar'], edit: ['Edit', 'Editar'], hold: ['Hold keys together: try W + D + C', 'Junta teclas: experimenta W + D + C'], mix: ['Now hold W + D + C together', 'Agora mantém W + D + C ao mesmo tempo'],
   opening: ['Press any key to take over', 'Carrega numa tecla para assumires o controlo'],
   shiftHint: ['Shift + key keeps it on', 'Shift + tecla deixa-a ligada'], ambiences: ['Ambience', 'Ambiente'], movement: ['Movement', 'Movimento'], light: ['Light', 'Luz'], effects: ['Effects', 'Efeitos'],
@@ -23,7 +24,7 @@ const T = {
   beam: ['Beam', 'Beam'], spot: ['Spot', 'Spot'], wash: ['Wash', 'Wash'], strobe: ['Strobe', 'Strobe'], blinder: ['Blinder', 'Blinder'], laser: ['Laser', 'Laser'], flame: ['Flame', 'Chama'], co2: ['CO₂', 'CO₂'], spark: ['Sparks', 'Faíscas'], confetti: ['Confetti', 'Confetti'], firework: ['Fireworks', 'Fogo de artifício'], truss: ['Truss', 'Treliça'], screen: ['LED screen', 'Ecrã LED'], deck: ['Deck', 'Estrado'], speaker: ['Speakers', 'Colunas'], barrier: ['Barrier', 'Barreira'], booth: ['DJ booth', 'Cabine DJ'], wall: ['Wall', 'Parede'], leg: ['Leg', 'Perna'],
 } as const satisfies Record<string, readonly [string, string]>;
 const GROUPS: Record<string, readonly [string, string]> = {
-  ribs: ['Arches', 'Arcos'], wings: ['Side wings', 'Asas laterais'], floor: ['Floor', 'Chão'], riser: ['Risers', 'Estrados altos'], ceiling: ['Ceiling', 'Teto'], side: ['Sides', 'Lados'], spots: ['Spots', 'Spots'], washes: ['Washes', 'Washes'], strobes: ['Strobes', 'Strobes'], blinders: ['Blinders', 'Blinders'], lasers: ['Lasers', 'Lasers'],
+  ribs: ['Arches', 'Arcos'], 'hourglass-up': ['Hourglass, up', 'Ampulheta, cima'], 'hourglass-down': ['Hourglass, down', 'Ampulheta, baixo'], corners: ['Corners', 'Cantos'], rain: ['Rain', 'Chuva'], 'rain-cross': ['Rain, crossed', 'Chuva cruzada'], walls: ['Walls', 'Paredes'], feet: ['Arch feet', 'Pés dos arcos'], crown: ['Arch tops', 'Topo dos arcos'], 'mirror-ball': ['Mirror ball', 'Bola de espelhos'], 'small-balls': ['Small balls', 'Bolas pequenas'], wings: ['Side wings', 'Asas laterais'], floor: ['Floor', 'Chão'], riser: ['Risers', 'Estrados altos'], ceiling: ['Ceiling', 'Teto'], side: ['Sides', 'Lados'], spots: ['Spots', 'Spots'], washes: ['Washes', 'Washes'], strobes: ['Strobes', 'Strobes'], blinders: ['Blinders', 'Blinders'], lasers: ['Lasers', 'Lasers'],
   'towers-light': ['Towers', 'Torres'], 'bstage-light': ['B-stage', 'Palco B'], flames: ['Flames', 'Chamas'], co2: ['CO₂', 'CO₂'], sparks: ['Sparks', 'Faíscas'], confetti: ['Confetti', 'Confetti'], fireworks: ['Fireworks', 'Fogo de artifício'], beams: ['Added beams', 'Beams novos'],
 };
 /** Group ids are part of the file format; people see a proper name. */

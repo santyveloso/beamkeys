@@ -29,7 +29,7 @@ export class CameraRig {
   update(dt: number, time: number, venue: Venue, kick: number) {
     if (this.manual) return;
     const s = venue.cameras[this.shot], n = (f: number, p: number) => Math.sin(time * f + p) * 0.6 + Math.sin(time * f * 2.3 + p * 1.7) * 0.4;
-    const scale = venue.id === 'club' ? 0.35 : 1;
+    const scale = venue.room && venue.room.half < 14 ? (venue.room.half < 5 ? 0.1 : 0.35) : 1;
     this.pos.set(...s.pos);
     this.b.set(...s.look);
     if (this.shot === 'drone') {

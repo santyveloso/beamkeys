@@ -5,6 +5,7 @@ import type { Mixer } from '../core/mixer';
 import { paletteColor } from '../core/palettes';
 import type { Item, RGB } from '../core/types';
 import type { Venue } from '../stages';
+import { DOORS } from '../stages/doors';
 import { alongTruss, quatOf } from '../stages/kit';
 import { FINISH, ModelBuilder } from './builder';
 import { createLitMaterial, type Uniforms } from './lit';
@@ -15,7 +16,7 @@ import { createScreenMaterial } from './visuals';
 const geo = new Map<string, THREE.BufferGeometry>();
 const shape = (key: string, make: () => THREE.BufferGeometry) => { let g = geo.get(key); if (!g) geo.set(key, (g = make())); return g; };
 
-interface HeadSlot { light: number; mount: THREE.Quaternion; inv: THREE.Quaternion; pos: THREE.Vector3; pan: number; yoke: THREE.InstancedMesh; body: THREE.InstancedMesh; slot: number }
+interface HeadSlot { /** A reflection, not a lamp: no body. */ bare: boolean; light: number; mount: THREE.Quaternion; inv: THREE.Quaternion; pos: THREE.Vector3; pan: number; yoke: THREE.InstancedMesh; body: THREE.InstancedMesh; slot: number }
 
 export class World {
   /** Opaque objects; `casters` is the simple subset that throws shadows. */
@@ -37,8 +38,12 @@ export class World {
   private dj: THREE.Mesh | null = null;
   private djBase = new THREE.Vector3();
   private root = new THREE.Group();
-  private strips: { mesh: THREE.InstancedMesh; at: number[]; gain: number[] } | null = null;
+  private strips: { mesh: THREE.InstancedMesh; at: number[]; gain: number[]; cell: Int16Array } | null = null;
+  /** LED lines light their surroundings through a handful of merged sources. */
+  readonly stripLamps: { x: number; y: number; z: number; radius: number; r: number; g: number; b: number; n: number }[] = [];
   private media = new Map<string, THREE.Texture>();
+  /** Fixed light sources that belong to the place. */
+  readonly lamps: { x: number; y: number; z: number; radius: number; r: number; g: number; b: number }[] = [];
 
   constructor(private shared: Uniforms) {
     this.lit = createLitMaterial(shared);
@@ -98,7 +103,8 @@ export class World {
     this.ribbons(by('truss', 'ribbon'), tape, at, gain);
     for (const w of by('wall', 'grid')) latticeLines(w, tape, at, gain);
     this.strips = null;
-    if (tape.length) { const m = this.instanced(shape('tape', () => M.panel({ c: 0.02, rough: 0.5, metal: 0, emit: 1 })), tape.length, this.glowing); tape.forEach((x, i) => m.setMatrixAt(i, x)); this.strips = { mesh: m, at, gain }; }
+    this.stripLamps.length = 0;
+    if (tape.length) { const m = this.instanced(shape('tape', () => M.panel({ c: 0.02, rough: 0.5, metal: 0, emit: 1 })), tape.length, this.glowing); tape.forEach((x, i) => m.setMatrixAt(i, x)); this.strips = { mesh: m, at, gain, cell: this.groupStrips(tape, gain) }; }
 
     const cube = shape('cube', () => M.panel({ c: 0.024, rough: 0.6, metal: 0 }));
     place(by('deck'), cube, this.casters, (i) => i.s);
@@ -156,11 +162,29 @@ export class World {
     this.buildVenue(venue);
   }
 
+  private groupStrips(tape: THREE.Matrix4[], gain: number[]) {
+    const cell = new Int16Array(tape.length).fill(-1), p = new THREE.Vector3(), box = new THREE.Box3();
+    tape.forEach((m, i) => { if (gain[i] > 1) box.expandByPoint(p.setFromMatrixPosition(m)); });
+    if (box.isEmpty()) return cell;
+    const size = box.getSize(new THREE.Vector3()), step = Math.max(3.6, Math.sqrt((Math.max(size.x, 1) * Math.max(size.z, 1)) / 7)), keys = new Map<string, number>();
+    tape.forEach((m, i) => {
+      if (gain[i] <= 1) return;
+      p.setFromMatrixPosition(m);
+      const key = `${Math.floor((p.x - box.min.x) / step)}:${Math.floor((p.z - box.min.z) / step)}`;
+      let k = keys.get(key);
+      if (k === undefined) { k = keys.size; keys.set(key, k); this.stripLamps.push({ x: 0, y: 0, z: 0, radius: 1.3, r: 0, g: 0, b: 0, n: 0 }); }
+      const l = this.stripLamps[k], w = 1 / ++l.n;
+      l.x += (p.x - l.x) * w; l.y += (p.y - l.y) * w; l.z += (p.z - l.z) * w;
+      cell[i] = k;
+    });
+    return cell;
+  }
+
   /** Black band with a line of light along both edges. */
   private ribbons(list: Item[], tape: THREE.Matrix4[], at: number[], gain: number[]) {
     const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), band: THREE.Matrix4[] = [];
     list.forEach((t, k) => {
-      const n = Math.max(2, Math.round(t.s[0] / 0.35)), len = (t.s[0] / n) * 1.06, h = t.s[2] / 2;
+      const turn = (t.s[1] * Math.PI) / 180, step = turn ? Math.min(0.35, (t.s[0] / turn) * 0.05) : 0.35, n = Math.max(2, Math.round(t.s[0] / step)), len = (t.s[0] / n) * 1.06, h = t.s[2] / 2;
       for (let i = 0; i < n; i++) {
         alongTruss(t, (i + 0.5) / n, pos, quat);
         band.push(new THREE.Matrix4().compose(pos, quat, new THREE.Vector3(len, 0.12, t.s[2])));
@@ -178,15 +202,15 @@ export class World {
     this.lensPos = new Float32Array(n * 3);
     this.lensDir = new Float32Array(n * 3);
     for (const wash of [false, true]) {
-      const list = mixer.items.map((it, light) => ({ it, light })).filter(({ it }) => (wash ? it.kind === 'wash' : it.kind === 'beam' || it.kind === 'spot'));
+      const list = mixer.items.map((it, light) => ({ it, light })).filter(({ it }) => (wash ? it.kind === 'wash' : it.kind === 'beam' || it.kind === 'spot')), hidden = new THREE.Matrix4().makeScale(0, 0, 0);
       if (!list.length) continue;
       const base = this.instanced(shape('base', M.headBase), list.length, this.lit), yoke = this.instanced(shape('yoke', M.headYoke), list.length, this.lit);
       const body = this.instanced(shape(wash ? 'wash' : 'head', () => M.headBody(wash)), list.length, this.glowing);
       this.dynamic.push(yoke, body);
       list.forEach(({ it, light }, slot) => {
         const mount = quatOf(it.r).clone(), pos = new THREE.Vector3(...it.p);
-        base.setMatrixAt(slot, m.compose(pos, mount, one));
-        this.heads.push({ light, mount, inv: mount.clone().invert(), pos, pan: 0, yoke, body, slot });
+        base.setMatrixAt(slot, it.content === 'mirror' ? hidden : m.compose(pos, mount, one));
+        this.heads.push({ bare: it.content === 'mirror', light, mount, inv: mount.clone().invert(), pos, pan: 0, yoke, body, slot });
       });
     }
     for (const [kind, make] of [['strobe', M.strobe], ['blinder', M.blinder], ['laser', M.laserBox]] as const) {
@@ -218,10 +242,12 @@ export class World {
     const [x0, z0, x1, z1] = v.mirror.rect;
     flat(x0, z0, x1, z1, v.mirror.y + 0.004, 0.018, 0.42, this.mirror);
     if (v.ground === 'field') flat(-240, -160, 240, 200, 0, [0.028, 0.032, 0.017], 0.95, this.matte);
+    else if (v.ground === 'street') flat(-60, -90, 60, 60, -0.02, 0.05, 0.8, this.matte);
     else if (v.mirror.y > 0) flat(-60, -40, 60, 90, 0, 0.05, 0.55, this.lit);
     const b = new ModelBuilder();
     const r = v.room;
-    if (!r) {
+    if (v.ground === 'street') { /* The street draws its own surroundings. */ }
+    else if (!r) {
       // Distant tree line and two delay towers in the field.
       for (let i = 0; i < 90; i++) {
         const a = -0.35 + (i / 89) * (Math.PI + 0.7), R = 120 + hash(i, 1) * 18, h = 3.5 + hash(i, 2) * 4;
@@ -232,6 +258,12 @@ export class World {
         for (let y = 1; y < 10; y += 2) for (const d of [-1, 1]) b.tube([s * 23 - 1, y, 33 + d], [s * 23 + 1, y + 2, 33 + d], 0.03, FINISH.alu).tube([s * 23 + d, y, 32], [s * 23 + d, y + 2, 34], 0.03, FINISH.alu);
         for (let n = 0; n < 8; n++) b.box(1.3, 0.34, 0.55, FINISH.black, [s * 23, 9.6 - n * 0.36, 34.4], [0.02 * n, 0, 0]);
       }
+    } else if (r.style === 'vault') { /* Brick by brick, in the venue's own file. */
+    } else if (r.style === 'plain') {
+      const wall = { c: r.wall ?? 0.03, rough: 0.85, metal: 0 }, L = r.front - r.back, mid = (r.front + r.back) / 2;
+      if (!r.open) b.add(new THREE.BoxGeometry(2 * r.half, 0.2, L), wall, [0, r.height + 0.1, mid]);
+      for (const s of [-1, 1]) b.add(new THREE.BoxGeometry(0.2, r.height, L), wall, [s * (r.half + 0.1), r.height / 2, mid]);
+      for (const [z, s] of [[r.back, -1], [r.front, 1]]) b.add(new THREE.BoxGeometry(2 * r.half + 0.4, r.height, 0.2), wall, [0, r.height / 2, z + s * 0.1]);
     } else if (r.style === 'hall') {
       const wall = { c: 0.03, rough: 0.9, metal: 0 } as const, L = r.front - r.back, mid = (r.front + r.back) / 2, big = r.height > 14, gap = big ? 6 : 4.8;
       b.add(new THREE.BoxGeometry(2 * r.half, 0.4, L), wall, [0, r.height + 0.2, mid]);
@@ -272,11 +304,34 @@ export class World {
       for (let z = r.back + 4; z < r.front; z += 6) b.box(2 * r.half, 0.42, 0.45, con, [0, r.height - 0.21, z], undefined, 0.03);
       b.add(new THREE.BoxGeometry(2 * r.half, r.height, 0.3), con, [0, r.height / 2, r.back]).add(new THREE.BoxGeometry(2 * r.half, r.height, 0.3), con, [0, r.height / 2, r.front]);
     }
-    const shell = new THREE.Mesh(b.build(), v.room?.style === 'club' ? this.lit : this.matte);
+    this.furnish(v, b);
+    const shell = new THREE.Mesh(b.build(), ['club', 'plain', 'vault'].includes(v.room?.style ?? '') ? this.lit : this.matte);
     shell.frustumCulled = false;
     shell.renderOrder = 6;
     this.shell = shell;
     this.root.add(shell);
+  }
+
+  /** Doors, furniture, signs and lamps of the place. */
+  private furnish(v: Venue, b: ModelBuilder) {
+    this.lamps.length = 0;
+    const shine: { m: THREE.Matrix4; c: [number, number, number] }[] = [], Y = Math.PI / 180;
+    const glow = (p: RGB, size: RGB, ry: number, c: RGB, rx = 0) => { shine.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry * Y, 0, 'YXZ')), new THREE.Vector3(...size)), c }); };
+    const sign = (text: string, p: RGB, ry: number, w: number, h: number, color: string, gain: number) => { const m = neonSign(text, w, h, color, gain); m.position.set(...p); m.rotation.y = ry * Y; m.renderOrder = 7; this.root.add(m); };
+    const lamp = (p: RGB, c: RGB, radius: number) => { this.lamps.push({ x: p[0], y: p[1], z: p[2], radius, r: c[0], g: c[1], b: c[2] }); };
+    v.decor?.({ b, glow, sign, lamp });
+    for (const d of DOORS[v.id]) if (!d.own) {
+      const a = d.n * Y, nx = Math.sin(a), nz = Math.cos(a), at = (side: number, y: number, out: number): RGB => [d.x + nz * side + nx * out, y, d.z - nx * side + nz * out];
+      for (const s of [-1, 1]) b.box(0.14, 2.3, 0.3, FINISH.darkAlu, at(s * 0.72, 1.15, 0), [0, a, 0]);
+      b.box(1.58, 0.14, 0.3, FINISH.darkAlu, at(0, 2.36, 0), [0, a, 0]).box(1.3, 2.3, 0.08, { c: 0.02, rough: 0.5, metal: 0.2 }, at(0, 1.15, -0.06), [0, a, 0]);
+      b.tube(at(-0.45, 1.05, 0.08), at(0.45, 1.05, 0.08), 0.025, FINISH.steel, 8);
+      sign('EXIT', at(0, 2.62, 0.1), d.n, 0.62, 0.24, '#5dffb0', 1.6);
+      this.lamps.push({ x: d.x + nx * 0.5, y: 2.5, z: d.z + nz * 0.5, radius: 0.4, r: 0.12, g: 0.6, b: 0.32 });
+    }
+    if (shine.length) {
+      const m = this.instanced(shape('tape', () => M.panel({ c: 0.02, rough: 0.5, metal: 0, emit: 1 })), shine.length, this.glowing), e = m.geometry.getAttribute('iEmit') as THREE.InstancedBufferAttribute;
+      shine.forEach((x, i) => { m.setMatrixAt(i, x.m); e.setXYZ(i, ...x.c); });
+    }
   }
 
   hasMedia(key: string) { return this.media.has(key); }
@@ -299,10 +354,13 @@ export class World {
   private updateStrips(mixer: Mixer, beat: number, ambience: number) {
     if (!this.strips) return;
     const a = this.strips.mesh.geometry.getAttribute('iEmit') as THREE.InstancedBufferAttribute, c: RGB = [0, 0, 0];
+    for (const q of this.stripLamps) q.r = q.g = q.b = 0;
     this.strips.at.forEach((t, i) => {
       const x = t * 0.8 - beat * 0.5, w = Math.exp(-(1 - (x - Math.floor(x))) * 5), l = mixer.gate * (0.1 + 0.16 * mixer.energy + 1.5 * mixer.energy * w) * this.strips!.gain[i];
       paletteColor(ambience, t * 0.3 + beat * 0.02, c);
       a.setXYZ(i, c[0] * l, c[1] * l, c[2] * l);
+      const q = this.stripLamps[this.strips!.cell[i]];
+      if (q) { q.r += c[0] * l * 0.013; q.g += c[1] * l * 0.013; q.b += c[2] * l * 0.013; }
     });
     a.needsUpdate = true;
   }
@@ -310,7 +368,7 @@ export class World {
   update(mixer: Mixer, beat: number, ambience: number) {
     this.updateStrips(mixer, beat, ambience);
     const d = new THREE.Vector3(), q = new THREE.Quaternion(), qt = new THREE.Quaternion(), m = new THREE.Matrix4(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
-    const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
+    const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), none = new THREE.Vector3(0, 0, 0);
     for (const h of this.heads) {
       const i = h.light, cp = Math.cos(mixer.pitch[i]);
       d.set(Math.sin(mixer.yaw[i]) * cp, Math.sin(mixer.pitch[i]), Math.cos(mixer.yaw[i]) * cp);
@@ -324,10 +382,10 @@ export class World {
       if (Math.abs(other - h.pan) < Math.abs(pan - h.pan)) { pan = other; tilt = -tilt; }
       h.pan = pan;
       q.setFromAxisAngle(Y, pan).premultiply(h.mount);
-      h.yoke.setMatrixAt(h.slot, m.compose(h.pos, q, one));
-      p.set(0, -M.HEAD_DROP, 0).applyQuaternion(h.mount).add(h.pos);
+      h.yoke.setMatrixAt(h.slot, m.compose(h.pos, q, h.bare ? none : one));
+      p.set(0, h.bare ? 0 : -M.HEAD_DROP, 0).applyQuaternion(h.mount).add(h.pos);
       q.multiply(qt.setFromAxisAngle(X, Math.PI / 2 - tilt));
-      h.body.setMatrixAt(h.slot, m.compose(p, q, one));
+      h.body.setMatrixAt(h.slot, m.compose(p, q, h.bare ? none : one));
       const o = i * 3;
       this.lensPos[o] = p.x + this.lensDir[o] * M.LENS_AHEAD; this.lensPos[o + 1] = p.y + this.lensDir[o + 1] * M.LENS_AHEAD; this.lensPos[o + 2] = p.z + this.lensDir[o + 2] * M.LENS_AHEAD;
       this.emit(h.body, h.slot, mixer, i, 9);
@@ -385,4 +443,19 @@ function latticeLines(w: Item, tape: THREE.Matrix4[], at: number[], gain: number
       if (e > 0) for (const c of [-1, 1]) for (let j = 0; j < ny; j++) put((c * f.a) / 2 - c * 0.04, (j + 0.5) * cy - f.b / 2, 0, 1, cy * 0.78, 0.05, 4);
     }
   }
+}
+
+/** Tube lettering drawn once into a texture: a white-hot core inside a coloured halo. */
+function neonSign(text: string, w: number, h: number, color: string, gain: number) {
+  const H = 160, W = Math.round((H * w) / h), c = document.createElement('canvas'), g = c.getContext('2d')!;
+  c.width = W; c.height = H;
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `600 ${H * 0.62}px "Archivo Variable", sans-serif`;
+  const fit = Math.min(1, (W * 0.92) / g.measureText(text).width);
+  g.translate(W / 2, H / 2); g.scale(fit, fit);
+  g.shadowColor = color; g.shadowBlur = 26; g.fillStyle = color; g.fillText(text, 0, 4); g.shadowBlur = 8; g.fillText(text, 0, 4);
+  const tex = new THREE.CanvasTexture(c), k = new THREE.Color(color);
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: { value: tex }, uC: { value: new THREE.Vector3(k.r, k.g, k.b).multiplyScalar(gain) } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform sampler2D uT; uniform vec3 uC; varying vec2 vUv; void main() { float a = texture2D(uT, vUv).a; gl_FragColor = vec4(uC * (a * a + 0.6 * smoothstep(0.8, 1.0, a)), 1.0); }' });
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
 }

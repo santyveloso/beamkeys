@@ -6,9 +6,12 @@ import { OPENING, OPENING_LENGTH } from './core/opening';
 import { AMBIENCES } from './core/palettes';
 import { StageEditor } from './editor/stageEditor';
 import { getMedia } from './persist';
+import { Walker } from './explore/walker';
 import { Show } from './show';
+import { VENUES } from './stages';
+import type { StageId } from './core/types';
 import type { CameraId } from './stages';
-import { addTake, isPlayable, redo, setUi, ui, undo, useUi } from './store';
+import { addTake, isPlayable, redo, setUi, ui, undo, useUi, walkTo } from './store';
 
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3];
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && !['checkbox', 'range', 'color', 'button', 'file'].includes(t.type)));
@@ -16,6 +19,9 @@ const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isConte
 export class Controller {
   readonly show: Show;
   readonly editor: StageEditor;
+  readonly walker: Walker;
+  private from: StageId | undefined;
+  private travelling = false;
   readonly sound = new Sound();
   /** On-screen keys register here and are lit directly, without going through React. */
   readonly keyEls = new Map<string, HTMLElement>();
@@ -35,13 +41,15 @@ export class Controller {
   constructor(canvas: HTMLCanvasElement) {
     this.show = new Show(canvas, ui().doc);
     this.editor = new StageEditor(this.show.engine, canvas);
+    this.walker = new Walker(this.show.engine, canvas);
+    this.walker.onDoor = (to) => void this.travel(to);
     this.show.engine.particles.onSound = (k, x) => this.sound.play(k, x);
     this.show.onBeat = (b) => this.sound.tick(b % 4 === 0);
     this.off.push(useUi.subscribe((s, p) => this.sync(s, p)));
     const on = <K extends keyof WindowEventMap>(t: K, f: (e: WindowEventMap[K]) => void) => { addEventListener(t, f); this.off.push(() => removeEventListener(t, f)); };
     on('keydown', (e) => this.keyDown(e));
     on('keyup', (e) => this.keyUp(e));
-    on('blur', () => this.show.allUp('live'));
+    on('blur', () => { this.show.allUp('live'); this.walker.release(); });
     on('resize', () => this.resize());
     const vis = () => { if (document.hidden) this.show.allUp('live'); this.last = 0; };
     document.addEventListener('visibilitychange', vis);
@@ -50,7 +58,7 @@ export class Controller {
     void this.loadMedia();
     this.raf = requestAnimationFrame(this.frame);
   }
-  dispose() { cancelAnimationFrame(this.raf); this.off.forEach((f) => f()); this.editor.dispose(); this.sound.disable(); this.show.engine.dispose(); }
+  dispose() { cancelAnimationFrame(this.raf); this.off.forEach((f) => f()); this.editor.dispose(); this.walker.dispose(); this.sound.disable(); this.show.engine.dispose(); }
 
   private resize() { this.show.engine.setSize(innerWidth, innerHeight, devicePixelRatio, this.pixels); }
 
@@ -69,7 +77,9 @@ export class Controller {
       if (s.mixHint) setUi({ mixHint: false });
       this.stopOpening();
       this.editor.setActive(s.mode === 'edit' && s.tab === 'stage');
-      if (!(s.mode === 'edit' && s.tab === 'stage')) show.engine.rig.go(s.camera);
+      if (s.mode === 'walk' && p.mode !== 'walk') { show.allUp('live'); if (this.dirty !== 'stage') this.walker.load(show.engine.venue, s.doc.stage.items, this.from); }
+      this.walker.setActive(s.mode === 'walk');
+      if (s.mode !== 'walk' && !(s.mode === 'edit' && s.tab === 'stage')) show.engine.rig.go(s.camera);
     }
     if (s.selection !== p.selection || s.gizmo !== p.gizmo || s.snap !== p.snap) this.editor.refresh();
     if (s.sound !== p.sound) { if (s.sound) this.sound.enable(); else this.sound.disable(); }
@@ -78,6 +88,25 @@ export class Controller {
     show.safeStrobe = !s.fullStrobe;
     show.speed = s.speed;
     show.intensity = s.intensity;
+  }
+
+  // ---- Walking ----
+  explore() { this.stopOpening(); setUi({ mode: 'walk' }); }
+  /** Sit down at the light desk of this place. */
+  sit() { setUi({ mode: 'play', camera: 'stage', nearDesk: false }); }
+  /** Fade out, swap the place while the screen is black, fade in on the other side of the door. */
+  async travel(to: StageId) {
+    if (this.travelling) return;
+    this.travelling = true;
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    setUi({ fade: true, nearDesk: false });
+    await wait(280);
+    this.from = ui().doc.stage.id;
+    this.show.allUp();
+    walkTo(to);
+    await wait(120);
+    setUi({ fade: false });
+    this.travelling = false;
   }
 
   // ---- Opening ----
@@ -121,13 +150,20 @@ export class Controller {
     }
     if (e.altKey && !isPlayable(e.code)) return;
     if (e.key.length === 1 && /^\p{L}$/u.test(e.key)) this.onLetter?.(e.code, e.key.toUpperCase());
+    if (s.mode === 'walk') {
+      if (e.code === 'KeyE' && s.nearDesk) { e.preventDefault(); this.sit(); return; }
+      if (e.code === 'Escape' || e.code === 'Tab') { e.preventDefault(); if (!e.repeat && !VENUES[s.doc.stage.id].place) this.sit(); return; }
+      if (!this.travelling && this.walker.key(e.code, true)) e.preventDefault();
+      if (AMBIENCE_KEYS.includes(e.code) && !e.repeat) this.show.down(e.code);
+      return;
+    }
     switch (e.code) {
       case 'Tab':
         if (e.shiftKey) return; // Shift+Tab still moves the focus, for keyboard and screen-reader users.
         e.preventDefault();
         if (!e.repeat) { this.show.allUp('live'); setUi({ mode: s.mode === 'play' ? 'edit' : 'play' }); }
         return;
-      case 'Escape': if (s.selection.length) setUi({ selection: [] }); else if (s.mode === 'edit') setUi({ mode: 'play' }); else this.stopOpening(); return;
+      case 'Escape': if (s.selection.length) setUi({ selection: [] }); else if (s.mode === 'edit') setUi({ mode: 'play' }); else if (s.opening) this.stopOpening(); else this.explore(); return;
       case 'Enter': if (e.target instanceof HTMLButtonElement) return; e.preventDefault(); if (!e.repeat) this.toggleRecord(); return;
       case 'ArrowLeft': case 'ArrowRight': case 'ArrowUp': case 'ArrowDown': {
         if (e.target instanceof HTMLInputElement) return;
@@ -152,6 +188,7 @@ export class Controller {
   private keyUp(e: KeyboardEvent) {
     // macOS never reports the release of keys held together with Cmd, so let everything go.
     if (e.key === 'Meta') this.show.releaseUnlatched();
+    this.walker.key(e.code, false);
     if (e.code === BLACKOUT_KEY || isPlayable(e.code)) this.release(e.code);
   }
 
@@ -194,11 +231,13 @@ export class Controller {
     this.raf = requestAnimationFrame(this.frame);
     const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 1 / 60;
     this.last = now;
-    if (this.dirty === 'stage') { this.show.loadStage(); this.editor.reset(); void this.loadMedia(); }
+    if (this.dirty === 'stage') { this.show.loadStage(); this.editor.reset(); void this.loadMedia(); this.walker.load(this.show.engine.venue, ui().doc.stage.items, this.from); if (ui().mode === 'walk') this.show.engine.rig.manual = true; }
     else if (this.dirty === 'items') { this.show.refreshStage(); this.editor.refresh(); void this.loadMedia(); }
     this.dirty = 'none';
     this.runOpening(dt);
     this.editor.update();
+    if (!this.travelling) this.walker.update(dt);
+    if (this.walker.active && this.walker.nearDesk !== ui().nearDesk) setUi({ nearDesk: this.walker.nearDesk });
     this.show.frame(dt);
     this.drawKeys();
     this.adapt(dt);

@@ -139,6 +139,9 @@ export class Engine {
     this.rig.camera.updateProjectionMatrix();
   }
 
+  /** Low rooms where everything is close: shorter lasers, thinner haze sheets, people in the reflections. */
+  private get small() { return !!this.venue.room && this.venue.room.half < 10; }
+
   /** Rebuilds the scene from the item list. Called on stage changes and after edits. */
   setStage(id: StageId, items: readonly Item[], mixer: Mixer) {
     const v = (this.venue = VENUES[id]);
@@ -152,7 +155,7 @@ export class Engine {
     this.floorKey = floor;
     this.particles.setItems(items, (i) => { const d = new THREE.Vector3(0, 1, 0).applyQuaternion(quatOf(i.r)); return [d.x, d.y, d.z]; });
     this.lastAim.fill(99);
-    this.shared.uStageBox.value.set(v.rig.cx, v.rig.cz + (v.room ? 8 : 4), v.room?.style === 'club' ? 12 : 26, v.mirror.y);
+    this.shared.uStageBox.value.set(v.rig.cx, v.rig.cz + (v.room ? 8 : 4), this.small ? 12 : 26, v.mirror.y);
     this.shared.uWet.value = v.mirror.wet;
     this.shared.uHaze.value = v.haze;
     this.post.upsample.uniforms.uFog.value = v.fog;
@@ -177,7 +180,7 @@ export class Engine {
     r.info.reset();
     s.uTime.value = f.time;
     s.uBeat.value = f.beat;
-    s.uEnergy.value = mixer.energy;
+    s.uEnergy.value = this.venue.place ? 0 : mixer.energy; // Nobody dances in the street.
     this.rig.update(f.dt, f.time, this.venue, mixer.total);
     cam.updateMatrixWorld();
     this.world.update(mixer, f.beat, f.ambience);
@@ -276,12 +279,14 @@ export class Engine {
     this.flares.commit();
     const pts = this.points;
     pts.length = 0;
-    this.particles.collectLights(pts, 14, time);
+    for (const l of this.world.lamps.length > 14 ? this.nearLamps(14) : this.world.lamps) pts.push(l);
+    for (const l of this.world.stripLamps) if (pts.length < 16) pts.push(l);
+    this.particles.collectLights(pts, MAX_POINTS - 2, time);
     for (const z of zones.values()) if (pts.length < MAX_POINTS) pts.push({ ...z, x: z.x / z.n, y: z.y / z.n, z: z.z / z.n });
     pts.forEach((q, i) => { this.pointPos.set([q.x, q.y, q.z, q.radius], i * 4); this.pointCol.set([q.r, q.g, q.b], i * 3); });
     this.shared.uPointCount.value = pts.length;
     // Bounce: a small share of all the light comes back from floor, smoke and structure.
-    const m = Math.max(1, mixer.lights.length), club = this.venue.room?.style === 'club' ? 0.8 : this.venue.room?.style === 'hall' ? 2.4 : 1, a = this.shared.uAmbient.value as THREE.Vector3, k = 0.2 * club;
+    const m = Math.max(1, mixer.lights.length), club = this.small ? 0.8 : this.venue.room?.style === 'hall' ? 2.4 : 1, a = this.shared.uAmbient.value as THREE.Vector3, k = 0.2 * club;
     let fr = 0, fg = 0, fb = 0;
     for (const q of pts) { fr += q.r * 0.00009; fg += q.g * 0.00009; fb += q.b * 0.00009; }
     a.set((ar / m) * k + 0.006 + fr, (ag / m) * k + 0.0065 + fg + this.laserLight, (ab / m) * k + 0.009 + fb);
@@ -289,6 +294,9 @@ export class Engine {
     (this.shared.uFogColor.value as THREE.Vector3).copy(a).multiplyScalar(this.venue.room ? 0.15 : 0.07);
     mixer.extraLight = this.particles.glow();
   }
+
+  /** A street has more lamps than one frame can afford, so the closest ones win. */
+  private nearLamps(n: number) { const c = this.rig.camera.position; return [...this.world.lamps].sort((a, b) => (a.x - c.x) ** 2 + (a.z - c.z) ** 2 - (b.x - c.x) ** 2 - (b.z - c.z) ** 2).slice(0, n); }
 
   private updateLasers({ voices, mixer, ambience, intensity }: FrameInput, gate: number) {
     const L = this.lasers, V = this.veils, up = new THREE.Vector3(), right = new THREE.Vector3(), d = new THREE.Vector3(), prev = new THREE.Vector3();
@@ -312,7 +320,7 @@ export class Engine {
         for (let j = 0; j <= n; j++) {
           const a = tunnel ? (j / n) * TAU + roll : (j / n - 0.5) * 2 * spread, s1 = tunnel ? Math.sin(spread) * Math.cos(a) : Math.sin(a) * Math.cos(roll), s2 = tunnel ? Math.sin(spread) * Math.sin(a) : Math.sin(a) * Math.sin(roll), f = tunnel ? Math.cos(spread) : Math.cos(a);
           d.set(cx * f + right.x * s1 + up.x * s2, cy * f + right.y * s1 + up.y * s2, cz * f + right.z * s1 + up.z * s2);
-          const max = this.venue.room?.style === 'club' ? 40 : 85, len = this.colliders.cast(x, y, z, d.x, d.y, d.z, max);
+          const max = this.small ? 40 : 85, len = this.colliders.cast(x, y, z, d.x, d.y, d.z, max);
           if (!(tunnel && j === n) && L.count < L.capacity) {
             L.arrays.iFrom.set([x, y, z], L.count * 3);
             L.arrays.iTo.set([x + d.x * len, y + d.y * len, z + d.z * len], L.count * 3);
@@ -324,7 +332,7 @@ export class Engine {
             V.arrays.iFrom.set([x, y, z], V.count * 3);
             V.arrays.iA.set([prev.x, prev.y, prev.z], V.count * 3);
             V.arrays.iB.set([d.x, d.y, d.z], V.count * 3);
-            const b = (this.venue.room?.style === 'club' ? 0.07 : 0.2) * g;
+            const b = (this.small ? 0.07 : 0.2) * g;
             V.arrays.iColor.set([c[0] * b, c[1] * b, c[2] * b], V.count++ * 3);
           }
           prev.copy(d);
@@ -390,7 +398,7 @@ export class Engine {
     r.clear(true, true, false);
     // The dark walls of a hall never show up in the floor; people and confetti are not worth a second pass in a blurred floor, except in the club.
     const crowd = this.crowd.group.visible;
-    this.crowd.group.visible = this.venue.id === 'club';
+    this.crowd.group.visible = this.small;
     this.particles.paperDraw.mesh.visible = false;
     const shell = this.world.shell, room = !['arena', 'hall'].includes(this.venue.room?.style ?? '');
     if (shell) shell.visible = room;

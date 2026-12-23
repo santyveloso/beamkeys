@@ -57,7 +57,7 @@ export class StageEditor {
     if (on) { this.engine.overlay.add(this.pivot, this.outline, this.ghost, this.gizmo.getHelper()); this.ghost.visible = false; this.reset(); }
   }
   reset() {
-    const club = this.engine.venue.id === 'club';
+    const club = !!this.engine.venue.room && this.engine.venue.room.half < 13;
     this.target.set(0, club ? 2.4 : 7, club ? 1 : -3);
     this.dist = club ? 13 : 40;
     this.yaw = 0.35;

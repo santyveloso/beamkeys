@@ -1,0 +1,35 @@
+/** How the places of the city connect. A door knows where it leads; you come out of the door that leads back. */
+import type { StageId } from '../core/types';
+
+export interface Door {
+  to: StageId;
+  x: number;
+  z: number;
+  /** Direction the door faces, degrees: 0 = +z, 90 = +x. */
+  n: number;
+  /** Floor height at the door. */
+  y?: number;
+  /** Drawn by the venue itself instead of the standard exit. */
+  own?: boolean;
+}
+export const DOORS: Record<StageId, Door[]> = {
+  street: [
+    { to: 'cafe', x: -7.9, z: 14, n: 90, own: true }, { to: 'warehouse', x: -7.9, z: -8, n: 90, own: true }, { to: 'club', x: -7.9, z: -30, n: 90, own: true },
+    { to: 'lattice', x: 7.9, z: 4, n: -90, own: true }, { to: 'loops', x: 7.9, z: -16, n: -90, own: true }, { to: 'arena', x: 7.9, z: -36, n: -90, own: true },
+    { to: 'festival', x: 0, z: -51.6, n: 0, own: true },
+  ],
+  cafe: [{ to: 'street', x: -1.6, z: 4.4, n: 180 }, { to: 'cellar', x: 2.4, z: -4.4, n: 0, own: true }],
+  cellar: [{ to: 'cafe', x: 0, z: 11.8, n: 180 }],
+  warehouse: [{ to: 'street', x: 0, z: 23.8, n: 180 }],
+  festival: [{ to: 'street', x: 0, z: 64, n: 180 }],
+  arena: [{ to: 'street', x: -18.4, z: 47.6, n: 180 }],
+  club: [{ to: 'street', x: 6.4, z: 20.8, n: 180 }],
+  loops: [{ to: 'street', x: 0, z: 37.7, n: 180 }],
+  lattice: [{ to: 'street', x: 9, z: 27.7, n: 180 }],
+};
+/** Where you stand after walking in from `from`, two metres in front of the door, looking away from it. */
+export function arrival(at: StageId, from?: StageId): { x: number; z: number; yaw: number } {
+  const d = DOORS[at].find((q) => q.to === from) ?? DOORS[at][0], a = (d.n * Math.PI) / 180;
+  if (at === 'street' && !from) return { x: 0, z: 27, yaw: 0 };
+  return { x: d.x + Math.sin(a) * 2, z: d.z + Math.cos(a) * 2, yaw: a + Math.PI };
+}
