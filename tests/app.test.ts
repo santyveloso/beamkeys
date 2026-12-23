@@ -10,7 +10,7 @@ import { newDoc, parseDoc } from '../src/persist';
 import { BODY, floorAt, obstaclesOf, slide } from '../src/explore/walk';
 import { itemBox } from '../src/render/collide';
 import { STAGE_IDS, VENUES } from '../src/stages';
-import { DOORS, arrival } from '../src/stages/doors';
+import { DOORS, arrival, inDoor } from '../src/stages/doors';
 
 const DT = 1 / 60, BPM = 126;
 /** Plays one key on a real stage and hands every frame to `see`. */
@@ -119,7 +119,7 @@ describe('walking', () => {
       expect(DOORS[d.to].some((b) => b.to === id), `${d.to} back to ${id}`).toBe(true);
       const a = arrival(d.to, id), v = VENUES[d.to], solid = obstaclesOf(v.build().items, itemBox, v.solid), [x, z] = slide(solid, a.x, a.z, 0, far);
       expect(Math.hypot(x - a.x, z - a.z), `${id} -> ${d.to}`).toBeLessThan(0.05);
-      for (const q of DOORS[d.to]) expect(Math.hypot(q.x - a.x, q.z - a.z)).toBeGreaterThan(1.5);
+      for (const q of DOORS[d.to]) expect(inDoor(q, a.x, a.z)).toBe(false);
     }
   });
 });

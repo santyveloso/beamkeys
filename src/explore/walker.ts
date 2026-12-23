@@ -3,7 +3,7 @@ import type { Item, StageId } from '../core/types';
 import { itemBox } from '../render/collide';
 import type { Engine } from '../render/engine';
 import type { Venue } from '../stages';
-import { DOORS, arrival, type Door } from '../stages/doors';
+import { DOORS, arrival, inDoor, type Door } from '../stages/doors';
 import { EYES, floorAt, obstaclesOf, slide, type Bounds, type Obstacle } from './walk';
 
 const MOVE: Record<string, [number, number]> = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
@@ -56,6 +56,8 @@ export class Walker {
     const b = items.find((i) => i.kind === 'booth');
     this.desk = b ? { x: b.p[0], z: b.p[2] } : null;
     const a = arrival(venue.id, from);
+    // In a venue the first thing you see is the show.
+    if (!venue.place) a.yaw = Math.atan2(a.x - venue.rig.cx, a.z - venue.rig.cz);
     Object.assign(this, { x: a.x, z: a.z, yaw: a.yaw, pitch: 0.04, y: 0, vx: 0, vz: 0 });
   }
   setActive(on: boolean) {
@@ -87,7 +89,7 @@ export class Walker {
     cam.fov = Math.min(95, 66 * Math.max(1, 1.45 / cam.aspect));
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
-    const door = this.doors.find((d) => Math.hypot(this.x - d.x, this.z - d.z) < 1.05 + (d.to === 'festival' ? 2 : 0));
+    const door = this.doors.find((d) => inDoor(d, this.x, this.z));
     if (door) this.onDoor?.(door.to);
   }
 }

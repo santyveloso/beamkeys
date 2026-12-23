@@ -2,7 +2,6 @@
 import * as THREE from 'three';
 import { FINISH } from '../render/builder';
 import type { Decor, Venue } from './index';
-import { StageKit } from './kit';
 
 const box = (x: number, z: number, hx: number, hz: number, top: number) => ({ x, z, hx, hz, sin: 0, cos: 1, bottom: 0, top });
 function decor({ b, glow, sign, lamp }: Decor) {
@@ -44,5 +43,5 @@ export const cafe: Venue = {
   ground: 'floor', room: { half: 4, height: 3.2, back: -4.5, front: 4.5, style: 'plain', wall: [0.3, 0.25, 0.17] }, haze: 0.006, fog: 0.001, bounds: [-6, -6, 6, 6],
   solid: [box(-2.3, -1.7, 0.45, 2.4, 1.1), ...[[2.7, 2.6], [2.7, 0.4], [1, 2.4]].map(([x, z]) => box(x, z, 0.3, 0.75, 0.75)), ...[0, 1, 2, 3].map((i) => box(-1.35, -3.3 + i * 1.05, 0.16, 0.16, 0.75))],
   decor,
-  build() { const k = new StageKit(); k.add('spot', 'washes', [-2.3, 3.15, -1.7], { aim: [0, -72] }).content = 'mirror'; return { id: 'cafe', items: k.items }; },
+  build() { return { id: 'cafe', items: [] }; },
 };

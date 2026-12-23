@@ -7,8 +7,8 @@ export interface Door {
   z: number;
   /** Direction the door faces, degrees: 0 = +z, 90 = +x. */
   n: number;
-  /** Floor height at the door. */
-  y?: number;
+  /** Half the width of the opening. */
+  w?: number;
   /** Drawn by the venue itself instead of the standard exit. */
   own?: boolean;
 }
@@ -16,7 +16,7 @@ export const DOORS: Record<StageId, Door[]> = {
   street: [
     { to: 'cafe', x: -7.9, z: 14, n: 90, own: true }, { to: 'warehouse', x: -7.9, z: -8, n: 90, own: true }, { to: 'club', x: -7.9, z: -30, n: 90, own: true },
     { to: 'lattice', x: 7.9, z: 4, n: -90, own: true }, { to: 'loops', x: 7.9, z: -16, n: -90, own: true }, { to: 'arena', x: 7.9, z: -36, n: -90, own: true },
-    { to: 'festival', x: 0, z: -51.6, n: 0, own: true },
+    { to: 'festival', x: 0, z: -51.6, n: 0, w: 3.8, own: true },
   ],
   cafe: [{ to: 'street', x: -1.6, z: 4.4, n: 180 }, { to: 'cellar', x: 2.4, z: -4.4, n: 0, own: true }],
   cellar: [{ to: 'cafe', x: 0, z: 11.8, n: 180 }],
@@ -27,6 +27,11 @@ export const DOORS: Record<StageId, Door[]> = {
   loops: [{ to: 'street', x: 0, z: 37.7, n: 180 }],
   lattice: [{ to: 'street', x: 9, z: 27.7, n: 180 }],
 };
+/** True when you are on the threshold: in front of the opening and less than a step away. */
+export function inDoor(d: Door, x: number, z: number): boolean {
+  const a = (d.n * Math.PI) / 180, dx = x - d.x, dz = z - d.z, out = dx * Math.sin(a) + dz * Math.cos(a), side = dx * Math.cos(a) - dz * Math.sin(a);
+  return Math.abs(side) < (d.w ?? 0.9) && Math.abs(out) < 0.95;
+}
 /** Where you stand after walking in from `from`, two metres in front of the door, looking away from it. */
 export function arrival(at: StageId, from?: StageId): { x: number; z: number; yaw: number } {
   const d = DOORS[at].find((q) => q.to === from) ?? DOORS[at][0], a = (d.n * Math.PI) / 180;
