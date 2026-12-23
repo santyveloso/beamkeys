@@ -35,6 +35,8 @@ export interface RigInfo {
   halfWidth: number;
   /** How bright the heads stay when nothing is held, 0..1. Venues whose resting shape is the show use more. */
   rest?: number;
+  /** Height of the highest lights, for effects that climb. */
+  top?: number;
 }
 
 export interface MoveOut {
@@ -205,7 +207,7 @@ export const ANIMATIONS: Animation[] = [
   {
     id: 'rise', en: 'Rise', pt: 'Subida', type: 'light', rate: 0.125, kinds: LIT, attack: 0.02, release: 0.25,
     // Fills the rig from the floor up over eight beats and stays full.
-    level: (c) => smooth(0, 0.12, clamp(c.cycle, 0, 1) * 1.12 - clamp(c.light.y / 26, 0, 1)) * (0.4 + 0.6 * clamp(c.cycle, 0, 1)),
+    level: (c) => smooth(0, 0.12, clamp(c.cycle, 0, 1) * 1.12 - clamp(c.light.y / (c.rig.top ?? 26), 0, 1)) * (0.4 + 0.6 * clamp(c.cycle, 0, 1)),
   },
   { id: 'hit', en: 'Light hit', pt: 'Golpe de luz', type: 'light', rate: 1, kinds: [...LIT, 'blinder'], attack: 0, release: 0.5, level: (c) => Math.exp(-c.beats * 1.7) },
   // ------------------------------------------------------------------ effects

@@ -14,7 +14,7 @@ const FRONTS: Front[] = [
 const X = 8.2;
 
 function decor({ b, glow, sign, lamp }: Decor) {
-  const stone = (c: [number, number, number], rough = 0.85) => ({ c, rough, metal: 0 });
+  const stone = (c: [number, number, number], rough = 1.5) => ({ c, rough, metal: 0 });
   const window = (s: number, y: number, z: number, w: number, h: number, c: [number, number, number]) => glow([s * (X - 0.1), y, z], [0.03, h, w], 0, c);
   for (const f of FRONTS) {
     const s = f.side;
@@ -61,8 +61,14 @@ function decor({ b, glow, sign, lamp }: Decor) {
   for (let i = 0; i < 64; i++) { const a = (i / 64) * Math.PI * 2, p = (q: number): [number, number] => [7 + Math.sin(q * 2) * 1.5, -16 + Math.sin(q) * 5.2], [y, z] = p(a), [y2, z2] = p(a + 0.1); glow([X - 0.12 - 0.1 * Math.cos(a), (y + y2) / 2, (z + z2) / 2], [0.05, 0.07, Math.hypot(y2 - y, z2 - z) * 1.05], 0, [1.4, 4.2, 5.4], Math.atan2(y2 - y, z2 - z)); }
   sign('SLIPKNOT', [X - 0.16, 3.6, -16], -90, 4.4, 0.8, '#a8f0ff', 2.6); lamp([6, 6, -16], [5, 16, 20], 1);
   // Arena: tall glass foyer
-  for (let i = 0; i < 9; i++) { glow([X - 0.03, 5.4, -50 + i * 2.6], [0.03, 9.4, 2.2], 0, [0.22, 0.34, 0.62]); b.box(0.4, 11, 0.24, FINISH.darkAlu, [X - 0.1, 5.5, -51.3 + i * 2.6]); }
+  for (let i = 0; i < 9; i++) { glow([X - 0.03, 5.4, -50 + i * 2.6], [0.03, 9.4, 2.2], 0, (i * 5) % 9 < 3 ? [0.1, 0.15, 0.27] : [0.035, 0.055, 0.11]); for (let y = 0; y < 5; y++) b.box(0.24, 0.09, 2.3, FINISH.darkAlu, [X - 0.1, 1.9 + y * 1.95, -50 + i * 2.6]); b.box(0.4, 11, 0.24, FINISH.darkAlu, [X - 0.1, 5.5, -51.3 + i * 2.6]); }
   sign('ARENA', [X - 0.3, 12.4, -39], -90, 9, 2.1, '#dfe8ff', 3); lamp([6, 5, -36], [12, 17, 28], 1.2);
+  // Somebody left a garage door open. No sign, no light, except one line on the wet road.
+  b.box(0.2, 3.2, 3.4, FINISH.darkAlu, [X - 0.02, 1.6, 26.1]); for (let i = 0; i < 9; i++) b.box(0.06, 0.03, 3.3, FINISH.black, [X - 0.14, 0.4 + i * 0.33, 26.1]);
+  glow([X - 0.03, 1.6, 24], [0.03, 3.2, 0.34], 0, [7, 8.4, 10]); lamp([X - 1, 1.2, 24], [3, 3.6, 4.4], 0.4);
+  // An archway with the evening still in it.
+  glow([-X + 0.03, 1.9, 27], [0.03, 3.8, 3], 0, [2.6, 0.9, 0.24]); glow([-X + 0.04, 0.9, 27], [0.03, 1.8, 3], 0, [1.2, 0.3, 0.22]); for (const d of [-1, 1]) b.box(0.5, 4, 0.5, stone([0.16, 0.13, 0.1]), [-X, 2, 27 + d * 1.75]); b.box(0.5, 0.5, 4, stone([0.16, 0.13, 0.1]), [-X, 4.1, 27]);
+  sign('MARÉ', [-X + 0.34, 4.75, 27], 90, 2.4, 0.7, '#ff9d5c', 2.4); lamp([-X + 1.5, 1.8, 27], [20, 7.5, 2.4], 0.9);
   // Doors: dark opening, steel frame
   for (const [x, z, w, c] of [[-X, 14, 1.3, [1.1, 0.6, 0.24]], [-X, -8, 3, [0.5, 0.18, 0.4]], [-X, -30, 1.2, [0.35, 0.02, 0.01]], [X, 4, 2, [0.5, 0.2, 0.04]], [X, -16, 2.2, [0.1, 0.3, 0.38]], [X, -36, 3.2, [0.6, 0.75, 1]]] as [number, number, number, [number, number, number]][]) {
     const s = Math.sign(x);
@@ -82,7 +88,7 @@ function decor({ b, glow, sign, lamp }: Decor) {
 export const street: Venue = {
   id: 'street', en: 'City', pt: 'Cidade', place: true,
   rig: { cx: 0, cy: 14, cz: -70, floor: 0, halfWidth: 20, rest: 0.4 },
-  crowd: [{ x0: -5.4, x1: 5.4, z0: -46, z1: 26, gap: 3.4, y: 0, mingle: true }, { x0: 5.2, x1: 7.2, z0: -39, z1: -32, gap: 0.9, y: 0.14, face: [30, -36] }, { x0: -7.2, x1: -5.6, z0: -34, z1: -31, gap: 0.8, y: 0.14, face: [-30, -30] }],
+  crowd: [{ x0: -5.4, x1: 5.4, z0: -46, z1: 26, gap: 3.4, y: 0, mingle: true }, { x0: 5.2, x1: 7.2, z0: -39, z1: -32, gap: 0.9, y: 0.14, mingle: true }, { x0: -7.2, x1: -5.6, z0: -34, z1: -31, gap: 0.8, y: 0.14, mingle: true }],
   cameras: { crowd: { pos: [0, 1.9, 27], look: [0, 4, -20], fov: 62 }, wide: { pos: [5, 9, 30], look: [-1, 3, -16], fov: 58 }, drone: { pos: [0, 16, 36], look: [0, 3, -16], fov: 58 }, stage: { pos: [0, 2.4, -46], look: [0, 4, 10], fov: 66 } },
   mirror: { y: 0, rect: [-5.6, Z0, 5.6, Z1], wet: 1.15 },
   ground: 'street', room: null, haze: 0.022, fog: 0.004, bounds: [-24, -90, 24, 40], walk: [-7.9, -52, 7.9, 33.8],

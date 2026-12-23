@@ -7,6 +7,7 @@ import { isFixture, type Item } from '../src/core/types';
 import { VoiceBank } from '../src/core/voices';
 import { applyWithSymmetry, mirrored, partnerOf } from '../src/editor/symmetry';
 import { newDoc, parseDoc } from '../src/persist';
+import { Winches } from '../src/core/winch';
 import { BODY, floorAt, obstaclesOf, slide } from '../src/explore/walk';
 import { itemBox } from '../src/render/collide';
 import { STAGE_IDS, VENUES } from '../src/stages';
@@ -121,5 +122,19 @@ describe('walking', () => {
       expect(Math.hypot(x - a.x, z - a.z), `${id} -> ${d.to}`).toBeLessThan(0.05);
       for (const q of DOORS[d.to]) expect(inDoor(q, a.x, a.z)).toBe(false);
     }
+  });
+});
+
+describe('winches', () => {
+  it('a wave key makes the sea bigger, and it calms down again', () => {
+    const w = new Winches(), key = [{ anim: ANIM_BY_ID.get('wave')!, env: 1, layer: { size: 1 } }] as never;
+    const calm = w.now.amp; for (let i = 0; i < 120; i++) w.update(1 / 60, 0.035, key);
+    expect(w.now.amp).toBeGreaterThan(calm * 2.5); for (let i = 0; i < 240; i++) w.update(1 / 60, 0.035, []);
+    expect(w.now.amp).toBeCloseTo(calm, 1);
+  });
+  it('reversing direction never makes the cloth jump', () => {
+    const w = new Winches(), v = (id: string) => [{ anim: ANIM_BY_ID.get(id)!, env: 1, layer: { size: 1 } }] as never; let last = 0, worst = 0;
+    for (let i = 0; i < 300; i++) { w.update(1 / 60, 0.035, v(i % 100 < 50 ? 'sweepLeft' : 'sweepRight')); worst = Math.max(worst, Math.abs(w.phase - last)); last = w.phase; }
+    expect(worst).toBeLessThan(0.12);
   });
 });

@@ -69,6 +69,16 @@ void shade(vec3 E, vec3 L, vec3 N, vec3 V, float a2, vec3 F0, inout vec3 diff, i
   spec += E * nl * min(D * G, 60.0) * (F0 + (1.0 - F0) * f * f2 * f2);
 }
 
+// Roughness above 1 marks masonry: courses and joints drawn in world space, fading out before they can shimmer.
+float masonry(vec3 P, vec3 N) {
+  if (vSurface.x < 1.2) return 1.0;
+  vec2 q = vec2(abs(N.x) > abs(N.z) ? P.z : P.x, P.y) / vec2(0.36, 0.12);
+  float fade = 1.0 - smoothstep(0.12, 0.5, fwidth(q.y));
+  float row = floor(q.y); q.x += mod(row, 2.0) * 0.5;
+  vec2 f = abs(fract(q) - 0.5); float h = fract(sin(dot(vec2(floor(q.x), row), vec2(12.99, 78.23))) * 43758.5);
+  float joint = max(smoothstep(0.455, 0.48, f.x), smoothstep(0.4, 0.45, f.y));
+  return mix(1.0, (0.72 + 0.56 * h) * (1.0 - 0.6 * joint), fade * step(abs(N.y), 0.5));
+}
 void main() {
   // No discard here: it would switch off hidden-surface removal on tile-based GPUs.
   vec3 N = normalize(vN), V = cameraPosition - vW;
@@ -81,9 +91,9 @@ void main() {
     FOR_LIGHTS(vW, if (spotAt(li, vW, N, L, E, slot)) sum += E * max(dot(N, L), 0.0);)
     for (int i = 0; i < uPointCount; i++) { E = pointAt(i, vW, L); sum += E * max(dot(N, L), 0.0); }
     for (int i = 0; i < uScreenCount; i++) { E = screenAt(i, vW, N, L); sum += E * max(dot(N, L), 0.0); }
-    gl_FragColor = vec4(vAlbedo * (0.7 + 0.6 * texture(uNoise, vObj * 0.17).r) * sum * (0.3183 + 0.5 * vSurface.y), 1.0);
+    gl_FragColor = vec4(vAlbedo * masonry(vW, N) * (0.62 + 0.42 * texture(uNoise, vObj * 0.17).r + 0.36 * texture(uNoise, vObj * vec3(0.9, 0.35, 0.9)).g) * sum * (0.3183 + 0.5 * vSurface.y), 1.0);
   #else
-  vec3 albedo = vAlbedo;
+  vec3 albedo = vAlbedo * masonry(vW, N);
   float rough = vSurface.x, metal = vSurface.y;
   // Wear: fine scratches and dust from the shared noise volume, so nothing looks factory new.
   vec4 n1 = texture(uNoise, vObj * vec3(0.9, 1.3, 0.9)), n2 = texture(uNoise, vObj * vec3(0.21, 0.13, 0.17) + 0.3);

@@ -5,6 +5,9 @@ import type { Mixer } from '../core/mixer';
 import { AMBIENCES } from '../core/palettes';
 import type { Item, RGB, StageId } from '../core/types';
 import type { Voice } from '../core/voices';
+import { DOORS } from '../stages/doors';
+import { Winches } from '../core/winch';
+import { Fabric } from './fabric';
 import { VENUES, type Venue } from '../stages';
 import { quatOf } from '../stages/kit';
 import { createBeams } from './beams';
@@ -67,6 +70,10 @@ export class Engine {
   private lasers: Instances;
   private veils: Instances;
   private sky: THREE.Mesh;
+  private fabric: Fabric | null = null;
+  private fabricOf: StageId | null = null;
+  private winches = new Winches();
+  private lastBeat = 0;
   private floorNormal = new THREE.Vector3();
   private floorPoint = new THREE.Vector3();
   private mirrorCam = new THREE.PerspectiveCamera();
@@ -91,7 +98,7 @@ export class Engine {
       uLights: u(this.field.texture), uGrid: u(this.field.grid), uGridBounds: u(this.field.bounds), uSlabHeight: u(SLAB_HEIGHT),
       uPoint: u(this.pointPos), uPointColor: u(this.pointCol), uPointCount: u(0),
       uScreenPos: u(vec4s(MAX_SCREENS)), uScreenDir: u(vec4s(MAX_SCREENS)), uScreenUv: u(vec4s(MAX_SCREENS)), uScreenCount: u(0), uScreenLevel: u(1),
-      uVisual: u(null), uNoise: u(noise), uTime: u(0), uBeat: u(0), uEnergy: u(0), uAmbient: u(new THREE.Vector3()), uStageBox: u(new THREE.Vector4(0, 0, 30, 0)),
+      uVisual: u(null), uNoise: u(noise), uTime: u(0), uSkyLight: u(new THREE.Vector3()), uDusk: u(0), uBeat: u(0), uEnergy: u(0), uAmbient: u(new THREE.Vector3()), uStageBox: u(new THREE.Vector4(0, 0, 30, 0)),
       uClipY: u(-100), uReflection: u(null), uReflectMatrix: u(new THREE.Matrix4()), uWet: u(1), uShadow: u(this.shadow.depthTexture), uShadowMatrix: u([0, 1, 2, 3].map(() => new THREE.Matrix4())),
       uDepth: u(null), uVolumeSize: u(new THREE.Vector2()), uInvViewProj: u(new THREE.Matrix4()), uHaze: u(0.05), uUseDepth: u(1), uPixel: u(0.001), uFogColor: u(new THREE.Vector3()),
     };
@@ -151,7 +158,7 @@ export class Engine {
     this.colliders.build(items, v);
     this.field.setBounds(...v.bounds);
     const floor = id + JSON.stringify(items.filter((i) => i.kind === 'deck' || i.group === 'towers' || (i.kind === 'speaker' && i.content === 'sub')).map((i) => [i.p, i.s]));
-    if (floor !== this.floorKey) this.crowd.build(v.crowd, (x, z) => this.colliders.insideDeck(items, x, z, 0.75));
+    if (floor !== this.floorKey) this.crowd.build(v.crowd, (x, z) => DOORS[v.id].some((d) => Math.hypot(d.x - x, d.z - z) < 1.9) || this.colliders.insideDeck(items, x, z, 0.75));
     this.floorKey = floor;
     this.particles.setItems(items, (i) => { const d = new THREE.Vector3(0, 1, 0).applyQuaternion(quatOf(i.r)); return [d.x, d.y, d.z]; });
     this.lastAim.fill(99);
@@ -160,6 +167,14 @@ export class Engine {
     this.shared.uHaze.value = v.haze;
     this.post.upsample.uniforms.uFog.value = v.fog;
     this.sky.visible = !v.room;
+    const dusk = v.sky === 'dusk';
+    this.shared.uDusk.value = dusk ? 1 : 0;
+    this.shared.uSkyLight.value.set(...(dusk ? [0.05, 0.03, 0.036] : [0, 0, 0]));
+    if (this.fabricOf !== id) {
+      if (this.fabric) { this.world.solids.remove(this.fabric.mesh); this.fabric.dispose(); this.fabric = null; }
+      if (v.fabric) { this.fabric = new Fabric(this.shared, v.fabric); this.world.solids.add(this.fabric.mesh); }
+      this.fabricOf = id;
+    }
     this.shadowLights = [];
     const spots = mixer.items.map((it, i) => ({ it, i })).filter(({ it }) => it.kind === 'spot');
     for (let k = 0; k < 4 && spots.length >= 4; k++) this.shadowLights.push(spots[Math.floor(((k + 0.5) / 4) * spots.length)].i);
@@ -184,6 +199,11 @@ export class Engine {
     this.rig.update(f.dt, f.time, this.venue, mixer.total);
     cam.updateMatrixWorld();
     this.world.update(mixer, f.beat, f.ambience);
+    if (this.fabric) {
+      this.winches.update(f.dt, Math.min(1, Math.max(0, f.beat - this.lastBeat)), f.voices);
+      this.fabric.update(this.winches, f.time, amb.colors.map((c) => hexToLinear(c)), mixer.gate * f.intensity * (0.55 + 0.75 * mixer.total));
+    }
+    this.lastBeat = f.beat;
     const gate = mixer.gate, fire = (kind: string, i: number) => {
       let l = 0;
       for (const v of f.voices) if (v.anim.sfx === kind && v.env > 0) {
@@ -428,13 +448,23 @@ function createSky(shared: Uniforms) {
     uniforms: shared, side: THREE.BackSide, depthWrite: false, depthFunc: THREE.LessEqualDepth,
     vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.0); }',
     fragmentShader: /* glsl */ `
-      varying vec3 vD; uniform vec3 uAmbient;
+      varying vec3 vD; uniform vec3 uAmbient; uniform float uDusk, uTime; uniform highp sampler3D uNoise;
       float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       void main() {
         vec3 d = normalize(vD); float y = max(d.y, 0.0);
         vec3 c = mix(vec3(0.0042, 0.0045, 0.0075), vec3(0.0007, 0.0009, 0.0018), smoothstep(0.0, 0.45, y)) + uAmbient * 0.045 * exp(-y * 9.0);
         vec2 g = vec2(atan(d.x, d.z) * 90.0, d.y * 110.0), i = floor(g); float s = h(i);
         c += step(0.988, s) * smoothstep(0.35, 0.0, length(fract(g) - 0.5)) * 0.07 * h(i + 3.0) * smoothstep(0.12, 0.4, y) * smoothstep(0.03, 0.008, uAmbient.b + uAmbient.r);
+        if (uDusk > 0.5) {
+          // Last light: ember at the horizon where the sun went, violet above, slow bands of cloud lit from below.
+          float sun = max(dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(-0.19, 0.0, -1.0))), 0.0), low = exp(-y * 5.0);
+          vec3 k = mix(vec3(0.016, 0.013, 0.036), vec3(0.075, 0.03, 0.05), exp(-y * 2.6));
+          k += vec3(0.34, 0.105, 0.03) * low * (0.25 + 0.75 * sun * sun);
+          vec2 q = d.xz / (y + 0.16); float n = texture(uNoise, vec3(q * vec2(0.035, 0.11), uTime * 0.0015)).r * 0.65 + texture(uNoise, vec3(q * vec2(0.1, 0.31) + 0.4, 0.3)).r * 0.35;
+          float cloud = smoothstep(0.47, 0.66, n) * smoothstep(0.0, 0.07, y);
+          k = mix(k, k * 0.42 + vec3(0.17, 0.05, 0.035) * (0.3 + sun) * exp(-y * 2.0), cloud * 0.8);
+          c = k;
+        }
         gl_FragColor = vec4(c, 1.0);
       }`,
   }));

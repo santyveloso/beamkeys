@@ -117,6 +117,8 @@ void main() {
 }`;
 
 /** Running total of how common each pose is, in the order of CROWD_POSES. */
+/** Poses with both arms down, for people who are just standing there. */
+const CALM = [0, 5, 9, 10, 11];
 const POSE_SHARE = [0.2, 0.34, 0.46, 0.52, 0.6, 0.7, 0.78, 0.87, 0.93, 1.01];
 
 export class Crowd {
@@ -156,7 +158,7 @@ export class Crowd {
         if (hash(n, 1) < (z.rake ? 0.1 : 0.04 + 0.45 * depth * depth)) continue;
         const x = px + (hash(n, 2) - 0.5) * z.gap * 0.75, zz = pz + (hash(n, 3) - 0.5) * z.gap * (z.rake ? 0.1 : 0.75);
         if (blocked(x, zz)) continue;
-        const r = hash(n, 4), pose = Math.max(0, POSE_SHARE.findIndex((s) => r < s));
+        const r = hash(n, 4), pose = z.mingle ? CALM[Math.floor(r * CALM.length)] : Math.max(0, POSE_SHARE.findIndex((s) => r < s));
         const yaw = z.mingle ? hash(n, 10) * 6.283 : z.face ? Math.atan2(z.face[0] - x, z.face[1] - zz) : Math.PI + Math.atan2(x * 0.45, zz + 14);
         place[pose].push(x, z.y + (z.rake ? Math.floor(pz - z.z0) * z.rake : 0), zz, yaw + (hash(n, 5) - 0.5) * 0.6);
         look[pose].push(hash(n, 6), 0.9 + 0.17 * hash(n, 7), hash(n, 8), hash(n, 9) ** 1.6);

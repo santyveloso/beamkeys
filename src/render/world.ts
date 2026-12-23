@@ -190,7 +190,7 @@ export class World {
         band.push(new THREE.Matrix4().compose(pos, quat, new THREE.Vector3(len, 0.12, t.s[2])));
         for (const z of [-h, h]) for (const y of [-0.075, 0.075]) {
           const p = new THREE.Vector3(0, y, z * 0.86).applyQuaternion(quat).add(pos);
-          tape.push(new THREE.Matrix4().compose(p, quat, new THREE.Vector3(len, 0.03, 0.055))); at.push((k + i / n) * 0.09); gain.push(4);
+          tape.push(new THREE.Matrix4().compose(p, quat, new THREE.Vector3(len, 0.03, 0.055))); at.push(t.group === 'arches' || t.group === 'rings' ? t.p[1] * 0.045 + t.p[2] * (t.group === 'arches' ? 0.13 : 0) : (k + i / n) * 0.09); gain.push(4);
         }
       }
     });
@@ -246,7 +246,7 @@ export class World {
     else if (v.mirror.y > 0) flat(-60, -40, 60, 90, 0, 0.05, 0.55, this.lit);
     const b = new ModelBuilder();
     const r = v.room;
-    if (v.ground === 'street') { /* The street draws its own surroundings. */ }
+    if (v.ground === 'street' || v.ground === 'void' || v.ground === 'water') { /* The street draws its own surroundings. */ }
     else if (!r) {
       // Distant tree line and two delay towers in the field.
       for (let i = 0; i < 90; i++) {
@@ -260,7 +260,7 @@ export class World {
       }
     } else if (r.style === 'vault') { /* Brick by brick, in the venue's own file. */
     } else if (r.style === 'plain') {
-      const wall = { c: r.wall ?? 0.03, rough: 0.85, metal: 0 }, L = r.front - r.back, mid = (r.front + r.back) / 2;
+      const wall = { c: r.wall ?? 0.03, rough: r.brick ? 1.5 : 0.85, metal: 0 }, L = r.front - r.back, mid = (r.front + r.back) / 2;
       if (!r.open) b.add(new THREE.BoxGeometry(2 * r.half, 0.2, L), wall, [0, r.height + 0.1, mid]);
       for (const s of [-1, 1]) b.add(new THREE.BoxGeometry(0.2, r.height, L), wall, [s * (r.half + 0.1), r.height / 2, mid]);
       for (const [z, s] of [[r.back, -1], [r.front, 1]]) b.add(new THREE.BoxGeometry(2 * r.half + 0.4, r.height, 0.2), wall, [0, r.height / 2, z + s * 0.1]);
@@ -305,7 +305,7 @@ export class World {
       b.add(new THREE.BoxGeometry(2 * r.half, r.height, 0.3), con, [0, r.height / 2, r.back]).add(new THREE.BoxGeometry(2 * r.half, r.height, 0.3), con, [0, r.height / 2, r.front]);
     }
     this.furnish(v, b);
-    const shell = new THREE.Mesh(b.build(), ['club', 'plain', 'vault'].includes(v.room?.style ?? '') ? this.lit : this.matte);
+    const shell = new THREE.Mesh(b.build(), v.ground === 'void' || ['club', 'plain', 'vault'].includes(v.room?.style ?? '') ? this.lit : this.matte);
     shell.frustumCulled = false;
     shell.renderOrder = 6;
     this.shell = shell;
@@ -317,9 +317,10 @@ export class World {
     this.lamps.length = 0;
     const shine: { m: THREE.Matrix4; c: [number, number, number] }[] = [], Y = Math.PI / 180;
     const glow = (p: RGB, size: RGB, ry: number, c: RGB, rx = 0) => { shine.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry * Y, 0, 'YXZ')), new THREE.Vector3(...size)), c }); };
+    const line = (p: RGB, q: RGB, w: number, c: RGB) => { const A = new THREE.Vector3(...p), D = new THREE.Vector3(...q).sub(A), len = D.length(); shine.push({ m: new THREE.Matrix4().compose(A.addScaledVector(D, 0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), D.divideScalar(len)), new THREE.Vector3(len, w, w)), c }); };
     const sign = (text: string, p: RGB, ry: number, w: number, h: number, color: string, gain: number) => { const m = neonSign(text, w, h, color, gain); m.position.set(...p); m.rotation.y = ry * Y; m.renderOrder = 7; this.root.add(m); };
     const lamp = (p: RGB, c: RGB, radius: number) => { this.lamps.push({ x: p[0], y: p[1], z: p[2], radius, r: c[0], g: c[1], b: c[2] }); };
-    v.decor?.({ b, glow, sign, lamp });
+    v.decor?.({ b, glow, line, sign, lamp });
     for (const d of DOORS[v.id]) if (!d.own) {
       const a = d.n * Y, nx = Math.sin(a), nz = Math.cos(a), at = (side: number, y: number, out: number): RGB => [d.x + nz * side + nx * out, y, d.z - nx * side + nz * out];
       for (const s of [-1, 1]) b.box(0.14, 2.3, 0.3, FINISH.darkAlu, at(s * 0.72, 1.15, 0), [0, a, 0]);

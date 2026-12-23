@@ -9,9 +9,9 @@ interface Limb { a: P; b: P; ra: number; rb: number; part: number; arm: boolean 
 /** Parts: 0 skin, 1 top, 2 trousers, 3 hair, 4 phone. */
 interface Pose { limbs: Limb[]; armSide: number }
 
-const POSES = ['idle', 'oneArm', 'bothArms', 'phone', 'clap', 'dj', 'longHair', 'cap', 'curly', 'bun', 'hood'] as const;
+const POSES = ['idle', 'oneArm', 'bothArms', 'phone', 'clap', 'dj', 'longHair', 'cap', 'curly', 'bun', 'hood', 'capCalm', 'curlyCalm'] as const;
 export type PoseName = (typeof POSES)[number];
-export const CROWD_POSES: PoseName[] = ['idle', 'oneArm', 'bothArms', 'phone', 'clap', 'longHair', 'cap', 'curly', 'bun', 'hood'];
+export const CROWD_POSES: PoseName[] = ['idle', 'oneArm', 'bothArms', 'phone', 'clap', 'longHair', 'cap', 'curly', 'bun', 'hood', 'capCalm', 'curlyCalm'];
 
 function pose(name: PoseName): Pose {
   const L: Limb[] = [], limb = (a: P, b: P, ra: number, rb: number, part: number, isArm = false) => L.push({ a, b, ra, rb, part, arm: isArm });
@@ -28,8 +28,8 @@ function pose(name: PoseName): Pose {
   limb([0, 1.6, 0.01], [0, 1.665, 0], 0.075, 0.092, 0);
   limb([0, 1.67, -0.02], [0, 1.7, -0.015], 0.1, 0.092, 3);
   if (name === 'longHair' || name === 'phone') limb([0, 1.64, -0.055], [0, 1.4, -0.09], 0.085, 0.055, 3);
-  if (name === 'cap') { limb([0, 1.72, 0], [0, 1.725, 0.02], 0.098, 0.098, 1); limb([-0.04, 1.7, 0.12], [0.04, 1.7, 0.12], 0.02, 0.02, 1); }
-  if (name === 'curly') { limb([-0.05, 1.7, -0.03], [0.05, 1.7, -0.03], 0.135, 0.135, 3); limb([0, 1.62, -0.07], [0, 1.77, -0.02], 0.11, 0.1, 3); }
+  if (name === 'cap' || name === 'capCalm') { limb([0, 1.72, 0], [0, 1.725, 0.02], 0.098, 0.098, 1); limb([-0.04, 1.7, 0.12], [0.04, 1.7, 0.12], 0.02, 0.02, 1); }
+  if (name === 'curly' || name === 'curlyCalm') { limb([-0.025, 1.71, -0.03], [0.025, 1.71, -0.03], 0.122, 0.122, 3); limb([0, 1.62, -0.07], [0, 1.77, -0.02], 0.11, 0.1, 3); }
   if (name === 'bun') { limb([0, 1.8, -0.07], [0, 1.82, -0.075], 0.05, 0.045, 3); }
   if (name === 'hood') { limb([0, 1.68, -0.035], [0, 1.72, -0.02], 0.122, 0.105, 1); limb([0, 1.6, -0.06], [0, 1.46, -0.06], 0.1, 0.095, 1); }
   if (name === 'idle' || name === 'oneArm' || name === 'clap') { limb([0.03, 1.755, 0.035], [-0.05, 1.75, 0.0], 0.045, 0.05, 3); }

@@ -39,11 +39,12 @@ export class Colliders {
     });
   }
   insideDeck(items: readonly Item[], x: number, z: number, margin: number) {
-    return items.some((i) => (i.kind === 'deck' || (i.kind === 'speaker' && i.content === 'sub') || i.kind === 'truss' && i.p[1] - i.s[0] / 2 < 1 && i.group === 'towers') && Math.abs(x - i.p[0]) < (i.kind === 'deck' ? i.s[0] / 2 : 0.7) + margin && Math.abs(z - i.p[2]) < (i.kind === 'deck' ? i.s[2] / 2 : 0.7) + margin);
+    return items.some((i) => ((i.kind === 'deck' && i.p[1] - i.s[1] / 2 < 1.5) || (i.kind === 'speaker' && i.content === 'sub') || i.kind === 'truss' && i.p[1] - i.s[0] / 2 < 1 && i.group === 'towers') && Math.abs(x - i.p[0]) < (i.kind === 'deck' ? i.s[0] / 2 : 0.7) + margin && Math.abs(z - i.p[2]) < (i.kind === 'deck' ? i.s[2] / 2 : 0.7) + margin);
   }
+  private offSlab(x: number, z: number) { const [a, b, c, d] = this.venue.mirror.rect; return x < a || x > c || z < b || z > d; }
   cast(x: number, y: number, z: number, dx: number, dy: number, dz: number, max: number): number {
     let best = max;
-    if (dy < -1e-4) {
+    if (dy < -1e-4 && !(this.venue.ground === 'void' && this.offSlab(x - (dx * y) / dy, z - (dz * y) / dy))) {
       best = Math.min(best, -y / dy);
       for (const c of this.venue.crowd) {
         // The audience is a soft layer at head height.

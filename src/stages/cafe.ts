@@ -1,5 +1,6 @@
 /** An ordinary café. The door marked WC goes further down than it should. */
 import * as THREE from 'three';
+import { hash } from '../core/math';
 import { FINISH } from '../render/builder';
 import type { Decor, Venue } from './index';
 
@@ -12,7 +13,14 @@ function decor({ b, glow, sign, lamp }: Decor) {
   // Counter, shelves, bottles, coffee machine
   b.box(0.75, 1.08, 4.6, FINISH.wood, [-2.3, 0.54, -1.7]).box(0.95, 0.06, 4.8, { c: 0.3, rough: 0.25, metal: 0 }, [-2.3, 1.1, -1.7]);
   for (let i = 0; i < 11; i++) b.box(0.03, 0.8, 0.3, green, [-1.9, 0.52, -3.8 + i * 0.42]);
-  for (const y of [1.55, 2.0, 2.45]) { b.box(0.3, 0.04, 4.4, FINISH.wood, [-3.78, y, -1.7]); for (let i = 0; i < 24; i++) b.add(new THREE.CylinderGeometry(0.035, 0.045, 0.24 + (i % 3) * 0.04, 8), { c: i % 4 ? [0.03, 0.09, 0.04] : [0.22, 0.09, 0.02], rough: 0.15, metal: 0 }, [-3.76, y + 0.15, -3.75 + i * 0.18]); }
+  for (const y of [1.55, 2.0, 2.45]) { b.box(0.3, 0.04, 4.4, FINISH.wood, [-3.78, y, -1.7]); for (let i = 0; i < 26; i++) {
+    const h = hash(i, y * 10), z = -3.78 + i * 0.165 + h * 0.05, r = 0.03 + 0.014 * hash(i, 7), tall = 0.17 + 0.13 * hash(i, y * 7), c = ([[0.02, 0.07, 0.03], [0.2, 0.08, 0.015], [0.3, 0.29, 0.25], [0.05, 0.012, 0.01], [0.03, 0.05, 0.09]] as const)[Math.floor(hash(i, y * 3) * 5)];
+    if (h < 0.14) continue;
+    const glass = { c: [...c] as [number, number, number], rough: 0.14, metal: 0 };
+    b.add(new THREE.CylinderGeometry(r, r, tall, 9), glass, [-3.76, y + 0.02 + tall / 2, z]).add(new THREE.CylinderGeometry(r * 0.36, r * 0.9, 0.05, 9), glass, [-3.76, y + 0.045 + tall, z]).add(new THREE.CylinderGeometry(r * 0.34, r * 0.34, 0.09, 8), glass, [-3.76, y + 0.11 + tall, z]);
+  } }
+  for (const z of [-3, -2.4]) b.add(new THREE.CylinderGeometry(0.045, 0.045, 0.07, 14), FINISH.black, [-2.02, 1.42, z]).tube([-2.02, 1.4, z], [-1.84, 1.38, z], 0.016, FINISH.wood);
+  b.box(0.3, 0.04, 0.9, FINISH.darkAlu, [-2.05, 1.17, -2.7]).box(0.05, 0.12, 0.7, FINISH.black, [-2.08, 1.56, -2.7]);
   b.box(0.5, 0.5, 0.95, FINISH.steel, [-2.35, 1.4, -2.7]).box(0.52, 0.08, 1, FINISH.black, [-2.35, 1.68, -2.7]);
   for (let i = 0; i < 6; i++) b.add(new THREE.CylinderGeometry(0.045, 0.03, 0.06, 10), tile, [-2.4, 1.75, -3.05 + i * 0.13]);
   for (let i = 0; i < 4; i++) { const z = -3.3 + i * 1.05; b.tube([-1.35, 0, z], [-1.35, 0.72, z], 0.03, FINISH.steel, 8).add(new THREE.CylinderGeometry(0.19, 0.19, 0.06, 16), { c: [0.2, 0.035, 0.025], rough: 0.5, metal: 0 }, [-1.35, 0.75, z]); }

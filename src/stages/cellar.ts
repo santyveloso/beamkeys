@@ -8,7 +8,7 @@ import { FLOOR, StageKit } from './kit';
 
 const HALF = 3.6, BACK = -9, FRONT = 12, SPRING = 1.25;
 const RISE = 2.35;
-function decor({ b, lamp }: Decor) {
+function decor({ b, glow, lamp }: Decor) {
   // Real courses of brick, curved over the room.
   const rows = 26, len = 0.62;
   for (let z = BACK, c = 0; z < FRONT; z += len, c++) for (let i = 0; i < rows; i++) {
@@ -19,9 +19,12 @@ function decor({ b, lamp }: Decor) {
   b.add(new THREE.BoxGeometry(9, 5, 0.2), { c: [0.05, 0.024, 0.018], rough: 0.9, metal: 0 }, [0, 2, BACK - 0.1]).add(new THREE.BoxGeometry(9, 5, 0.2), { c: [0.05, 0.024, 0.018], rough: 0.9, metal: 0 }, [0, 2, FRONT + 0.1]);
   // Dark behind the joints
   b.add(new THREE.BoxGeometry(9, 0.1, FRONT - BACK), { c: 0.004, rough: 1, metal: 0 }, [0, 4.1, (FRONT + BACK) / 2]); for (const s of [-1, 1]) b.add(new THREE.BoxGeometry(0.1, 4.2, FRONT - BACK), { c: 0.004, rough: 1, metal: 0 }, [s * 4.05, 2, (FRONT + BACK) / 2]);
+  // Low iron door that nobody mentions.
+  b.box(0.12, 1.75, 1.1, { c: [0.11, 0.05, 0.025], rough: 0.8, metal: 0.4 }, [-HALF + 0.08, 0.9, 3]); for (const y of [0.35, 0.95, 1.5]) b.box(0.05, 0.08, 1.1, FINISH.darkAlu, [-HALF + 0.16, y, 3]);
+  glow([-HALF + 0.17, 0.05, 3], [0.03, 0.035, 1.05], 0, [6, 3, 0.7]); glow([-HALF + 0.15, 0.9, 2.44], [0.03, 1.7, 0.02], 0, [4, 2, 0.45]); lamp([-HALF + 0.6, 0.4, 3], [1.5, 0.75, 0.18], 0.25);
   // Pipes and a beer shelf along the wall
   for (const [x, y, r] of [[-3.2, 2.35, 0.055], [-3.05, 2.5, 0.03], [3.2, 2.35, 0.055]]) b.tube([x, y, BACK], [x, y, FRONT], r, FINISH.darkAlu, 8);
-  for (const s of [-1, 1]) b.box(0.26, 0.05, 11, FINISH.wood, [s * 3.42, 1.12, 5]);
+  b.box(0.26, 0.05, 11, FINISH.wood, [3.42, 1.12, 5]);
   lamp([0, 2.4, 10.6], [0.7, 0.05, 0.03], 0.3);
 }
 export const cellar: Venue = {
