@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { TAU, clamp, hexToLinear, lerp } from '../core/math';
 import type { Mixer } from '../core/mixer';
-import { AMBIENCES, paletteColor } from '../core/palettes';
+import { AMBIENCES } from '../core/palettes';
 import type { Item, RGB, StageId } from '../core/types';
 import type { Voice } from '../core/voices';
 import { VENUES, type Venue } from '../stages';
@@ -79,7 +79,6 @@ export class Engine {
   private shadowTurn = 0;
   private laserLight = 0;
   private floorKey = '';
-  private rgb: RGB = [0, 0, 0];
 
   constructor(canvas: HTMLCanvasElement) {
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, depth: false, powerPreference: 'high-performance' }));
@@ -290,10 +289,9 @@ export class Engine {
     this.shared.uPointCount.value = pts.length;
     // Bounce: a small share of all the light comes back from floor, smoke and structure.
     const m = Math.max(1, mixer.lights.length), club = this.venue.room?.style === 'club' ? 1.6 : 1, a = this.shared.uAmbient.value as THREE.Vector3, k = 0.2 * club;
-    let fire = 0;
-    for (const q of pts) fire += (q.r + q.g + q.b) * 0.00004;
-    paletteColor(0, 0, this.rgb);
-    a.set((ar / m) * k + 0.006 + fire * 1.6, (ag / m) * k + 0.0065 + fire * 0.8 + this.laserLight, (ab / m) * k + 0.009 + fire * 0.4);
+    let fr = 0, fg = 0, fb = 0;
+    for (const q of pts) { fr += q.r * 0.00009; fg += q.g * 0.00009; fb += q.b * 0.00009; }
+    a.set((ar / m) * k + 0.006 + fr, (ag / m) * k + 0.0065 + fg + this.laserLight, (ab / m) * k + 0.009 + fb);
     a.addScalar(this.workLight * 0.09);
     (this.shared.uFogColor.value as THREE.Vector3).copy(a).multiplyScalar(this.venue.room ? 0.26 : 0.07);
     mixer.extraLight = this.particles.glow();

@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import type { Item, ItemKind } from '../core/types';
 import { isFixture, isSfx } from '../core/types';
-import { applyWithSymmetry } from '../editor/stageEditor';
+import { applyWithSymmetry } from '../editor/symmetry';
 import { LIBRARY, newId } from '../editor/library';
 import { putMedia } from '../persist';
 import { setItems, setUi, ui, useUi } from '../store';

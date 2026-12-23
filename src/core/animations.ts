@@ -173,7 +173,7 @@ export const ANIMATIONS: Animation[] = [
       lookAt(c, c.rig.cx, c.rig.cy - 1, c.rig.cz + 12, o);
       o.yaw += (c.light.s * 1.3 - o.yaw) * open;
       o.pitch += (0.55 - o.pitch) * open;
-      o.level = 1 - 0.35 * open;
+      o.level = 0.45 + 0.45 * open;
     },
     zoom: (c) => 1 + 1.2 * (0.5 - 0.5 * Math.cos(TAU * c.cycle)),
   },
@@ -216,12 +216,13 @@ export const ANIMATIONS: Animation[] = [
   { id: 'fireworks', en: 'Fireworks', pt: 'Fogo de artifício', type: 'sfx', rate: 1, kinds: [], attack: 0, release: 0.1, sfx: 'firework' },
 ];
 
-/** One-way sweep: a slow stroke with the light on, then a dark return, so left and right never look alike. */
-function sweep(c: AnimContext, o: MoveOut, dir: number) {
-  const x = frac(c.cycle), on = x < 0.78, k = on ? smooth(0, 1, x / 0.78) : 1 - smooth(0.78, 1, x);
-  o.yaw = dir * (-1.05 + 2.1 * k) * c.size;
-  o.pitch = 0.16 + 0.05 * Math.sin(c.light.gi);
-  o.level = on ? smooth(0, 0.06, x) * (1 - smooth(0.7, 0.78, x)) : 0;
+/** A wave of light that crosses the audience one way. Lights fly back in the dark, never all at once. */
+function sweep(c: AnimContext, o: MoveOut, dir: 1 | -1) {
+  const x = frac(c.cycle - dir * c.light.u * 0.55), go = clamp(x / 0.8, 0, 1), k = go * go * (3 - 2 * go), back = clamp((x - 0.8) / 0.2, 0, 1);
+  const at = back > 0 ? 1 - back : k;
+  o.yaw = dir * (at * 2 - 1) * 1.15 * c.size;
+  o.pitch = 0.16 + 0.22 * Math.sin(Math.PI * at);
+  o.level = smooth(0, 0.08, x) * (1 - smooth(0.72, 0.8, x)) * 0.94 + 0.06;
 }
 
 export const ANIM_BY_ID: ReadonlyMap<string, Animation> = new Map(ANIMATIONS.map((a) => [a.id, a]));

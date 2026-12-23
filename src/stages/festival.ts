@@ -39,8 +39,7 @@ export const festival: Venue = {
       for (const x of [19.8, 26.2, 32.6]) k.truss('towers', [s * x, 0, -3.4], [s * x, x < 20 ? 12 : x < 27 ? 9.8 : 5.4, -3.4], { width: 0.4 });
       k.add('speaker', 'pa', [s * 16.6, 13.2, 1.1], { r: [0, s * -6, 0], s: [14, 1, 1], content: 'array' });
       for (let i = 0; i < 6; i++) k.add('speaker', 'subs', [s * (5 + i * 2.1), 0, 2.4], { s: [1, 2, 1], content: 'sub' });
-      k.add('blinder', 'blinders', [s * 9.6, DECK + 6.2, -9.6]);
-      k.add('blinder', 'blinders', [s * 14.4, DECK + 4.6, -8.6]);
+      for (const [x, y, z] of [[8.9, 10.95, -9.2], [10.9, 10.95, -9.2], [13.6, 8.75, -7.9], [15.2, 8.75, -7.6], [20, 8.6, -3.1], [26.2, 8.4, -3.1]]) k.add('blinder', 'blinders', [s * x, y, z]);
       k.add('laser', 'lasers', [s * 3.6, DECK + 0.3, -9.4], { aim: [0, 24] });
       k.add('laser', 'lasers', [s * 14.8, DECK + 0.3, -3], { aim: [s * -14, 26] });
       for (const [x, z] of [[4.6, -0.8], [7.8, -0.8], [11, -0.8], [14.2, -0.8]]) k.add('flame', 'flames', [s * x, DECK, z], { r: [0, 0, s * -4] });

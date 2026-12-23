@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Controller } from '../controller';
 import { tr } from '../i18n';
+import { exportFile } from '../persist';
 import { setUi, startAutosave, useUi } from '../store';
 import { AppContext } from './context';
 import { Keyboard } from './Keyboard';
@@ -15,7 +16,8 @@ export function App() {
     let c: Controller;
     try { c = new Controller(canvas.current!); } catch (e) { console.error(e); setBroken(true); return; }
     setCtl(c);
-    if (import.meta.env.DEV) (window as unknown as { beamkeys: Controller }).beamkeys = c;
+    // Hook for tools/e2e.mjs; only present when the address ends in ?test.
+    if (location.search === '?test') (window as unknown as Record<string, unknown>).beamkeysTest = { ctl: c, store: useUi.getState, exportFile };
     return () => c.dispose();
   }, []);
   useEffect(() => startAutosave(() => setUi({ notice: 'saveFail' })), []);

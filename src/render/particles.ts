@@ -21,7 +21,7 @@ function puffMaterial(shared: Uniforms) {
         vW = iPos.xyz + (r * position.x + u * position.y * iInfo.w) * iPos.w;
         vP = position.xy; vI = iInfo; vL = vec3(0.0);
         if (iInfo.z < 0.5) {
-          vec3 L, E; vL = ambientAt(iPos.xyz) * 7.0 + uAmbient * 3.0;
+          vec3 L, E; vL = ambientAt(iPos.xyz) * 30.0 + uAmbient * 20.0;
           FOR_LIGHTS(iPos.xyz, if (spotAt(li, iPos.xyz, L, E)) vL += E * 0.5;)
           for (int i = 0; i < uPointCount; i++) vL += pointAt(i, vW, L) * 0.6;
           for (int i = 0; i < uScreenCount; i++) vL += screenAt(i, vW, L) * 0.8;
@@ -49,7 +49,7 @@ function puffMaterial(shared: Uniforms) {
         } else {
           float n = texture(uNoise, vec3(vP * 0.26 + vI.y * 5.0, vI.y + age * 0.25)).r, m = texture(uNoise, vec3(vP * 0.6 + vI.y * 3.0, age * 0.4)).g;
           float a = smoothstep(0.1, 0.7, (1.0 - r2) * (0.35 + 0.9 * n + 0.35 * m) - 0.12) * (1.0 - age) * (1.0 - age) * smoothstep(0.0, 0.04, age) * soft * 0.42;
-          gl_FragColor = vec4(vL * 0.3 * (0.6 + 0.8 * m) * a, a);
+          gl_FragColor = vec4(vL * 0.5 * (0.6 + 0.8 * m) * a, a);
         }
       }`,
   });
@@ -79,12 +79,12 @@ function confettiMaterial(shared: Uniforms) {
       void main() {
         float s = iPos.w, t = uTime * (5.0 + 5.0 * fract(s * 7.0)) + s * 40.0, u = uTime * 2.3 + s * 90.0;
         vec3 a = vec3(cos(u), 0.0, sin(u)), b = normalize(vec3(-sin(u) * cos(t), sin(t), cos(u) * cos(t))), n = cross(a, b);
-        vW = iPos.xyz + a * position.x * 0.032 + b * position.y * 0.055;
+        vW = iPos.xyz + a * position.x * 0.05 + b * position.y * 0.085;
         vec3 L, E, l = ambientAt(iPos.xyz) + 0.004;
         FOR_LIGHTS(iPos.xyz, if (spotAt(li, iPos.xyz, L, E)) l += E * abs(dot(L, n));)
         for (int i = 0; i < uPointCount; i++) { E = pointAt(i, iPos.xyz, L); l += E * abs(dot(L, n)); }
         for (int i = 0; i < uScreenCount; i++) { E = screenAt(i, iPos.xyz, L); l += E * abs(dot(L, n)); }
-        vC = iColor * l * 0.6; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
+        vC = iColor * l * 1.5; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
     fragmentShader: /* glsl */ `varying vec3 vC, vW; uniform float uClipY; void main() { if (vW.y < uClipY) discard; gl_FragColor = vec4(vC, 1.0); }`,
   });
@@ -169,7 +169,7 @@ export class Particles {
         if (this.debt[i] <= 0) { this.debt[i] = 0.75 + R() * 0.7; this.launch(e, color(Math.floor(R() * 6))); }
         return;
       }
-      const rate = { flame: 105, co2: 58, spark: 190, confetti: 170 }[e.kind];
+      const rate = { flame: 105, co2: 58, spark: 260, confetti: 260 }[e.kind];
       this.debt[i] += rate * dt * on;
       while (this.debt[i] >= 1) {
         this.debt[i]--;
@@ -177,8 +177,8 @@ export class Particles {
         const q = e.s;
         if (e.kind === 'flame') { const v = (12.5 + R() * 6 + 3.5 * Math.sin(i * 2.4) * Math.sin(this.puffs.n * 0.013 + i)) * q; this.puffs.add(e.x + e.dx * v * back, e.y + e.dy * v * back, e.z + e.dz * v * back, (0.2 + R() * 0.26) * (0.4 + 0.6 * q), e.dx * v + j(1.9), e.dy * v + j(5), e.dz * v + j(1.9), 1.9, 0.62 + R() * 0.3, 1, 0, 0, 0, -5); }
         else if (e.kind === 'co2') { const v = 21 + R() * 5; this.puffs.add(e.x + e.dx * v * back, e.y + e.dy * v * back, e.z + e.dz * v * back, 0.3, e.dx * v + j(1.6), e.dy * v + j(2), e.dz * v + j(1.6), 2.6, 1.5 + R() * 0.8, 0, 0, 0, 0, 0.8); }
-        else if (e.kind === 'spark') { const v = (6.5 + R() * 4.5) * Math.sqrt(q), h = 2.6 + R() * 1.6; this.streaks.add(e.x, e.y, e.z, 0.011, e.dx * v + j(1.5), e.dy * v, e.dz * v + j(1.5), 0.5, 0.7 + R() * 0.7, 0, 1.9 * h, 1.05 * h, 0.42 * h, 7); }
-        else { const v = (14 + R() * 12) * q, p = [[1, 0.12, 0.1], [1, 0.72, 0.15], [0.12, 0.45, 1], [0.95, 0.95, 0.95], [1, 0.2, 0.55], [0.15, 0.9, 0.35]][Math.floor(R() * 6)]; this.paper.add(e.x, e.y, e.z, 1, e.dx * v + j(9), e.dy * v + j(6), e.dz * v + j(9), 1.5, 6 + R() * 4, 0, p[0], p[1], p[2], 2.1); }
+        else if (e.kind === 'spark') { const v = (8.5 + R() * 6) * Math.sqrt(q), h = 2.6 + R() * 1.6; this.streaks.add(e.x, e.y, e.z, 0.024, e.dx * v + j(1.5), e.dy * v, e.dz * v + j(1.5), 0.5, 0.7 + R() * 0.7, 0, 1.9 * h, 1.05 * h, 0.42 * h, 7); }
+        else { const v = (17 + R() * 17) * q, p = [[1, 0.12, 0.1], [1, 0.72, 0.15], [0.12, 0.45, 1], [0.95, 0.95, 0.95], [1, 0.2, 0.55], [0.15, 0.9, 0.35]][Math.floor(R() * 6)]; this.paper.add(e.x, e.y, e.z, 1, e.dx * v + j(9), e.dy * v + j(6), e.dz * v + j(9), 1.5, 6 + R() * 4, 0, p[0], p[1], p[2], 2.1); }
       }
     });
     for (let i = this.shells.length - 1; i >= 0; i--) {

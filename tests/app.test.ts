@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import { ANIMATIONS, ANIM_BY_ID } from '../src/core/animations';
+import { AMBIENCE_KEYS, DROP_KEY, PLAY_KEYS, defaultKeyMap, defaultLayer } from '../src/core/keymap';
+import { Mixer } from '../src/core/mixer';
+import { OPENING, OPENING_LENGTH } from '../src/core/opening';
+import { isFixture, type Item } from '../src/core/types';
+import { VoiceBank } from '../src/core/voices';
+import { applyWithSymmetry, mirrored, partnerOf } from '../src/editor/symmetry';
+import { newDoc, parseDoc } from '../src/persist';
+import { STAGE_IDS, VENUES } from '../src/stages';
+
+const DT = 1 / 60, BPM = 126;
+/** Plays one key on a real stage and hands every frame to `see`. */
+function play(anim: string, seconds: number, see: (m: Mixer, t: number) => void, opts: { stage?: 'festival'; safeStrobe?: boolean; speed?: (t: number) => number } = {}) {
+  const m = new Mixer(), v = VENUES[opts.stage ?? 'festival'], bank = new VoiceBank(() => ({ layers: [defaultLayer(anim)] }));
+  m.setRig(v.build().items, v.rig);
+  bank.press('KeyQ', { startBeat: 0 });
+  for (let t = 0, beat = 0; t < seconds; t += DT, beat += (DT * BPM) / 60) {
+    const speed = opts.speed?.(t) ?? 1;
+    bank.update(DT, beat, speed);
+    m.update({ dt: DT, time: t, beat, bpm: BPM, voices: bank.voices, ambience: 0, speed, intensity: 1, blackout: false, safeStrobe: opts.safeStrobe ?? true });
+    see(m, t);
+  }
+}
+
+describe('movements', () => {
+  it.each(ANIMATIONS.filter((a) => a.type === 'move').map((a) => a.id))('%s never leaves the rig dark', (id) => {
+    let least = 1;
+    play(id, 6, (m, t) => { if (t > 0.6) least = Math.min(least, m.total); });
+    expect(least).toBeGreaterThan(0.06);
+  });
+  it('changing speed mid-way never makes heads jump', () => {
+    let worst = 0, last: number[] = [];
+    play('circle', 5, (m) => { const now = [...m.yaw]; if (last.length) now.forEach((y, i) => (worst = Math.max(worst, Math.abs(y - last[i])))); last = now; }, { speed: (t) => (t > 3 ? 3 : 1) });
+    // The motor limit is 300 degrees a second: 5 degrees per frame.
+    expect(worst).toBeLessThan((5.1 * Math.PI) / 180);
+  });
+  it('the tornado is narrow at the foot and wide at the top', () => {
+    play('tornado', 3, (m, t) => {
+      if (t < 2.9) return;
+      const spread = (h: number) => { const x = m.lights.flatMap((l, i) => { if (l.group !== 'ribs') return []; const k = (h - l.y) / Math.tan(m.pitch[i]) ; return Number.isFinite(k) && k > 0 ? [l.x + Math.sin(m.yaw[i]) * k] : []; }); const mean = x.reduce((a, b) => a + b, 0) / x.length; return Math.sqrt(x.reduce((a, b) => a + (b - mean) ** 2, 0) / x.length); };
+      expect(spread(2.4)).toBeLessThan(spread(8) * 0.75);
+    });
+  });
+});
+
+describe('stages', () => {
+  it.each(STAGE_IDS)('%s has unique ids, fits the light budget and can play every key', (id) => {
+    const { items } = VENUES[id].build(), lights = items.filter((i) => isFixture(i.kind));
+    expect(new Set(items.map((i) => i.id)).size).toBe(items.length);
+    expect(lights.length).toBeLessThanOrEqual(254);
+    for (const code of PLAY_KEYS) for (const l of defaultKeyMap()[code].layers) {
+      const a = ANIM_BY_ID.get(l.anim)!;
+      expect(items.some((i) => (a.sfx ? i.kind === a.sfx : isFixture(i.kind) && a.kinds.includes(i.kind))), `${code} ${a.id}`).toBe(true);
+    }
+  });
+});
+
+describe('opening show', () => {
+  it('uses real keys, in order, and releases everything it presses', () => {
+    const down = new Set<string>();
+    let last = -1;
+    for (const c of OPENING) {
+      expect(c.at).toBeGreaterThanOrEqual(last);
+      last = c.at;
+      c.up?.forEach((k) => expect(down.delete(k)).toBe(true));
+      c.down?.forEach((k) => { expect([...PLAY_KEYS, ...AMBIENCE_KEYS, DROP_KEY]).toContain(k); down.add(k); });
+    }
+    expect(down.size).toBe(0);
+    expect(last).toBe(OPENING_LENGTH);
+  });
+});
+
+describe('files', () => {
+  it('round-trips a show', () => {
+    const d = newDoc('arena');
+    d.takes.push({ id: 'a', name: '1', length: 4, muted: false, events: [{ at: 0, code: 'KeyQ', down: true }, { at: 2, code: 'KeyQ', down: false }] });
+    expect(parseDoc(JSON.parse(JSON.stringify(d)))).toEqual(d);
+  });
+  it('refuses strangers and repairs damage', () => {
+    for (const bad of [null, 1, 'x', [], {}, { version: 2 }, { version: 1, stage: { id: 'moon', items: [] } }]) expect(parseDoc(bad)).toBeNull();
+    const d = JSON.parse(JSON.stringify(newDoc())) as { bpm: unknown; stage: { items: unknown[] }; keys: Record<string, unknown> };
+    d.bpm = 'fast';
+    d.stage.items.push({ id: 'x', kind: 'rocket', p: [0, 0, 0], r: [0, 0, 0], s: [1, 1, 1] }, { id: 'y', kind: 'beam', p: [0, null, 0], r: [0, 0, 0], s: [1, 1, 1] }, null);
+    d.keys.KeyQ = { layers: [{ anim: '__proto__' }, { anim: 'swirl', speed: 1e9, color: 'javascript:1' }] };
+    const r = parseDoc(d)!;
+    expect(r.bpm).toBe(126);
+    expect(r.stage.items.length).toBe(newDoc().stage.items.length);
+    expect(r.keys.KeyQ.layers).toHaveLength(1);
+    expect(r.keys.KeyQ.layers[0]).toMatchObject({ anim: 'swirl', speed: 8, color: null });
+  });
+});
+
+describe('symmetry', () => {
+  const items = VENUES.festival.build().items, wing = items.find((i) => i.group === 'wings')!;
+  it('finds the partner and mirrors a move onto it', () => {
+    const pal = partnerOf(items, wing)!;
+    expect(pal.p[0]).toBeCloseTo(-wing.p[0], 2);
+    const out = applyWithSymmetry(items, [wing.id], true, (i): Item => ({ ...i, p: [i.p[0] + 1, i.p[1], i.p[2]] }));
+    expect(out.find((i) => i.id === pal.id)!.p[0]).toBeCloseTo(-(wing.p[0] + 1), 2);
+    expect(applyWithSymmetry(items, [wing.id], false, (i) => ({ ...i, group: 'x' })).filter((i) => i.group === 'x')).toHaveLength(1);
+  });
+  it('mirroring twice changes nothing', () => expect(mirrored(mirrored(wing))).toEqual(wing));
+});
