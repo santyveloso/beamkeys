@@ -1,0 +1,32 @@
+{
+  "name": "beamkeys",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "A 3D concert light show you play on your computer keyboard.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "start": "vite build && vite preview --open",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "puppeteer-core": "^26.2.0",
+    "typescript": "~5.9",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

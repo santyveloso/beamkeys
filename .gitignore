@@ -1,0 +1,10 @@
+node_modules
+dist
+.antigo
+.worktrees
+.tmp
+ENTREVISTA.md
+tools/post.py
+.DS_Store
+*.tsbuildinfo
+.board
