@@ -129,6 +129,8 @@ export class Crowd {
   readonly mapTarget = new THREE.WebGLRenderTarget(MAP, MAP, { count: 2, type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter });
   readonly mapMaterial: THREE.ShaderMaterial;
   count = 0;
+  /** 1 = as designed. Fewer people leave gaps; more people stand closer together. */
+  density = 1;
   private material: THREE.ShaderMaterial;
   private people: { place: Float32Array; look: Float32Array; levels: THREE.InstancedBufferGeometry[] }[] = [];
   private sortedAt = new THREE.Vector3(1e9, 0, 0);
@@ -154,8 +156,10 @@ export class Crowd {
     for (const z of zones) {
       b[0] = Math.min(b[0], z.x0); b[1] = Math.min(b[1], z.z0); b[2] = Math.max(b[2], z.x1); b[3] = Math.max(b[3], z.z1);
       let row = 0;
-      for (let pz = z.z0; pz < z.z1; pz += z.gap * 0.95, row++) for (let px = z.x0 + (row % 2) * z.gap * 0.5; px < z.x1; px += z.gap) {
+      const tight = Math.max(1, this.density), gx = z.gap / (z.rake ? tight : Math.sqrt(tight)), gz = (z.gap * 0.95) / (z.rake ? 1 : Math.sqrt(tight));
+      for (let pz = z.z0; pz < z.z1; pz += gz, row++) for (let px = z.x0 + (row % 2) * gx * 0.5; px < z.x1; px += gx) {
         n++;
+        if (this.density < 1 && hash(n, 11) >= this.density) continue;
         // The back of the field thins out, and gaps are never regular.
         const depth = (pz - z.z0) / Math.max(1, z.z1 - z.z0);
         if (hash(n, 1) < (z.rake ? 0.1 : 0.04 + 0.45 * depth * depth)) continue;

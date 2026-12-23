@@ -12,6 +12,11 @@ export class Walker {
   x = 0; y = 0; z = 0; yaw = 0; pitch = 0;
   /** Set when you step up to a door; the controller travels. */
   onDoor: ((to: StageId) => void) | null = null;
+  /** The browser took the mouse back (Escape). */
+  onUnlocked: (() => void) | null = null;
+  /** Mouse sensitivity, and whether a menu has the attention right now. */
+  look = 1;
+  paused = false;
   private vx = 0;
   private vz = 0;
   private stride = 0;
@@ -32,14 +37,15 @@ export class Walker {
       try { void Promise.resolve(canvas.requestPointerLock()).catch(() => undefined); } catch { /* not supported */ }
     });
     on('pointerup', () => { this.drag = false; });
-    on('mousemove', (e) => { if (this.active && (this.locked || this.drag)) this.turn(e.movementX, e.movementY); });
+    on('pointerlockchange', () => { if (!this.locked && this.active && !this.paused) this.onUnlocked?.(); });
+    on('mousemove', (e) => { if (this.active && !this.paused && (this.locked || this.drag)) this.turn(e.movementX, e.movementY); });
   }
   dispose() { this.off.forEach((f) => f()); }
   get locked() { return document.pointerLockElement === this.canvas; }
 
   private turn(dx: number, dy: number) {
-    this.yaw -= Math.max(-150, Math.min(150, dx)) * 0.0024;
-    this.pitch = Math.max(-1.35, Math.min(1.35, this.pitch - Math.max(-150, Math.min(150, dy)) * 0.0022));
+    this.yaw -= Math.max(-150, Math.min(150, dx)) * 0.0024 * this.look;
+    this.pitch = Math.max(-1.35, Math.min(1.35, this.pitch - Math.max(-150, Math.min(150, dy)) * 0.0022 * this.look));
   }
   key(code: string, down: boolean): boolean {
     if (!(code in MOVE) && !code.startsWith('Shift')) return false;
@@ -60,6 +66,7 @@ export class Walker {
     if (!venue.place) a.yaw = Math.atan2(a.x - venue.rig.cx, a.z - venue.rig.cz);
     Object.assign(this, { x: a.x, z: a.z, yaw: a.yaw, pitch: 0.04, y: 0, vx: 0, vz: 0 });
   }
+  pause(on: boolean) { this.paused = on; this.release(); if (on && this.locked) document.exitPointerLock(); }
   setActive(on: boolean) {
     this.active = on;
     this.release();

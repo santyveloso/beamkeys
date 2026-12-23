@@ -2,6 +2,9 @@
 export type Lang = 'en' | 'pt';
 const T = {
   walk: ['Explore', 'Explorar'], walkHint: ['WASD to walk, drag or click to look around. Doors lead somewhere.', 'WASD para andar, clica ou arrasta para olhar. As portas vão dar a algum lado.'], walkHintDesk: ['Walk up to the light desk to play it', 'Vai até à mesa de luzes para a tocares'], sitDown: ['Play the lights', 'Tocar as luzes'],
+  resume: ['Resume', 'Continuar'], map: ['Map', 'Mapa'], soundTitle: ['Sound', 'Som'], effectSounds: ['Effect sounds', 'Som dos efeitos'], volume: ['Volume', 'Volume'], picture: ['Picture', 'Imagem'], graphics: ['Quality', 'Qualidade'],
+  low: ['Low', 'Baixa'], medium: ['Medium', 'Média'], high: ['High', 'Alta'], resolution: ['Resolution', 'Resolução'], auto: ['Auto', 'Auto'], autoNote: ['Adjusts by itself to keep the show smooth.', 'Ajusta-se sozinha para o espetáculo correr sem falhas.'],
+  fixedNote: ['Always this size, up to what your screen can show. Pick a smaller one if the show stutters.', 'Sempre este tamanho, até ao máximo do teu ecrã. Escolhe um mais pequeno se o espetáculo falhar.'], crowdSize: ['Crowd', 'Público'], nobody: ['Nobody', 'Ninguém'], controls: ['Controls', 'Controlos'], lookSpeed: ['Mouse speed', 'Velocidade do rato'],
   play: ['Play', 'Tocar'], edit: ['Edit', 'Editar'], hold: ['Hold keys together: try W + D + C', 'Junta teclas: experimenta W + D + C'], mix: ['Now hold W + D + C together', 'Agora mantém W + D + C ao mesmo tempo'],
   opening: ['Press any key to take over', 'Carrega numa tecla para assumires o controlo'],
   shiftHint: ['Shift + key keeps it on', 'Shift + tecla deixa-a ligada'], ambiences: ['Ambience', 'Ambiente'], movement: ['Movement', 'Movimento'], light: ['Light', 'Luz'], effects: ['Effects', 'Efeitos'],

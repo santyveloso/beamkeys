@@ -72,6 +72,9 @@ export class VoiceBank {
     return true;
   }
 
+  /** Locks everything that is held right now, so it goes on without fingers. */
+  latchHeld() { for (const id of this.down) if (id.startsWith('live:')) this.latched.add(id.slice(5)); }
+
   release(code: string, source = 'live', force = false) {
     if (source === 'live' && this.latched.has(code) && !force) return;
     this.down.delete(`${source}:${code}`);

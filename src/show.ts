@@ -60,6 +60,8 @@ export class Show {
     this.voices.releaseAll(source);
     if (source) this.blackout.delete(source); else this.blackout.clear();
   }
+  /** Leaving the desk: what is playing stays on. */
+  keepPlaying() { this.voices.latchHeld(); this.blackout.delete('live'); }
   /** Lets go of held keys but keeps the ones latched on purpose. */
   releaseUnlatched() {
     for (const v of [...this.voices.voices]) if (v.source === 'live' && !this.voices.isLatched(v.code)) this.up(v.code);

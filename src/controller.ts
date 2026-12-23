@@ -9,6 +9,7 @@ import { StageEditor } from './editor/stageEditor';
 import { getMedia } from './persist';
 import { Walker } from './explore/walker';
 import { Show } from './show';
+import { pixelsFor, type Settings } from './settings';
 import { HOUSE, VENUES } from './stages';
 import type { StageId } from './core/types';
 import type { CameraId } from './stages';
@@ -35,7 +36,7 @@ export class Controller {
   private openingTime = 0;
   private cue = 0;
   private dirty: 'none' | 'items' | 'stage' = 'none';
-  private quality = new Quality(2560 * 1440);
+  private quality = new Quality(pixelsFor('auto'));
   private off: (() => void)[] = [];
 
   constructor(canvas: HTMLCanvasElement) {
@@ -43,23 +44,34 @@ export class Controller {
     this.editor = new StageEditor(this.show.engine, canvas);
     this.walker = new Walker(this.show.engine, canvas);
     this.walker.onDoor = (to) => void this.travel(to);
+    this.walker.onUnlocked = () => { if (!document.hidden) setUi({ menu: true }); };
     this.show.engine.particles.onSound = (k, x) => this.sound.play(k, x);
     this.show.onBeat = (b) => this.sound.tick(b % 4 === 0);
     this.off.push(useUi.subscribe((s, p) => this.sync(s, p)));
     const on = <K extends keyof WindowEventMap>(t: K, f: (e: WindowEventMap[K]) => void) => { addEventListener(t, f); this.off.push(() => removeEventListener(t, f)); };
     on('keydown', (e) => this.keyDown(e));
     on('keyup', (e) => this.keyUp(e));
-    on('blur', () => { this.show.allUp('live'); this.walker.release(); });
+    on('blur', () => { this.show.releaseUnlatched(); this.walker.release(); });
     on('resize', () => this.resize());
-    const vis = () => { if (document.hidden) this.show.allUp('live'); this.last = 0; };
+    const vis = () => { if (document.hidden) this.show.releaseUnlatched(); this.last = 0; };
     document.addEventListener('visibilitychange', vis);
     this.off.push(() => document.removeEventListener('visibilitychange', vis));
-    this.resize();
+    this.applySettings();
     void this.loadMedia();
     this.raf = requestAnimationFrame(this.frame);
   }
   dispose() { cancelAnimationFrame(this.raf); this.off.forEach((f) => f()); this.editor.dispose(); this.walker.dispose(); this.sound.disable(); this.show.engine.dispose(); }
 
+  private applySettings(p?: Settings) {
+    const s = ui().settings, e = this.show.engine;
+    this.sound.setVolume(s.volume);
+    this.walker.look = s.look;
+    if (!p || p.resolution !== s.resolution) this.quality = new Quality(pixelsFor(s.resolution));
+    if (!p || p.graphics !== s.graphics) e.setGraphics(s.graphics);
+    if (!p || p.crowd !== s.crowd) e.crowdDensity = s.crowd;
+    if (!p || p.resolution !== s.resolution || p.graphics !== s.graphics) this.resize();
+    if (!p || p.graphics !== s.graphics || p.crowd !== s.crowd) { if (this.dirty === 'none') this.dirty = 'items'; this.quality.pause(1.5); }
+  }
   private resize() { this.show.engine.setSize(innerWidth, innerHeight, devicePixelRatio, this.quality.pixels); }
 
   private sync(s: ReturnType<typeof ui>, p: ReturnType<typeof ui>) {
@@ -77,10 +89,12 @@ export class Controller {
       if (s.mixHint) setUi({ mixHint: false });
       this.stopOpening();
       this.editor.setActive(s.mode === 'edit' && s.tab === 'stage');
-      if (s.mode === 'walk' && p.mode !== 'walk') { show.allUp('live'); if (this.dirty !== 'stage') this.walker.load(show.engine.venue, s.doc.stage.items, this.from); }
+      if (s.mode === 'walk' && p.mode !== 'walk') { show.keepPlaying(); if (this.dirty !== 'stage') this.walker.load(show.engine.venue, s.doc.stage.items, this.from); }
       this.walker.setActive(s.mode === 'walk');
       if (s.mode !== 'walk' && !(s.mode === 'edit' && s.tab === 'stage')) show.engine.rig.go(s.camera);
     }
+    if (s.settings !== p.settings) this.applySettings(p.settings);
+    if ((s.menu || s.map) !== (p.menu || p.map)) { this.walker.pause(s.menu || s.map); if (s.menu || s.map) show.releaseUnlatched(); }
     if (s.selection !== p.selection || s.gizmo !== p.gizmo || s.snap !== p.snap) this.editor.refresh();
     if (s.sound !== p.sound) { if (s.sound) this.sound.enable(); else this.sound.disable(); }
     this.sound.metronome = s.metronome;
@@ -143,6 +157,11 @@ export class Controller {
   private keyDown(e: KeyboardEvent) {
     const s = ui(), editStage = s.mode === 'edit' && s.tab === 'stage';
     if (typing(e.target)) { if (e.code === 'Escape') (e.target as HTMLElement).blur(); return; }
+    if (s.menu || s.map) {
+      // Everything else belongs to the open window: Tab moves the focus, arrows move the sliders.
+      if (e.code === 'Escape' || (e.code === 'KeyM' && s.map)) { e.preventDefault(); if (!e.repeat) setUi({ menu: false, map: false }); }
+      return;
+    }
     if (e.metaKey || e.ctrlKey) {
       if (e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
       else if (e.code === 'KeyY') { e.preventDefault(); redo(); }
@@ -153,7 +172,9 @@ export class Controller {
     if (e.key.length === 1 && /^\p{L}$/u.test(e.key)) this.onLetter?.(e.code, e.key.toUpperCase());
     if (s.mode === 'walk') {
       if (e.code === 'KeyE' && s.nearDesk) { e.preventDefault(); this.sit(); return; }
-      if (e.code === 'Escape' || e.code === 'Tab') { e.preventDefault(); if (!e.repeat && !VENUES[s.doc.stage.id].place) this.sit(); return; }
+      if (e.code === 'Escape') { e.preventDefault(); if (!e.repeat) setUi({ menu: true }); return; }
+      if (e.code === 'KeyM') { e.preventDefault(); if (!e.repeat && !this.travelling) setUi({ map: true }); return; }
+      if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat && !VENUES[s.doc.stage.id].place) this.sit(); return; }
       if (!this.travelling && this.walker.key(e.code, true)) e.preventDefault();
       if (AMBIENCE_KEYS.includes(e.code) && !e.repeat) this.show.down(e.code);
       return;
@@ -164,7 +185,7 @@ export class Controller {
         e.preventDefault();
         if (!e.repeat) { this.show.allUp('live'); setUi({ mode: s.mode === 'play' ? 'edit' : 'play' }); }
         return;
-      case 'Escape': if (s.selection.length) setUi({ selection: [] }); else if (s.mode === 'edit') setUi({ mode: 'play' }); else if (s.opening) this.stopOpening(); else this.explore(); return;
+      case 'Escape': if (s.selection.length) setUi({ selection: [] }); else if (s.opening) this.stopOpening(); else if (!e.repeat) setUi({ menu: true }); return;
       case 'Enter': if (e.target instanceof HTMLButtonElement) return; e.preventDefault(); if (!e.repeat) this.toggleRecord(); return;
       case 'ArrowLeft': case 'ArrowRight': case 'ArrowUp': case 'ArrowDown': {
         if (e.target instanceof HTMLInputElement) return;
@@ -240,7 +261,7 @@ export class Controller {
     if (!this.travelling) this.walker.update(dt);
     if (this.walker.active && this.walker.nearDesk !== ui().nearDesk) setUi({ nearDesk: this.walker.nearDesk });
     // Before drawing: changing the size clears the picture.
-    if (this.quality.update(dt)) this.resize();
+    if (ui().settings.resolution === 'auto' && this.quality.update(dt)) this.resize();
     this.show.frame(dt);
     this.drawKeys();
   };

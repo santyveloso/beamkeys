@@ -34,6 +34,9 @@ const SHADOW_SIZE = 2048;
 
 export interface FrameInput { dt: number; time: number; beat: number; mixer: Mixer; voices: readonly Voice[]; ambience: number; intensity: number }
 
+/** Fractions of the picture size for smoke and reflections, edge samples, and how many lamps cast shadows. */
+const GRAPHICS = { low: { smoke: 1 / 3, mirror: 1 / 6, samples: 0, shadows: 0 }, medium: { smoke: 1 / 2, mirror: 1 / 3, samples: 2, shadows: 4 }, high: { smoke: 2 / 3, mirror: 1 / 2, samples: 4, shadows: 4 } };
+
 export class Engine {
   readonly renderer: THREE.WebGLRenderer;
   readonly rig = new CameraRig();
@@ -125,6 +128,11 @@ export class Engine {
     this.everything.add(this.world.solids, this.volumeScene, this.sprites);
   }
 
+  /** Detail of the picture. Medium is what the show was tuned for. */
+  private detail = GRAPHICS.medium;
+  setGraphics(level: keyof typeof GRAPHICS) { this.detail = GRAPHICS[level]; this.width = 0; }
+  set crowdDensity(d: number) { this.crowd.density = d; }
+
   setSize(cssW: number, cssH: number, dpr: number, maxPixels = 2560 * 1440) {
     const k = Math.min(dpr, Math.sqrt(maxPixels / Math.max(1, cssW * cssH))), w = Math.max(2, Math.round(cssW * k)), h = Math.max(2, Math.round(cssH * k));
     if (w === this.width && h === this.height) return;
@@ -133,11 +141,11 @@ export class Engine {
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(w, h, false);
     for (const t of [this.hdr, this.volume, this.combined, this.reflection]) { t?.depthTexture?.dispose(); t?.dispose(); }
-    const hw = Math.ceil(w / 2), hh = Math.ceil(h / 2);
-    this.hdr = new THREE.WebGLRenderTarget(w, h, { ...PACKED, samples: 2, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) });
+    const q = this.detail, hw = Math.ceil(w * q.smoke), hh = Math.ceil(h * q.smoke);
+    this.hdr = new THREE.WebGLRenderTarget(w, h, { ...PACKED, samples: q.samples, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) });
     this.volume = new THREE.WebGLRenderTarget(hw, hh, { type: THREE.HalfFloatType, depthBuffer: false });
     this.combined = new THREE.WebGLRenderTarget(w, h, { ...PACKED, depthBuffer: false });
-    this.reflection = new THREE.WebGLRenderTarget(Math.ceil(w / 3), Math.ceil(h / 3), { ...PACKED, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    this.reflection = new THREE.WebGLRenderTarget(Math.ceil(w * q.mirror), Math.ceil(h * q.mirror), { ...PACKED, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     this.shared.uReflection.value = this.reflection.texture;
     this.shared.uDepth.value = this.hdr.depthTexture;
     this.shared.uVolumeSize.value.set(hw, hh);
@@ -157,7 +165,7 @@ export class Engine {
     this.world.build(items, v, mixer);
     this.colliders.build(items, v);
     this.field.setBounds(...v.bounds);
-    const floor = id + JSON.stringify(items.filter((i) => i.kind === 'deck' || i.group === 'towers' || (i.kind === 'speaker' && i.content === 'sub')).map((i) => [i.p, i.s]));
+    const floor = id + this.crowd.density + JSON.stringify(items.filter((i) => i.kind === 'deck' || i.group === 'towers' || (i.kind === 'speaker' && i.content === 'sub')).map((i) => [i.p, i.s]));
     if (floor !== this.floorKey) this.crowd.build(v.crowd, (x, z, y) => DOORS[v.id].some((d) => Math.hypot(d.x - x, d.z - z) < 1.9) || this.colliders.insideDeck(items, x, z, 0.75, y));
     this.floorKey = floor;
     this.particles.setItems(items, (i) => { const d = new THREE.Vector3(0, 1, 0).applyQuaternion(quatOf(i.r)); return [d.x, d.y, d.z]; });
@@ -177,7 +185,7 @@ export class Engine {
     }
     this.shadowLights = [];
     const spots = mixer.items.map((it, i) => ({ it, i })).filter(({ it }) => it.kind === 'spot');
-    for (let k = 0; k < 4 && spots.length >= 4; k++) this.shadowLights.push(spots[Math.floor(((k + 0.5) / 4) * spots.length)].i);
+    for (let k = 0; k < this.detail.shadows && spots.length >= 4; k++) this.shadowLights.push(spots[Math.floor(((k + 0.5) / 4) * spots.length)].i);
     mixer.items.forEach((it, i) => (this.gobos[i] = it.kind === 'spot' ? 1 + (i % 3) : 0));
     const sc = this.world.screens.slice(0, MAX_SCREENS), up = this.shared;
     up.uScreenCount.value = sc.length;

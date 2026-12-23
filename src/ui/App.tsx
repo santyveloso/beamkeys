@@ -7,13 +7,14 @@ import { VENUES } from '../stages';
 import { DOORS } from '../stages/doors';
 import { AppContext } from './context';
 import { Keyboard } from './Keyboard';
+import { Menu } from './Menu';
 import { KeyPanel } from './KeyPanel';
 import { StagePanel } from './StagePanel';
 import { TopBar } from './TopBar';
 
 export function App() {
   const canvas = useRef<HTMLCanvasElement>(null), [ctl, setCtl] = useState<Controller | null>(null), [broken, setBroken] = useState(false);
-  const { mode, tab, lang, keyboard, notice, opening, mixHint, fade, nearDesk } = useUi(), place = useUi((s) => !!VENUES[s.doc.stage.id].place), t = tr(lang);
+  const { mode, tab, lang, keyboard, notice, opening, mixHint, fade, nearDesk, menu } = useUi(), place = useUi((s) => !!VENUES[s.doc.stage.id].place), t = tr(lang);
   useEffect(() => {
     let c: Controller;
     try { c = new Controller(canvas.current!); } catch (e) { console.error(e); setBroken(true); return; }
@@ -42,6 +43,7 @@ export function App() {
             {tab === 'keys' ? <KeyPanel /> : <StagePanel />}
           </aside>}
           {mode === 'walk' && <><p className={`hint walk${nearDesk ? ' near' : ''}`}>{nearDesk ? <><kbd>E</kbd> {t('sitDown')}</> : t(place ? 'walkHint' : 'walkHintDesk')}</p><i className="aim" /></>}
+          {menu && <Menu />}
           <div className={`fade${fade ? ' on' : ''}`} />
           {(opening || mixHint) && <p className="hint">{t(opening ? 'opening' : 'mix')}</p>}
           {(mode === 'play' ? keyboard : mode === 'edit' && tab === 'keys') && <Keyboard />}

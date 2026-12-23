@@ -1,0 +1,34 @@
+// Fourth user-flow test: the Escape menu, its settings, and animations that go on while you walk. Silent.
+import { build, preview } from 'vite';
+import { launch } from './browser.mjs';
+await build({ logLevel: 'error' });
+const server = await preview({ preview: { port: 5193, host: '127.0.0.1' } }), browser = await launch(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let failed = 0; const ok = (n, v, x = '') => { if (!v) failed++; console.log(v ? 'ok  ' : 'FAIL', n, x); };
+try {
+  const page = await browser.newPage(), errors = [];
+  page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (['error', 'warn'].includes(m.type())) errors.push(m.text()); });
+  await page.setViewport({ width: 1600, height: 900 }); await page.goto('http://127.0.0.1:5193/?test'); await page.waitForSelector('.key'); await wait(800);
+  const get = (f, ...a) => page.evaluate(f, ...a), key = (k) => page.keyboard.press(k), shot = (n) => page.screenshot({ path: `.tmp/s/m-${n}.png` });
+  const st = () => get(() => { const { ctl, store } = window.beamkeysTest, s = store(), e = ctl.show.engine; return { mode: s.mode, menu: s.menu, map: s.map, set: s.settings, sound: s.sound, w: e.width, crowd: e.crowd.count, live: [...new Set(ctl.show.voices.voices.filter((v) => !v.releasing && v.source === 'live').map((v) => v.code))].sort().join(), z: ctl.walker.z }; });
+  const press = (text) => get((text) => { const b = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === text); b.click(); }, text);
+  const slide = (label, v) => get((label, v) => { const i = [...document.querySelectorAll('.set')].find((l) => l.textContent.startsWith(label)).querySelector('input[type=range]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, v); i.dispatchEvent(new Event('input', { bubbles: true })); }, label, v);
+
+  await page.keyboard.down('KeyD'); await page.keyboard.down('KeyF'); await wait(300);
+  await press('Explore'); await wait(300); let p = await st(); ok('held animations go on in explore', p.mode === 'walk' && p.live === 'KeyD,KeyF', p.live);
+  await page.keyboard.up('KeyD'); await page.keyboard.up('KeyF'); await wait(400); p = await st(); ok('and stay after the fingers leave', p.live === 'KeyD,KeyF', p.live);
+  await page.keyboard.down('KeyW'); await wait(500); await page.keyboard.up('KeyW'); await wait(200); p = await st(); ok('walking adds no animation and stops none', p.live === 'KeyD,KeyF', p.live); await shot('explore');
+  await key('Escape'); await wait(200); p = await st(); ok('Escape opens the menu', p.menu && p.mode === 'walk'); await shot('menu');
+  const z = p.z; await page.keyboard.down('KeyW'); await wait(400); await page.keyboard.up('KeyW'); ok('nobody walks behind the menu', Math.abs((await st()).z - z) < 0.05);
+  const full = p.crowd; await slide('Crowd', 0.5); await wait(700); p = await st(); ok('half the crowd', p.crowd > full * 0.4 && p.crowd < full * 0.6, `${full} > ${p.crowd}`);
+  await slide('Crowd', 1.5); await wait(900); p = await st(); ok('a bigger crowd', p.crowd > full * 1.3, String(p.crowd));
+  await slide('Crowd', 0); await wait(700); ok('an empty venue', (await st()).crowd === 0); await slide('Crowd', 1); await wait(700); ok('and back', (await st()).crowd === full);
+  await press('720p'); await wait(300); p = await st(); ok('720p', p.w === 1280, String(p.w)); await press('1080p'); await wait(300); p = await st(); ok('1080p is capped by the window', p.w === 1600, String(p.w));
+  for (const q of ['Low', 'High', 'Medium']) { await press(q); await wait(900); await shot(q); } ok('quality can be changed', (await st()).set.graphics === 'medium');
+  await key('Escape'); await wait(200); p = await st(); ok('Escape closes it', !p.menu && p.mode === 'walk');
+  await key('Tab'); await wait(300); p = await st(); ok('back at the desk they still play', p.mode === 'play' && p.live === 'KeyD,KeyF', p.live);
+  await key('KeyD'); await wait(200); ok('a new press lets go', (await st()).live === 'KeyF');
+  await page.reload(); await page.waitForSelector('.key'); await wait(800); p = await st(); ok('settings are remembered', p.set.resolution === '1080', JSON.stringify(p.set));
+  await key('Escape'); await wait(200); await key('Escape'); await wait(200); ok('works from the desk too', (await st()).menu); await key('Escape'); await wait(200); ok('no sound was turned on', !(await st()).sound);
+  ok('no console errors', errors.length === 0, [...new Set(errors)].join(' | ').slice(0, 500));
+} finally { await browser.close(); await new Promise((r) => server.httpServer.close(r)); }
+console.log(failed ? `${failed} failed` : 'all passed'); process.exit(failed ? 1 : 0);

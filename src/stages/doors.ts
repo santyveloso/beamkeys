@@ -24,7 +24,7 @@ export const DOORS: Record<StageId, Door[]> = {
     { to: 'festival', x: 0, z: -51.6, n: 0, w: 3.8, own: true },
   ],
   cafe: [{ to: 'street', x: -1.6, z: 4.4, n: 180 }, { to: 'cellar', x: 2.4, z: -4.4, n: 0, own: true }],
-  cellar: [{ to: 'cafe', x: 0, z: 11.8, n: 180 }, { to: 'well', x: -3.5, z: 3, n: 90, own: true }],
+  cellar: [{ to: 'cafe', x: 0, z: 20.8, n: 180 }, { to: 'well', x: -6.5, z: 3, n: 90, own: true }],
   well: [{ to: 'cellar', x: 0, z: 10.5, n: 180 }],
   eightball: [{ to: 'street', x: 0, z: 61, n: 180 }],
   helix: [{ to: 'street', x: 0, z: 43.2, n: 180 }],

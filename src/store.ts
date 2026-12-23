@@ -4,6 +4,7 @@ import { DROP_KEY, PLAY_KEYS, defaultKeyMap } from './core/keymap';
 import type { Item, KeyBinding, ShowDoc, StageId, Take } from './core/types';
 import type { Lang } from './i18n';
 import { loadLocal, newDoc, saveLocal } from './persist';
+import { loadSettings, saveSettings, type Settings } from './settings';
 import { VENUES, type CameraId } from './stages';
 
 export interface UiState {
@@ -19,6 +20,10 @@ export interface UiState {
   fullStrobe: boolean;
   recording: boolean;
   opening: boolean;
+  settings: Settings;
+  /** The Escape menu and the world map. Only one is open at a time. */
+  menu: boolean;
+  map: boolean;
   /** Black while a door is being crossed. */
   fade: boolean;
   /** The light desk is close enough to sit down at. */
@@ -44,11 +49,12 @@ const lang = ((): Lang => { try { return localStorage.getItem('beamkeys.lang') =
 function loadPlayable(): ShowDoc { const d = loadLocal(); return !d ? newDoc() : VENUES[d.stage.id].place ? { ...d, stage: VENUES.festival.build() } : d; }
 
 export const useUi = create<UiState>(() => ({
-  doc: loadPlayable(), fade: false, nearDesk: false, mode: 'play', tab: 'keys', lang, camera: 'crowd', keyboard: true, sound: false, metronome: false, quantize: 'off', fullStrobe: false, recording: false, opening: true, mixHint: false,
+  doc: loadPlayable(), settings: loadSettings(), menu: false, map: false, fade: false, nearDesk: false, mode: 'play', tab: 'keys', lang, camera: 'crowd', keyboard: true, sound: false, metronome: false, quantize: 'off', fullStrobe: false, recording: false, opening: true, mixHint: false,
   ambience: 0, speed: 1, intensity: 1, editKey: 'KeyQ', selection: [], symmetry: true, snap: true, gizmo: 'move', notice: null, past: [], future: [],
 }));
 export const ui = useUi.getState;
 export const setUi = useUi.setState;
+export function setSettings(p: Partial<Settings>) { const settings = { ...ui().settings, ...p }; saveSettings(settings); setUi({ settings }); }
 
 let lastEdit = { label: '', at: 0 };
 /**

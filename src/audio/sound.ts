@@ -10,6 +10,8 @@ export class Sound {
   private master!: GainNode;
   private noise!: AudioBuffer;
   enabled = false;
+  private volume = 0.5;
+  setVolume(v: number) { this.volume = v; if (this.ctx && this.enabled) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02); }
   metronome = false;
   private last = new Map<string, number>();
 
@@ -23,7 +25,7 @@ export class Sound {
       const d = this.noise.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
-    this.master.gain.value = 0.5;
+    this.master.gain.value = this.volume;
     this.enabled = true;
     void this.ctx.resume();
   }
