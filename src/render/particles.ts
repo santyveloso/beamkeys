@@ -38,6 +38,8 @@ function puffMaterial(shared: Uniforms) {
         float soft = 1.0;
         if (uUseDepth > 0.5) { vec2 uv = gl_FragCoord.xy / uVolumeSize; vec4 h = uInvViewProj * vec4(vec3(uv, texture2D(uDepth, uv).r) * 2.0 - 1.0, 1.0); soft = clamp((distance(h.xyz / h.w, cameraPosition) - vZ) / 0.5, 0.0, 1.0); }
         float age = vI.x;
+        // Hidden, burnt out or past the edge whatever the noise says: skip the noise.
+        if (soft <= 0.0 || (vI.z < 0.5 && (1.0 - r2) * 1.9 - 0.3 - 0.3 * age < 0.05)) discard;
         if (vI.z > 0.5) {
           // Fire: noise eats the sprite away as it ages, and the colour cools from white to deep red.
           // Sampled in the air, not on the sprite, so neighbouring sprites melt into one body of flame.

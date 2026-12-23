@@ -1,3 +1,4 @@
+import { Quality } from '../src/core/quality';
 import { describe, expect, it } from 'vitest';
 import { ANIMATIONS, ANIM_BY_ID, type AnimContext, type MoveOut } from '../src/core/animations';
 import { BeatClock, TapTempo } from '../src/core/clock';
@@ -211,4 +212,20 @@ describe('clock and recording', () => {
       expect(n).toBe(20);
     }
   });
+});
+
+describe('quality', () => {
+  const FULL = 2560 * 1440, run = (q: Quality, s: number, dt: number) => { for (let t = 0; t < s; t += dt) q.update(dt); };
+  it('ignores single hiccups', () => { const q = new Quality(FULL); for (let i = 0; i < 20; i++) { run(q, 1.2, 1 / 60); q.update(0.3); } expect(q.pixels).toBe(FULL); });
+  it('drops quickly when frames keep missing and comes back when it is calm', () => {
+    const q = new Quality(FULL); run(q, 0.2, 1 / 30); expect(q.pixels).toBeLessThan(FULL);
+    run(q, 60, 1 / 60); expect(q.pixels).toBe(FULL);
+  });
+  it('waits longer after going back up too early', () => {
+    const q = new Quality(FULL), ups: number[] = []; let t = 0, was = q.pixels;
+    // This computer only keeps up below 80% of the pixels.
+    for (; t < 120; t += 1 / 60) { q.update(q.pixels > FULL * 0.85 ? 1 / 30 : 1 / 60); if (q.pixels > was) ups.push(t); was = q.pixels; }
+    expect(ups.length).toBeGreaterThan(1); expect(ups.length).toBeLessThan(6);
+  });
+  it('gives the pixels back when fewer do not help', () => { const q = new Quality(FULL); run(q, 20, 1 / 30); expect(q.pixels).toBe(FULL); });
 });

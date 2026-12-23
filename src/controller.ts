@@ -1,4 +1,5 @@
 /** Glue between the browser and the show: keyboard, frame loop, opening, loops and sound. */
+import { Quality } from './core/quality';
 import * as THREE from 'three';
 import { Sound } from './audio/sound';
 import { AMBIENCE_KEYS, BLACKOUT_KEY, DROP_KEY, PLAY_KEYS } from './core/keymap';
@@ -34,8 +35,7 @@ export class Controller {
   private openingTime = 0;
   private cue = 0;
   private dirty: 'none' | 'items' | 'stage' = 'none';
-  private slow = 0;
-  private pixels = 2560 * 1440;
+  private quality = new Quality(2560 * 1440);
   private off: (() => void)[] = [];
 
   constructor(canvas: HTMLCanvasElement) {
@@ -60,7 +60,7 @@ export class Controller {
   }
   dispose() { cancelAnimationFrame(this.raf); this.off.forEach((f) => f()); this.editor.dispose(); this.walker.dispose(); this.sound.disable(); this.show.engine.dispose(); }
 
-  private resize() { this.show.engine.setSize(innerWidth, innerHeight, devicePixelRatio, this.pixels); }
+  private resize() { this.show.engine.setSize(innerWidth, innerHeight, devicePixelRatio, this.quality.pixels); }
 
   private sync(s: ReturnType<typeof ui>, p: ReturnType<typeof ui>) {
     const { show } = this;
@@ -239,18 +239,11 @@ export class Controller {
     this.editor.update();
     if (!this.travelling) this.walker.update(dt);
     if (this.walker.active && this.walker.nearDesk !== ui().nearDesk) setUi({ nearDesk: this.walker.nearDesk });
+    // Before drawing: changing the size clears the picture.
+    if (this.quality.update(dt)) this.resize();
     this.show.frame(dt);
     this.drawKeys();
-    this.adapt(dt);
   };
-  /** Weak computers get fewer pixels instead of a slow show. */
-  private adapt(dt: number) {
-    this.slow += dt > 0.026 ? 1 : -0.5;
-    this.slow = Math.max(0, this.slow);
-    if (this.slow < 90) return;
-    this.slow = 0;
-    if (this.pixels > 500_000) { this.pixels *= 0.75; this.resize(); }
-  }
   private drawKeys() {
     const { show } = this, amb = AMBIENCES[show.ambience], level = new Map<string, number>();
     if (ui().ambience !== show.ambience) setUi({ ambience: show.ambience });

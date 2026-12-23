@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export interface Finish {
   /** Linear albedo: one number for grey, or RGB. */
@@ -64,7 +64,9 @@ export class ModelBuilder {
     return this.add(new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z)), sides).rotateX(Math.PI / 2), f, at);
   }
   build(): THREE.BufferGeometry {
-    const g = mergeGeometries(this.parts);
+    // Corners shared by several triangles are processed once instead of once per triangle.
+    const all = mergeGeometries(this.parts), g = mergeVertices(all, 1e-5);
+    all.dispose();
     this.parts.forEach((p) => p.dispose());
     this.parts = [];
     return g;

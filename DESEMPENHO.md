@@ -77,6 +77,15 @@ Modo normal da app, em que ela escolhe a resolução:
 
 O custo de desenhar cada imagem, medido à parte, foi 14,3 ms na Arena, 10,8 no Laço e 8,4 no Armazém, com 16,7 ms disponíveis a 60 FPS. A Arena tem pouca folga. Outras apps usavam entre 13 e 31% da placa gráfica durante as medições. Podem explicar parte das falhas, mas isso não está provado.
 
+## Alívio dos palcos pesados
+Depois destas corridas cortei trabalho que não se vê: vértices repetidos nos modelos, fumo e fogo no reflexo do chão, luz de ecrãs virados para o outro lado e ruído calculado em fumo tapado. A imagem ficou igual na comparação lado a lado.
+
+`node tools/ab.mjs`, versões alternadas, mediana por imagem: Arena 13,6 → 11,8 ms, Laço 10,6 → 9,5 ms (só com os dois primeiros cortes); Armazém 11,4 → 10,3 ms, Cave 10,5 → 9,8 ms (com todos). Na segunda ronda a mesma versão antiga da Arena passou de 13,6 para 29,5 ms sem mudar nada no código: o que está aberto no Mac pode duplicar os tempos.
+
+A app também passou a reagir mais depressa. Se cinco das últimas 60 imagens atrasam, desenha com menos 20% dos pixels, e volta a subir quando fica calmo (`src/core/quality.ts`). Ignora soluços isolados.
+
+Uma corrida dos 14 palcos feita com o League of Legends a abrir (outras apps com 42 a 55% da placa gráfica) deu 46 a 118 FPS e não conta como prova.
+
 ## Tecido
 Passo da simulação no processador, mediana: 8 Ball 1,6 ms (9 618 pontos), Paperbark 1,0 ms (7 462), Vime 0,2 ms (1 092).
 

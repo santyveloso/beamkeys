@@ -86,10 +86,11 @@ vec3 pointAt(int i, vec3 P, out vec3 L) {
 }
 vec3 screenAt(int i, vec3 P, vec3 N, out vec3 L) {
   vec3 d = uScreenPos[i].xyz - P;
-  float d2 = dot(d, d);
-  L = d / sqrt(d2 + 1e-4);
-  float facing = dot(uScreenDir[i].xyz, -L);
+  float facing = -dot(uScreenDir[i].xyz, d);
+  L = N;
   if (facing <= 0.0 || dot(N, d) < 0.0) return vec3(0.0);
+  float d2 = dot(d, d), inv = inversesqrt(d2 + 1e-4);
+  L = d * inv; facing *= inv;
   return textureLod(uVisual, uScreenUv[i].xy, 6.0).rgb * uScreenDir[i].w * uScreenPos[i].w * facing / (d2 * 3.14 + uScreenPos[i].w);
 }
 /** Ambient bounce fades with distance from the stage. */

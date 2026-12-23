@@ -420,12 +420,14 @@ export class Engine {
     const crowd = this.crowd.group.visible;
     this.crowd.group.visible = this.small;
     this.particles.paperDraw.mesh.visible = false;
+    this.particles.puffDraw.mesh.visible = false;
     const shell = this.world.shell, room = !['arena', 'hall'].includes(this.venue.room?.style ?? '');
     if (shell) shell.visible = room;
     r.render(this.everything, m);
     if (shell) shell.visible = true;
     this.crowd.group.visible = crowd;
     this.particles.paperDraw.mesh.visible = this.particles.paperDraw.count > 0;
+    this.particles.puffDraw.mesh.visible = this.particles.puffDraw.count > 0;
     s.uReflection.value = keep;
   }
   dispose() { this.renderer.dispose(); }
