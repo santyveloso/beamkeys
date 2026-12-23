@@ -117,7 +117,7 @@ void main() {
   })
   for (int i = 0; i < uPointCount; i++) { E = pointAt(i, vW, L); shade(E, L, N, V, a2, F0, diff, spec); }
   for (int i = 0; i < uScreenCount; i++) { E = screenAt(i, vW, N, L); shade(E, L, N, V, max(a2, 0.12), F0, diff, spec); }
-  vec3 col = albedo * (1.0 - metal) * diff * 0.3183 + spec + F0 * ambientAt(vW) * (0.9 + 0.6 * pow(1.0 - max(dot(N, V), 0.0), 2.0));
+  vec3 col = albedo * (1.0 - metal) * diff * 0.3183 + spec + F0 * (ambientAt(vW) - uSkyLight * 0.72) * (0.9 + 0.6 * pow(1.0 - max(dot(N, V), 0.0), 2.0));
   #ifdef MIRROR
     vec4 rp = uReflectMatrix * vec4(vW, 1.0); vec2 uv = rp.xy / rp.w * 0.5 + 0.5;
     vec2 wob = (texture(uNoise, vec3(vW.xz * 0.35, uTime * 0.02)).rg - 0.5) * 0.02 * (0.3 + rough);

@@ -36,8 +36,10 @@ try {
       await walk(0, -5, (p) => p.near, 9000); p = await at(); ok('the desk can be reached', p.near); await shot('desk');
       await page.keyboard.press('KeyE'); await wait(400); p = await at(); ok('E sits down', p.mode === 'play'); await page.keyboard.down('KeyF'); await wait(500); ok('and the keys play', await get(() => window.beamkeysTest.ctl.show.voices.voices.length > 0)); await shot('sat'); await page.keyboard.up('KeyF');
       await press('Explore'); await wait(300); ok('standing up again', (await at()).mode === 'walk');
+      const w = doors.cellar.find((d) => d.to === 'well'); await walk(0, w.z, (p) => Math.hypot(p.x, p.z - w.z) < 0.6, 6000); await through('well', w.x, w.z); await shot('well'); const v = doors.well[0]; await through('cellar', v.x, v.z); await walk(0, w.z, (p) => Math.hypot(p.x, p.z - w.z) < 0.6, 6000);
       const b = doors.cellar[0]; await through('cafe', b.x, b.z); await walk(0.2, 1, (p) => Math.hypot(p.x - 0.2, p.z - 1) < 0.4, 6000);
     }
+    if (d.to === 'warehouse') { const c = doors.warehouse.find((d) => d.to === 'shards'); await walk(-8, c.z, (p) => Math.hypot(p.x + 8, p.z - c.z) < 0.6, 6000); await through('shards', c.x, c.z); await shot('shards'); const b = doors.shards[0]; await through('warehouse', b.x, b.z); await walk(0, 17, (p) => Math.hypot(p.x, p.z - 17) < 0.6, 6000); }
     await out(d.to);
   }
   ok('walking leaves no undo steps', (await at()).undo === 0);

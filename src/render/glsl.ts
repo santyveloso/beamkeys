@@ -13,6 +13,7 @@ uniform sampler2D uLights;      // 4 texels per light
 uniform sampler2D uGrid;        // light indices per cell, 255 = end
 uniform vec4 uGridBounds;       // min x, min z, cells per metre x, z
 uniform float uSlabHeight;
+uniform vec3 uSkyLight; // evening sky, zero at night
 uniform vec4 uPoint[${MAX_POINTS}];     // position, soft radius
 uniform vec3 uPointColor[${MAX_POINTS}];
 uniform int uPointCount;
@@ -94,7 +95,7 @@ vec3 screenAt(int i, vec3 P, vec3 N, out vec3 L) {
 /** Ambient bounce fades with distance from the stage. */
 vec3 ambientAt(vec3 P) {
   vec2 d = (P.xz - uStageBox.xy) / uStageBox.z;
-  return uAmbient / (1.0 + 2.5 * dot(d, d));
+  return uAmbient / (1.0 + 2.5 * dot(d, d)) + uSkyLight;
 }
 `;
 

@@ -8,15 +8,18 @@ import { arena } from './arena';
 import { cafe } from './cafe';
 import { cellar } from './cellar';
 import { club } from './club';
+import { eightball } from './eightball';
 import { festival } from './festival';
+import { helix } from './helix';
 import { lattice } from './lattice';
 import { loops } from './loops';
 import { monolith } from './monolith';
+import { paperbark } from './paperbark';
 import { shards } from './shards';
 import { street } from './street';
-import { tide } from './tide';
 import { warehouse } from './warehouse';
 import { well } from './well';
+import { wicker } from './wicker';
 
 export type CameraId = 'crowd' | 'wide' | 'drone' | 'stage';
 export interface CameraShot { pos: [number, number, number]; look: [number, number, number]; fov: number }
@@ -31,6 +34,10 @@ export interface Decor {
   line(a: V3, b: V3, width: number, color: V3): void;
   /** Neon lettering facing `ry` degrees (0 = +z). */
   sign(text: string, p: V3, ry: number, w: number, h: number, color: string, gain: number): void;
+  /** Glowing balloon with a label on it, facing the audience. */
+  ball(p: V3, r: number, color: string, label: string, gain: number): void;
+  /** Woven basket lantern with a bulb inside. */
+  lantern(p: V3, r: number, gain: number): void;
   /** Light source that falls on everything around it. */
   lamp(p: V3, color: V3, radius: number): void;
 }
@@ -45,8 +52,14 @@ export interface Venue {
   cameras: Record<CameraId, CameraShot>;
   /** Height of the reflective floor, and which area is reflective (x0, z0, x1, z1). */
   mirror: { y: number; rect: [number, number, number, number]; wet: number };
-  ground: 'field' | 'floor' | 'street' | 'void' | 'water';
-  sky?: 'night' | 'dusk';
+  ground: 'field' | 'floor' | 'street' | 'void';
+  sky?: 'night' | 'dusk' | 'late';
+  /** Evening light that reaches the ground: less under a roof of cloth or between cliffs. */
+  skyLight?: V3;
+  /** Colour of the field. */
+  soil?: V3;
+  /** LED tubes between two points; `t` is the place in the running light. */
+  tubes?: { a: V3; b: V3; t: number; gain: number }[];
   /** Cloth ribbons on winches. */
   fabric?: FabricPlan;
   /** Indoor shell, metres: half width, height, back z, front z. */
@@ -63,5 +76,5 @@ export interface Venue {
   decor?(d: Decor): void;
   build(): Stage;
 }
-export const VENUES: Record<StageId, Venue> = { festival, arena, club, loops, lattice, street, cafe, cellar, warehouse, monolith, well, shards, tide };
-export const STAGE_IDS: StageId[] = ['festival', 'arena', 'club', 'loops', 'lattice', 'cellar', 'warehouse', 'monolith', 'well', 'shards', 'tide', 'street', 'cafe'];
+export const VENUES: Record<StageId, Venue> = { festival, arena, club, loops, lattice, street, cafe, cellar, warehouse, monolith, well, shards, eightball, paperbark, wicker, helix };
+export const STAGE_IDS: StageId[] = ['festival', 'arena', 'club', 'loops', 'lattice', 'cellar', 'warehouse', 'monolith', 'well', 'shards', 'eightball', 'paperbark', 'wicker', 'helix', 'street', 'cafe'];

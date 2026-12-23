@@ -102,6 +102,7 @@ export class World {
     while (gain.length < tape.length) gain.push(1);
     this.ribbons(by('truss', 'ribbon'), tape, at, gain);
     for (const w of by('wall', 'grid')) latticeLines(w, tape, at, gain);
+    for (const u of venue.tubes ?? []) { const A = new THREE.Vector3(...u.a), D = new THREE.Vector3(...u.b).sub(A), len = D.length(); tape.push(new THREE.Matrix4().compose(A.addScaledVector(D, 0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), D.divideScalar(len)), new THREE.Vector3(len, 0.075, 0.075))); at.push(u.t); gain.push(u.gain); }
     this.strips = null;
     this.stripLamps.length = 0;
     if (tape.length) { const m = this.instanced(shape('tape', () => M.panel({ c: 0.02, rough: 0.5, metal: 0, emit: 1 })), tape.length, this.glowing); tape.forEach((x, i) => m.setMatrixAt(i, x)); this.strips = { mesh: m, at, gain, cell: this.groupStrips(tape, gain) }; }
@@ -241,13 +242,13 @@ export class World {
     };
     const [x0, z0, x1, z1] = v.mirror.rect;
     flat(x0, z0, x1, z1, v.mirror.y + 0.004, 0.018, 0.42, this.mirror);
-    if (v.ground === 'field') flat(-240, -160, 240, 200, 0, [0.028, 0.032, 0.017], 0.95, this.matte);
+    if (v.ground === 'field') flat(-420, -420, 420, 300, 0, v.soil ?? [0.028, 0.032, 0.017], 0.95, this.matte);
     else if (v.ground === 'street') flat(-60, -90, 60, 60, -0.02, 0.05, 0.8, this.matte);
     else if (v.mirror.y > 0) flat(-60, -40, 60, 90, 0, 0.05, 0.55, this.lit);
     const b = new ModelBuilder();
     const r = v.room;
-    if (v.ground === 'street' || v.ground === 'void' || v.ground === 'water') { /* The street draws its own surroundings. */ }
-    else if (!r) {
+    if (v.ground === 'street' || v.ground === 'void') { /* The street draws its own surroundings. */ }
+    else if (!r && !v.fabric) {
       // Distant tree line and two delay towers in the field.
       for (let i = 0; i < 90; i++) {
         const a = -0.35 + (i / 89) * (Math.PI + 0.7), R = 120 + hash(i, 1) * 18, h = 3.5 + hash(i, 2) * 4;
@@ -258,7 +259,7 @@ export class World {
         for (let y = 1; y < 10; y += 2) for (const d of [-1, 1]) b.tube([s * 23 - 1, y, 33 + d], [s * 23 + 1, y + 2, 33 + d], 0.03, FINISH.alu).tube([s * 23 + d, y, 32], [s * 23 + d, y + 2, 34], 0.03, FINISH.alu);
         for (let n = 0; n < 8; n++) b.box(1.3, 0.34, 0.55, FINISH.black, [s * 23, 9.6 - n * 0.36, 34.4], [0.02 * n, 0, 0]);
       }
-    } else if (r.style === 'vault') { /* Brick by brick, in the venue's own file. */
+    } else if (!r || r.style === 'vault') { /* Brick by brick, in the venue's own file. */
     } else if (r.style === 'plain') {
       const wall = { c: r.wall ?? 0.03, rough: r.brick ? 1.5 : 0.85, metal: 0 }, L = r.front - r.back, mid = (r.front + r.back) / 2;
       if (!r.open) b.add(new THREE.BoxGeometry(2 * r.half, 0.2, L), wall, [0, r.height + 0.1, mid]);
@@ -319,8 +320,10 @@ export class World {
     const glow = (p: RGB, size: RGB, ry: number, c: RGB, rx = 0) => { shine.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry * Y, 0, 'YXZ')), new THREE.Vector3(...size)), c }); };
     const line = (p: RGB, q: RGB, w: number, c: RGB) => { const A = new THREE.Vector3(...p), D = new THREE.Vector3(...q).sub(A), len = D.length(); shine.push({ m: new THREE.Matrix4().compose(A.addScaledVector(D, 0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), D.divideScalar(len)), new THREE.Vector3(len, w, w)), c }); };
     const sign = (text: string, p: RGB, ry: number, w: number, h: number, color: string, gain: number) => { const m = neonSign(text, w, h, color, gain); m.position.set(...p); m.rotation.y = ry * Y; m.renderOrder = 7; this.root.add(m); };
+    const ball = (p: RGB, r: number, color: string, label: string, gain: number) => { const m = balloon(label, r, color, gain, this.shared); m.position.set(...p); this.root.add(m); };
+    const baskets: THREE.Vector4[] = [], gains: number[] = [], lantern = (p: RGB, r: number, gain: number) => { baskets.push(new THREE.Vector4(...p, r)); gains.push(gain); };
     const lamp = (p: RGB, c: RGB, radius: number) => { this.lamps.push({ x: p[0], y: p[1], z: p[2], radius, r: c[0], g: c[1], b: c[2] }); };
-    v.decor?.({ b, glow, line, sign, lamp });
+    v.decor?.({ b, glow, line, sign, ball, lantern, lamp });
     for (const d of DOORS[v.id]) if (!d.own) {
       const a = d.n * Y, nx = Math.sin(a), nz = Math.cos(a), at = (side: number, y: number, out: number): RGB => [d.x + nz * side + nx * out, y, d.z - nx * side + nz * out];
       for (const s of [-1, 1]) b.box(0.14, 2.3, 0.3, FINISH.darkAlu, at(s * 0.72, 1.15, 0), [0, a, 0]);
@@ -329,6 +332,7 @@ export class World {
       sign('EXIT', at(0, 2.62, 0.1), d.n, 0.62, 0.24, '#5dffb0', 1.6);
       this.lamps.push({ x: d.x + nx * 0.5, y: 2.5, z: d.z + nz * 0.5, radius: 0.4, r: 0.12, g: 0.6, b: 0.32 });
     }
+    if (baskets.length) this.root.add(lanterns(baskets, gains));
     if (shine.length) {
       const m = this.instanced(shape('tape', () => M.panel({ c: 0.02, rough: 0.5, metal: 0, emit: 1 })), shine.length, this.glowing), e = m.geometry.getAttribute('iEmit') as THREE.InstancedBufferAttribute;
       shine.forEach((x, i) => { m.setMatrixAt(i, x.m); e.setXYZ(i, ...x.c); });
@@ -459,4 +463,45 @@ function neonSign(text: string, w: number, h: number, color: string, gain: numbe
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); }',
     fragmentShader: 'uniform sampler2D uT; uniform vec3 uC; varying vec2 vUv; void main() { float a = texture2D(uT, vUv).a; gl_FragColor = vec4(uC * (a * a + 0.6 * smoothstep(0.8, 1.0, a)), 1.0); }' });
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
+}
+
+/** Inflated ball lit from inside, with panels, seams and a printed label that repeats around it. */
+function balloon(label: string, r: number, color: string, gain: number, shared: Uniforms) {
+  const W = 1536, H = 768, c = document.createElement('canvas'), g = c.getContext('2d')!;
+  c.width = W; c.height = H; g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 3; i++) { const x = W * (i / 3 + 1 / 4), y = H * 0.47; g.fillStyle = '#f00'; g.beginPath(); g.arc(x, y, H * 0.135, 0, 7); g.fill(); g.fillStyle = '#000'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${H * 0.2}px "Archivo Variable", sans-serif`; g.fillText(label, x, y + H * 0.012); }
+  const k = new THREE.Color(color), tex = new THREE.CanvasTexture(c); tex.anisotropy = 4;
+  const m = new THREE.ShaderMaterial({ uniforms: { uT: { value: tex }, uC: { value: new THREE.Vector3(k.r, k.g, k.b) }, uGain: { value: gain }, uSkyLight: shared.uSkyLight, uScreenLevel: shared.uScreenLevel },
+    vertexShader: 'varying vec2 vUv; varying vec3 vN, vW; void main() { vUv = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 p = modelMatrix * vec4(position, 1.0); vW = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
+    fragmentShader: `uniform sampler2D uT; uniform vec3 uC, uSkyLight; uniform float uGain, uScreenLevel; varying vec2 vUv; varying vec3 vN, vW; void main() {
+      vec3 N = normalize(vN), V = normalize(cameraPosition - vW); float f = max(dot(N, V), 0.0), print = texture2D(uT, vUv).r;
+      float seam = abs(fract(vUv.x * 12.0) - 0.5) * 2.0, line = smoothstep(0.965, 0.99, seam), puff = 0.9 + 0.1 * sqrt(max(0.0, 1.0 - pow(seam, 6.0)));
+      vec3 c = mix(uC, vec3(0.92), print);
+      // Lamp inside: brightest where you look straight through, darker at the rim; sky and stage gleam on the skin.
+      vec3 col = c * (0.3 + 0.75 * pow(f, 0.8)) * puff * (1.0 - 0.3 * line) * uGain * (0.5 + 0.55 * uScreenLevel);
+      col += uSkyLight * (0.05 * c + 0.12 * pow(1.0 - f, 3.0)) + 0.35 * pow(max(dot(reflect(-V, N), normalize(vec3(0.3, 0.75, 0.6))), 0.0), 60.0);
+      gl_FragColor = vec4(col, 1.0); }` });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 48, 32).scale(1, 0.95, 1), m);
+  mesh.rotation.y = 0; return mesh;
+}
+
+/** Basket lanterns: strands wound around a sphere at random angles, seen against the bulb. */
+function lanterns(at: THREE.Vector4[], gains: number[]) {
+  const m = new THREE.ShaderMaterial({ side: THREE.FrontSide,
+    vertexShader: 'attribute float aGain; varying vec3 vO, vN, vW; varying float vG, vSeed; void main() { vec4 p = instanceMatrix * vec4(position, 1.0); vO = position; vN = position; vW = p.xyz; vG = aGain; vSeed = instanceMatrix[3].x * 1.7 + instanceMatrix[3].z; gl_Position = projectionMatrix * viewMatrix * p; }',
+    fragmentShader: `varying vec3 vO, vN, vW; varying float vG, vSeed;
+      vec3 rnd(float n) { return fract(sin(vec3(n, n + 1.7, n + 3.1) * vec3(43.13, 71.7, 27.9)) * 4375.5) * 2.0 - 1.0; }
+      float strands(vec3 p, float px) { float s = 0.0; for (int i = 0; i < 15; i++) { vec3 r = rnd(floor(vSeed * 9.0) + float(i) * 2.3); float d = abs(dot(p, normalize(r + 1e-3)) - r.x * 0.45); s = max(s, 1.0 - smoothstep(0.045, 0.045 + px, d)); } return s; }
+      void main() {
+        vec3 P = normalize(vO), V = normalize(cameraPosition - vW); float f = max(dot(P, V), 0.0), px = clamp(fwidth(vO.x) + fwidth(vO.y), 0.012, 0.5);
+        // Look through the front weave to the back of the basket.
+        vec3 B = normalize(P - 2.0 * f * V); float front = strands(P, px), back = strands(B, px);
+        float bulb = pow(f, 30.0) * 7.0 + pow(f, 4.0) * 0.9 + 0.24;
+        vec3 c = vec3(1.0, 0.43, 0.1) * bulb * mix(1.0, 0.45, back);
+        c = mix(c, vec3(0.5, 0.21, 0.05) * (0.25 + 0.55 * f), front * 0.9);
+        gl_FragColor = vec4(c * vG * 1.25, 1.0); }` });
+  const g = new THREE.SphereGeometry(1, 28, 20), mesh = new THREE.InstancedMesh(g, m, at.length), q = new THREE.Matrix4();
+  g.setAttribute('aGain', new THREE.InstancedBufferAttribute(new Float32Array(gains), 1));
+  at.forEach((v, i) => mesh.setMatrixAt(i, q.makeScale(v.w, v.w * 0.94, v.w).setPosition(v.x, v.y, v.z)));
+  mesh.frustumCulled = false; return mesh;
 }

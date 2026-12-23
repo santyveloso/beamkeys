@@ -54,7 +54,7 @@ uniform float uTime, uBeat, uEnergy;
 uniform vec3 uAmbient;
 uniform vec4 uStageBox;
 varying vec3 vN, vCol, vLight, vDir, vW;
-varying float vPhone;
+varying float vPhone, vOpen;
 vec3 shirt(float h) {
   if (h < 0.5) return vec3(0.03 + h * 0.06);
   if (h < 0.62) return vec3(0.32, 0.31, 0.29);
@@ -91,6 +91,7 @@ void main() {
   vLight = texture2D(uCrowdLight, uv).rgb; vDir = texture2D(uCrowdDir, uv).xyz;
   // Heads and hands catch the light; bodies stand in the shadow of the people in front.
   float open = smoothstep(0.9, 1.75, p.y);
+  vOpen = open;
   vLight *= 0.08 + 0.92 * open * open;
   vec2 bd = (iPlace.xz - uStageBox.xy) / uStageBox.z;
   vLight += uAmbient * 0.8 * open / (1.0 + 2.5 * dot(bd, bd));
@@ -103,8 +104,8 @@ void main() {
 }`;
 const FRAG = /* glsl */ `
 varying vec3 vN, vCol, vLight, vDir, vW;
-varying float vPhone;
-uniform vec3 uFogColor;
+varying float vPhone, vOpen;
+uniform vec3 uFogColor, uSkyLight;
 void main() {
   vec3 N = normalize(vN), V = normalize(cameraPosition - vW);
   float focus = min(length(vDir), 1.0); vec3 L = vDir / max(length(vDir), 1e-3);
@@ -113,6 +114,7 @@ void main() {
   float rim = pow(1.0 - max(dot(N, V), 0.0), 2.2) * smoothstep(-0.2, 0.6, nl) * max(dot(-V, L), 0.0);
   vec3 c = vCol * vLight * wrap * 0.3183 + vLight * rim * 0.26 * (vCol + 0.08);
   c += vPhone * vec3(0.07, 0.085, 0.11) * max(dot(N, V), 0.0) * step(0.0, V.z);
+  c += vCol * uSkyLight * (0.75 + 0.45 * N.y) * (0.25 + 0.75 * vOpen) * 0.62;
   gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -141,7 +143,7 @@ export class Crowd {
   }
 
   /** Fills the zones, skipping any spot for which `blocked` is true. */
-  build(zones: CrowdZone[], blocked: (x: number, z: number) => boolean) {
+  build(zones: CrowdZone[], blocked: (x: number, z: number, y: number) => boolean) {
     this.group.clear();
     const shapes = (Crowd.shapes ??= CROWD_POSES.map((p) => DETAIL.map((d) => personGeometry(p, d.cell))));
     const place: number[][] = shapes.map(() => []), look: number[][] = shapes.map(() => []);
@@ -157,7 +159,7 @@ export class Crowd {
         const depth = (pz - z.z0) / Math.max(1, z.z1 - z.z0);
         if (hash(n, 1) < (z.rake ? 0.1 : 0.04 + 0.45 * depth * depth)) continue;
         const x = px + (hash(n, 2) - 0.5) * z.gap * 0.75, zz = pz + (hash(n, 3) - 0.5) * z.gap * (z.rake ? 0.1 : 0.75);
-        if (blocked(x, zz)) continue;
+        if (blocked(x, zz, z.y)) continue;
         const r = hash(n, 4), pose = z.mingle ? CALM[Math.floor(r * CALM.length)] : Math.max(0, POSE_SHARE.findIndex((s) => r < s));
         const yaw = z.mingle ? hash(n, 10) * 6.283 : z.face ? Math.atan2(z.face[0] - x, z.face[1] - zz) : Math.PI + Math.atan2(x * 0.45, zz + 14);
         place[pose].push(x, z.y + (z.rake ? Math.floor(pz - z.z0) * z.rake : 0), zz, yaw + (hash(n, 5) - 0.5) * 0.6);

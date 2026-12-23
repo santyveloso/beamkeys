@@ -68,7 +68,16 @@ function decor({ b, glow, sign, lamp }: Decor) {
   glow([X - 0.03, 1.6, 24], [0.03, 3.2, 0.34], 0, [7, 8.4, 10]); lamp([X - 1, 1.2, 24], [3, 3.6, 4.4], 0.4);
   // An archway with the evening still in it.
   glow([-X + 0.03, 1.9, 27], [0.03, 3.8, 3], 0, [2.6, 0.9, 0.24]); glow([-X + 0.04, 0.9, 27], [0.03, 1.8, 3], 0, [1.2, 0.3, 0.22]); for (const d of [-1, 1]) b.box(0.5, 4, 0.5, stone([0.16, 0.13, 0.1]), [-X, 2, 27 + d * 1.75]); b.box(0.5, 0.5, 4, stone([0.16, 0.13, 0.1]), [-X, 4.1, 27]);
-  sign('MARÉ', [-X + 0.34, 4.75, 27], 90, 2.4, 0.7, '#ff9d5c', 2.4); lamp([-X + 1.5, 1.8, 27], [20, 7.5, 2.4], 0.9);
+  sign('8 BALL', [-X + 0.34, 4.75, 27], 90, 2.4, 0.7, '#ff9d5c', 2.4); lamp([-X + 1.5, 1.8, 27], [20, 7.5, 2.4], 0.9);
+  // Two strands of light twist up the wall beside a black door.
+  for (let i = 0; i < 52; i++) { const P = (k: number, h: number): [number, number] => [0.4 + k * 0.2, -43.5 + Math.sin(k * 0.36 + h) * 1.7]; for (const h of [0, Math.PI]) { const [y, z] = P(i, h), [y2, z2] = P(i + 1, h); if (y > 3.1) glow([-X + 0.12 + 0.06 * Math.cos(i * 0.36 + h), (y + y2) / 2, (z + z2) / 2], [0.05, 0.05, Math.hypot(y2 - y, z2 - z)], 0, h ? [4, 6, 6.6] : [0.6, 4.6, 6], -Math.atan2(y2 - y, z2 - z)); } const [y, z] = P(i, 0), [, z2] = P(i, Math.PI); if (y > 3.1 && i % 2) glow([-X + 0.08, y, (z + z2) / 2], [0.03, 0.03, Math.abs(z2 - z)], 0, [0.8, 2.6, 3]); }
+  glow([-X + 0.05, 1.3, -43.5], [0.02, 2.6, 2], 0, [0.1, 0.4, 0.5]); for (const d of [-1, 1]) b.box(0.4, 2.7, 0.16, FINISH.darkAlu, [-X, 1.35, -43.5 + d * 1.06]); lamp([-6.4, 4.4, -43.5], [5, 17, 20], 0.9);
+  // A round door of bent cane with lamplight behind it.
+  glow([X - 0.03, 1.35, 13.9], [0.03, 2.7, 1.9], 0, [2.6, 1.1, 0.3]); for (let k = 0; k < 5; k++) b.add(new THREE.TorusGeometry(1.25 + k * 0.1, 0.05, 6, 22, Math.PI), { c: [0.42, 0.27, 0.14], rough: 0.8, metal: 0 }, [X - 0.12 - 0.05 * k, 1.5, 13.9], [0, Math.PI / 2, 0]).tube([X - 0.12 - 0.05 * k, 0, 12.65 - k * 0.1], [X - 0.12 - 0.05 * k, 1.5, 12.65 - k * 0.1], 0.05, { c: [0.36, 0.23, 0.12], rough: 0.8, metal: 0 }).tube([X - 0.12 - 0.05 * k, 0, 15.15 + k * 0.1], [X - 0.12 - 0.05 * k, 1.5, 15.15 + k * 0.1], 0.05, { c: [0.36, 0.23, 0.12], rough: 0.8, metal: 0 });
+  sign('VIME', [X - 0.3, 3.75, 13.9], -90, 1.5, 0.56, '#ffbf6e', 2.4); lamp([X - 1.4, 1.6, 13.9], [16, 7.4, 2.2], 0.8);
+  // Two painted trunks and an orange glow: the way to the bush.
+  glow([X - 0.03, 1.8, 18.4], [0.03, 3.6, 2.5], 0, [2.2, 0.62, 0.3]); for (const d of [-1, 1]) b.tube([X - 0.1, 0, 18.4 + d * 1.5], [X - 0.1, 4.2, 18.4 + d * 1.5], 0.2, { c: [0.75, 0.22, 0.14], rough: 0.9, metal: 0 }, 10);
+  sign('PAPERBARK', [X - 0.3, 4.6, 18.4], -90, 3.2, 0.66, '#ffb6d9', 2.4); lamp([X - 1.5, 1.8, 18.4], [18, 6, 4], 0.9);
   // Doors: dark opening, steel frame
   for (const [x, z, w, c] of [[-X, 14, 1.3, [1.1, 0.6, 0.24]], [-X, -8, 3, [0.5, 0.18, 0.4]], [-X, -30, 1.2, [0.35, 0.02, 0.01]], [X, 4, 2, [0.5, 0.2, 0.04]], [X, -16, 2.2, [0.1, 0.3, 0.38]], [X, -36, 3.2, [0.6, 0.75, 1]]] as [number, number, number, [number, number, number]][]) {
     const s = Math.sign(x);

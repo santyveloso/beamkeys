@@ -1,115 +1,139 @@
 /**
- * Ribbons of thin cloth hung from winches. One mesh for all of them: the vertex shader moves the top edge
- * with the swell, and the cloth, its LED hem and the winch cables all follow the same function.
+ * Draws simulated cloth. The simulation is coarse; the vertex shader reads it from a texture, rounds it off
+ * with a cubic curve and adds the fine gathers, so one mesh covers every ribbon of a venue.
  */
 import * as THREE from 'three';
+import { Cloth, type Sheet, type V3 } from '../core/cloth';
 import type { Winches } from '../core/winch';
+import { LIGHTS_GLSL } from './glsl';
 import type { Uniforms } from './lit';
 
-export interface Ribbon {
-  /** Top edge at rest, from one end to the other. */
-  path(u: number): [number, number, number];
-  /** Height of the cloth in metres. */
-  drop: number;
-  /** Rank in the sea, used for the delay between neighbours. */
-  row: number;
-  /** Place in the palette, 0..1. */
-  tint: number;
+export interface Drape extends Sheet {
+  /** Colour from the running palette (0..1), or its own dye. */
+  tint?: number;
+  dye?: V3;
+  /** LED line along the top edge, and how strongly it lights the cloth. */
+  led?: number;
+  /** Rank among its neighbours, for the delay of the swell. Without it the winches leave it alone. */
+  row?: number;
+  /** How much of the swell reaches the points held in this row (1 if left out). */
+  swell?(r: number): number;
+  /** Winch cables: at which columns, and up to which point. */
+  cables?: { col: number; to: V3 }[];
+  /** Drawn subdivisions per simulated cell. */
+  fine?: [number, number];
+  /** Depth and spacing of the gathers in metres. */
+  gather?: [number, number];
+  opacity?: number;
 }
-export interface FabricPlan { ribbons: Ribbon[]; /** Middle of the ring-shaped swell. */ centre: [number, number]; /** Where the cable of ribbon `r` at `u` comes from. */ anchor?(r: Ribbon, u: number, top: [number, number, number]): [number, number, number]; cables: number }
+export interface FabricPlan { drapes: Drape[]; centre: [number, number]; wind: number }
+const TEX = 256;
 
-const SWELL = /* glsl */ `
-uniform vec4 uSwell;  // amp, length, lag, lift
-uniform vec4 uSwell2; // phase, ring, ripple, time
-uniform vec2 uCentre;
-float swell(vec3 p, float row) {
-  float along = mix(p.x, length(p.xz - uCentre) * 1.7, uSwell2.y);
-  float a = along * uSwell.y - uSwell2.x - row * uSwell.z;
-  // Two waves of unequal length: the sum never repeats exactly, which is what makes it read as water.
-  return uSwell.w + uSwell.x * (0.72 * sin(a) + 0.28 * sin(a * 1.73 + row * 1.9 + 0.6)) + uSwell2.z * sin(along * 1.3 + uSwell2.w * 3.1 + row * 2.3);
-}`;
 const VERT = /* glsl */ `
-${SWELL}
-attribute vec3 iInfo; // row, tint, seed
-attribute vec4 iCloth; // u, v (0 at the winch, 1 at the hem), drop, kind: 0 cloth, 1 LED line, 2 cable
-attribute vec3 iSide;
-varying vec4 vCloth; varying vec3 vW, vInfo; varying float vSlope;
+${LIGHTS_GLSL}
+uniform highp sampler2D uCloth;
+attribute vec4 iAt;    // column, row, first texel, columns
+attribute vec4 iLook;  // rows, height below the top edge in metres, kind (0 cloth, 1 LED, 2 cable), LED strength
+attribute vec4 iDye;   // colour, or palette place in x when w < 0.5; opacity is in iFold.w
+attribute vec4 iFold;  // depth, spacing, seed, opacity
+varying vec3 vW, vN, vLight; varying vec4 vDye; varying vec4 vLook; varying float vFold;
+vec3 point(float c, float r) { c = clamp(c, 0.0, iAt.w - 1.0); r = clamp(r, 0.0, iLook.x - 1.0); int i = int(iAt.z + r * iAt.w + c + 0.5); return texelFetch(uCloth, ivec2(i % ${TEX}, i / ${TEX}), 0).xyz; }
+vec3 cubic(vec3 a, vec3 b, vec3 c, vec3 d, float t) { return b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a))); }
+vec3 alongRow(float c, float r) { float i = floor(c); return cubic(point(i - 1.0, r), point(i, r), point(i + 1.0, r), point(i + 2.0, r), c - i); }
+vec3 surface(float c, float r) { float i = floor(r); return cubic(alongRow(c, i - 1.0), alongRow(c, i), alongRow(c, i + 1.0), alongRow(c, i + 2.0), r - i); }
 void main() {
-  vec3 p = position; float row = iInfo.x, h = swell(p, row), e = 0.35;
-  vSlope = (swell(p + iSide * e, row) - swell(p - iSide * e, row)) / (2.0 * e);
-  if (iCloth.w < 1.5) {
-    float v = iCloth.y, t = uSwell2.w;
-    // The hem trails behind and billows; folds get deeper towards the bottom.
-    vec3 out3 = normalize(vec3(-iSide.z, 0.0, iSide.x));
-    float fold = sin(iCloth.x * 170.0 + iInfo.z * 9.0 + sin(iCloth.x * 31.0) * 2.0);
-    float late = swell(p - iSide * (1.6 * v), row);
-    p.y += mix(h, late, v * 0.55) - iCloth.z * v;
-    p += out3 * (v * (0.5 * sin(p.x * 0.21 + t * 0.9 + iInfo.z * 6.0) + 0.3 * vSlope) + fold * 0.075 * v);
-  } else p.y += h * iCloth.y;
-  vCloth = iCloth; vInfo = iInfo; vW = p;
+  vLook = iLook; vDye = iDye; vFold = 0.0;
+  vec3 p, N = vec3(0.0, 0.0, 1.0);
+  if (iLook.z > 1.5) { p = mix(position, point(iAt.x, 0.0), iAt.y) + vec3(iLook.y, 0.0, 0.0); }
+  else {
+    p = surface(iAt.x, iAt.y);
+    vec3 T = surface(iAt.x + 0.2, iAt.y) - surface(iAt.x - 0.2, iAt.y), B = surface(iAt.x, min(iAt.y + 0.2, iLook.x - 1.0)) - surface(iAt.x, max(iAt.y - 0.2, 0.0));
+    T = normalize(T + 1e-6); N = normalize(cross(T, B) + 1e-6);
+    // Gathers start at the seam and open towards the hem. They wander, so no two are the same width.
+    float s = iFold.z * 40.0 + position.x / iFold.y * 6.283, wob = sin(s * 0.23) * 2.1 + sin(s * 0.071 + iAt.y * 0.4) * 1.7, g = s + wob, deep = iFold.x * smoothstep(0.0, 1.0, iLook.y) * (0.45 + 0.75 * (0.5 + 0.5 * sin(s * 0.117 + 2.0)) + 0.35 * sin(s * 0.31 + iLook.y));
+    float w = sin(g) + 0.35 * sin(g * 2.3 + 1.0);
+    p += N * w * deep; vFold = w;
+    N = normalize(N - T * (cos(g) + 0.8 * cos(g * 2.3 + 1.0)) * deep * 6.283 / iFold.y * 0.8);
+    if (iLook.z > 0.5) p += (iLook.y > 0.0 ? 0.05 : -0.05) * normalize(B + 1e-6);
+  }
+  vLight = vec3(0.0); vec3 L;
+  for (int i = 0; i < uPointCount; i++) vLight += pointAt(i, p, L) * (0.35 + 0.65 * abs(dot(L, N)));
+  vW = p; vN = N;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+  vLook.w = iLook.w; vDye.w = iDye.w < 0.5 ? -iFold.w : iFold.w;
 }`;
 const FRAG = /* glsl */ `
-varying vec4 vCloth; varying vec3 vW, vInfo; varying float vSlope;
-uniform vec3 uColours[8]; uniform float uCount, uGlow, uClipY; uniform vec3 uAmbient, uSkyLight;
+${LIGHTS_GLSL}
+varying vec3 vW, vN, vLight; varying vec4 vDye; varying vec4 vLook; varying float vFold;
+uniform vec3 uColours[8]; uniform float uCount, uGlow, uClipY; uniform vec3 uSun;
 void main() {
   if (vW.y < uClipY) discard;
-  float at = vInfo.y * uCount, i = floor(at); vec3 c = uColours[int(mod(i, uCount))];
-  if (vCloth.w > 1.5) { gl_FragColor = vec4(vec3(0.01) + uSkyLight * 0.05, 0.75); return; }
-  if (vCloth.w > 0.5) { gl_FragColor = vec4((c * 5.5 + 0.5) * uGlow, 1.0); return; }
-  float v = vCloth.y, x = vCloth.x * 170.0 + vInfo.z * 9.0 + sin(vCloth.x * 31.0) * 2.0;
-  float fold = 0.5 + 0.5 * sin(x), fine = 0.5 + 0.5 * sin(x * 2.7 + 1.3);
-  // Light enters at the top edge and runs down inside the weave; crests catch more of it than troughs.
-  float lit = (0.2 + 1.15 * exp(-v * 2.6)) * (0.62 + 0.38 * fold * mix(1.0, fine, 0.35)) * (1.0 + 0.35 * clamp(vSlope, -1.0, 1.0));
-  vec3 V = normalize(cameraPosition - vW); vec3 N = normalize(cross(dFdx(vW), dFdy(vW)));
-  float graze = 1.0 - abs(dot(N, V));
-  vec3 col = c * lit * uGlow * 1.25 + (c * 0.7 + 0.05) * (uAmbient * 1.6 + uSkyLight * (0.5 + 0.5 * v));
-  // Thin cloth: you see the next ribbon through it, less so where it folds or turns away.
-  gl_FragColor = vec4(col, mix(0.66, 0.93, max(graze, fold * 0.35)));
+  if (vLook.z > 1.5) { gl_FragColor = vec4(vec3(0.004) + uSkyLight * 0.01, 0.85); return; }
+  vec3 c = vDye.w < 0.0 ? uColours[int(mod(floor(vDye.x * uCount + 0.01), uCount))] : vDye.rgb;
+  if (vLook.z > 0.5) { gl_FragColor = vec4((c * 6.0 + 0.6) * uGlow, 1.0); return; }
+  vec3 V = normalize(cameraPosition - vW), N = normalize(vN); if (dot(N, V) < 0.0) N = -N;
+  vec3 dye = mix(c, vec3(dot(c, vec3(0.3, 0.5, 0.2))), 0.06); dye = dye * dye * 0.55 + dye * 0.4 + 0.012;
+  // Day: sky on the side you see, sun coming through from the other. Night: the LED line washing down from the top.
+  vec3 sky = uSkyLight * (0.42 + 0.3 * N.y + 0.28 * abs(N.x));
+  float back = pow(max(dot(-V, uSun), 0.0), 3.0), thru = 0.35 + 0.65 * abs(dot(N, uSun));
+  vec3 day = sky * 0.42 + uSkyLight * vec3(1.4, 1.0, 0.75) * thru * (0.2 + 1.1 * back);
+  float drop = max(vLook.y, 0.0), led = vLook.w * (3.4 * exp(-drop * 3.4) + 0.5 * exp(-drop * 0.8)) * (0.45 + 0.55 * abs(dot(N, V))) * (1.0 + 0.24 * vFold);
+  vec3 col = dye * (day + led * uGlow + vLight * 0.32 + uAmbient * 0.7);
+  // Every spotlight that crosses the cloth shows on both sides of it.
+  vec3 L, E, spots = vec3(0.0); float slot;
+  FOR_LIGHTS(vW, if (spotAt(li, vW, vec3(0.0), L, E, slot)) spots += E * (0.3 + 0.7 * abs(dot(L, N)));)
+  col += dye * spots * 0.3183;
+  float alpha = abs(vDye.w), graze = 1.0 - abs(dot(N, V));
+  gl_FragColor = vec4(col, mix(alpha, 0.97, graze * graze));
 }`;
 
-const STEPS = 150, ROWS = 6;
 export class Fabric {
   readonly mesh: THREE.Mesh;
+  readonly cloth: Cloth;
   private u: Uniforms;
-  constructor(shared: Uniforms, plan: FabricPlan) {
-    const pos: number[] = [], info: number[] = [], cloth: number[] = [], side: number[] = [], idx: number[] = [];
-    // Drawn from back to front as seen from the audience, because see-through cloth needs an order.
-    const list = [...plan.ribbons].sort((a, b) => a.path(0.5)[2] - b.path(0.5)[2]);
-    list.forEach((r, n) => {
-      const seed = (n * 0.618) % 1, put = (p: readonly number[], s: THREE.Vector3, u: number, v: number, kind: number) => { pos.push(p[0], p[1], p[2]); info.push(r.row, r.tint, seed); cloth.push(u, v, r.drop * (0.86 + 0.14 * Math.sin(u * 9 + n)), kind); side.push(s.x, s.y, s.z); return pos.length / 3 - 1; };
-      const tangent = (u: number) => { const a = r.path(Math.max(0, u - 0.004)), b = r.path(Math.min(1, u + 0.004)); return new THREE.Vector3(b[0] - a[0], 0, b[2] - a[2]).normalize(); };
-      const cols: number[][] = [], led: number[][] = [];
-      for (let i = 0; i <= STEPS; i++) {
-        const u = i / STEPS, p = r.path(u), s = tangent(u);
-        cols.push(Array.from({ length: ROWS + 1 }, (_, j) => put(p, s, u, j / ROWS, 0)));
-        led.push([put([p[0], p[1] + 0.07, p[2]], s, u, 0, 1), put([p[0], p[1] - 0.05, p[2]], s, u, 0, 1)]);
-      }
-      for (let i = 0; i < STEPS; i++) {
-        for (let j = 0; j < ROWS; j++) { const a = cols[i][j], b = cols[i + 1][j], c = cols[i + 1][j + 1], d = cols[i][j + 1]; idx.push(a, b, c, a, c, d); }
-        idx.push(led[i][0], led[i + 1][0], led[i + 1][1], led[i][0], led[i + 1][1], led[i][1]);
-      }
-      if (plan.anchor) for (let i = 0; i < plan.cables; i++) {
-        const u = (i + 0.5) / plan.cables, p = r.path(u), a = plan.anchor(r, u, p), s = tangent(u), w = 0.014;
-        const q = [put([a[0] - w, a[1], a[2]], s, u, 0, 2), put([a[0] + w, a[1], a[2]], s, u, 0, 2), put([p[0] + w, p[1], p[2]], s, u, 1, 2), put([p[0] - w, p[1], p[2]], s, u, 1, 2)];
-        idx.push(q[0], q[1], q[2], q[0], q[2], q[3]);
-      }
+  private data: Float32Array;
+  private tex: THREE.DataTexture;
+  private time = 0;
+  constructor(shared: Uniforms, readonly plan: FabricPlan) {
+    const cloth = (this.cloth = new Cloth(plan.drapes)), pos: number[] = [], at: number[] = [], look: number[] = [], dye: number[] = [], fold: number[] = [], idx: number[] = [];
+    plan.drapes.forEach((d, n) => {
+      const [fu, fv] = d.fine ?? [4, 2], first = cloth.start[n], seed = (n * 0.618) % 1, [depth, space] = d.gather ?? [0.05, 0.4];
+      const col: number[] = [0], row: number[] = [0], P = (c: number, r: number) => new THREE.Vector3(...d.at(c, r));
+      for (let c = 1; c < d.cols; c++) col.push(col[c - 1] + P(c, 0).distanceTo(P(c - 1, 0)));
+      for (let r = 1; r < d.rows; r++) row.push(row[r - 1] + P(0, r).distanceTo(P(0, r - 1)));
+      const mix = (a: number[], t: number) => { const i = Math.min(a.length - 2, Math.floor(t)); return a[i] + (a[i + 1] - a[i]) * (t - i); };
+      const put = (c: number, r: number, kind: number, y: number, p: V3 = [mix(col, c), 0, 0]) => { pos.push(...p); at.push(c, r, first, d.cols); look.push(d.rows, y, kind, d.led ?? 0); if (d.dye) dye.push(...d.dye, 1); else dye.push(d.tint ?? 0, 0, 0, 0); fold.push(depth, space, seed, d.opacity ?? 0.8); return pos.length / 3 - 1; };
+      const C = (d.cols - 1) * fu, R = (d.rows - 1) * fv, base = pos.length / 3;
+      for (let j = 0; j <= R; j++) for (let i = 0; i <= C; i++) put(i / fu, j / fv, 0, mix(row, j / fv));
+      for (let j = 0; j < R; j++) for (let i = 0; i < C; i++) { const a = base + j * (C + 1) + i, b = a + C + 1; idx.push(a, a + 1, b + 1, a, b + 1, b); }
+      if (d.led) for (let i = 0; i < C; i++) { const q = [put(i / fu, 0, 1, -1), put((i + 1) / fu, 0, 1, -1), put((i + 1) / fu, 0, 1, 1), put(i / fu, 0, 1, 1)]; idx.push(q[0], q[1], q[2], q[0], q[2], q[3]); }
+      for (const k of d.cables ?? []) { const q = [put(k.col, 0, 2, -0.018, k.to), put(k.col, 0, 2, 0.018, k.to), put(k.col, 1, 2, 0.018, k.to), put(k.col, 1, 2, -0.018, k.to)]; idx.push(q[0], q[1], q[2], q[0], q[2], q[3]); }
     });
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('iInfo', new THREE.Float32BufferAttribute(info, 3));
-    g.setAttribute('iCloth', new THREE.Float32BufferAttribute(cloth, 4)); g.setAttribute('iSide', new THREE.Float32BufferAttribute(side, 3));
-    g.setIndex(idx);
-    this.u = { uSwell: { value: new THREE.Vector4() }, uSwell2: { value: new THREE.Vector4() }, uCentre: { value: new THREE.Vector2(...plan.centre) }, uColours: { value: Array.from({ length: 8 }, () => new THREE.Vector3(1, 1, 1)) }, uCount: { value: 1 }, uGlow: { value: 1 }, uAmbient: shared.uAmbient, uSkyLight: shared.uSkyLight, uClipY: shared.uClipY };
+    const g = new THREE.BufferGeometry(), f = (name: string, a: number[], n: number) => g.setAttribute(name, new THREE.Float32BufferAttribute(a, n));
+    f('position', pos, 3); f('iAt', at, 4); f('iLook', look, 4); f('iDye', dye, 4); f('iFold', fold, 4); g.setIndex(idx);
+    const h = Math.ceil(cloth.count / TEX);
+    this.data = new Float32Array(TEX * h * 4);
+    this.tex = new THREE.DataTexture(this.data, TEX, h, THREE.RGBAFormat, THREE.FloatType);
+    this.u = { ...shared, uCloth: { value: this.tex }, uColours: { value: Array.from({ length: 8 }, () => new THREE.Vector3(1, 1, 1)) }, uCount: { value: 1 }, uGlow: { value: 1 }, uSun: { value: new THREE.Vector3(-0.35, 0.16, -0.92).normalize() } };
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: VERT, fragmentShader: FRAG, transparent: true, side: THREE.DoubleSide }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 10; // after the sky, before the haze pass
+    this.upload();
   }
-  update(w: Winches, time: number, colours: readonly (readonly number[])[], glow: number) {
-    const s = w.now;
-    this.u.uSwell.value.set(s.amp, s.length, s.lag, s.lift);
-    this.u.uSwell2.value.set(w.phase % (Math.PI * 200), s.ring, s.ripple, time);
+  update(dt: number, w: Winches, colours: readonly (readonly number[])[], glow: number) {
+    const [cx, cz] = this.plan.centre, step = Math.min(dt, 1 / 30), n = step > 1 / 45 ? 2 : 1;
+    for (let k = 0; k < n && step > 0; k++) {
+      this.time += step / n;
+      this.plan.drapes.forEach((d, i) => {
+        if (d.row === undefined) return;
+        for (let r = 0; r < d.rows; r += d.rows - 1) for (let c = 0; c < d.cols; c++) if (d.pinned(c, r)) { const p = d.at(c, r); this.cloth.hold(i, c, r, p[0], p[1] + (d.swell?.(r) ?? 1) * w.height(p[2] - cz, d.row, Math.hypot(p[0] - cx, p[2] - cz), this.time), p[2]); }
+      });
+      this.cloth.step(step / n, this.time, this.plan.wind);
+    }
+    this.upload();
     this.u.uCount.value = Math.min(8, colours.length); this.u.uGlow.value = glow;
     colours.slice(0, 8).forEach((c, i) => this.u.uColours.value[i].set(c[0], c[1], c[2]));
   }
-  dispose() { this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); }
+  private upload() { const p = this.cloth.pos, d = this.data; for (let i = 0, a = 0, b = 0; i < this.cloth.count; i++, a += 3, b += 4) { d[b] = p[a]; d[b + 1] = p[a + 1]; d[b + 2] = p[a + 2]; } this.tex.needsUpdate = true; }
+  dispose() { this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); this.tex.dispose(); }
 }

@@ -38,8 +38,8 @@ export class Colliders {
       return { c: new THREE.Vector3(...b.offset).applyQuaternion(q).add(new THREE.Vector3(...i.p)), inv: q.clone().invert(), h: new THREE.Vector3(...b.size).multiplyScalar(0.5) };
     });
   }
-  insideDeck(items: readonly Item[], x: number, z: number, margin: number) {
-    return items.some((i) => ((i.kind === 'deck' && i.p[1] - i.s[1] / 2 < 1.5) || (i.kind === 'speaker' && i.content === 'sub') || i.kind === 'truss' && i.p[1] - i.s[0] / 2 < 1 && i.group === 'towers') && Math.abs(x - i.p[0]) < (i.kind === 'deck' ? i.s[0] / 2 : 0.7) + margin && Math.abs(z - i.p[2]) < (i.kind === 'deck' ? i.s[2] / 2 : 0.7) + margin);
+  insideDeck(items: readonly Item[], x: number, z: number, margin: number, y = 0) {
+    return items.some((i) => ((i.kind === 'deck' && i.p[1] + i.s[1] / 2 > y + 0.1 && i.p[1] - i.s[1] / 2 < 1.5) || (y === 0 && i.kind === 'speaker' && i.content === 'sub') || i.kind === 'truss' && i.p[1] - i.s[0] / 2 < 1 && i.group === 'towers') && Math.abs(x - i.p[0]) < (i.kind === 'deck' ? i.s[0] / 2 : 0.7) + margin && Math.abs(z - i.p[2]) < (i.kind === 'deck' ? i.s[2] / 2 : 0.7) + margin);
   }
   private offSlab(x: number, z: number) { const [a, b, c, d] = this.venue.mirror.rect; return x < a || x > c || z < b || z > d; }
   cast(x: number, y: number, z: number, dx: number, dy: number, dz: number, max: number): number {

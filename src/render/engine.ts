@@ -158,7 +158,7 @@ export class Engine {
     this.colliders.build(items, v);
     this.field.setBounds(...v.bounds);
     const floor = id + JSON.stringify(items.filter((i) => i.kind === 'deck' || i.group === 'towers' || (i.kind === 'speaker' && i.content === 'sub')).map((i) => [i.p, i.s]));
-    if (floor !== this.floorKey) this.crowd.build(v.crowd, (x, z) => DOORS[v.id].some((d) => Math.hypot(d.x - x, d.z - z) < 1.9) || this.colliders.insideDeck(items, x, z, 0.75));
+    if (floor !== this.floorKey) this.crowd.build(v.crowd, (x, z, y) => DOORS[v.id].some((d) => Math.hypot(d.x - x, d.z - z) < 1.9) || this.colliders.insideDeck(items, x, z, 0.75, y));
     this.floorKey = floor;
     this.particles.setItems(items, (i) => { const d = new THREE.Vector3(0, 1, 0).applyQuaternion(quatOf(i.r)); return [d.x, d.y, d.z]; });
     this.lastAim.fill(99);
@@ -167,9 +167,9 @@ export class Engine {
     this.shared.uHaze.value = v.haze;
     this.post.upsample.uniforms.uFog.value = v.fog;
     this.sky.visible = !v.room;
-    const dusk = v.sky === 'dusk';
-    this.shared.uDusk.value = dusk ? 1 : 0;
-    this.shared.uSkyLight.value.set(...(dusk ? [0.05, 0.03, 0.036] : [0, 0, 0]));
+    const dusk = v.sky === 'dusk' || v.sky === 'late';
+    this.shared.uDusk.value = v.sky === 'late' ? 2 : dusk ? 1 : 0;
+    this.shared.uSkyLight.value.set(...(dusk ? v.skyLight ?? ([0.62, 0.37, 0.3] as const) : ([0, 0, 0] as const)));
     if (this.fabricOf !== id) {
       if (this.fabric) { this.world.solids.remove(this.fabric.mesh); this.fabric.dispose(); this.fabric = null; }
       if (v.fabric) { this.fabric = new Fabric(this.shared, v.fabric); this.world.solids.add(this.fabric.mesh); }
@@ -201,7 +201,7 @@ export class Engine {
     this.world.update(mixer, f.beat, f.ambience);
     if (this.fabric) {
       this.winches.update(f.dt, Math.min(1, Math.max(0, f.beat - this.lastBeat)), f.voices);
-      this.fabric.update(this.winches, f.time, amb.colors.map((c) => hexToLinear(c)), mixer.gate * f.intensity * (0.55 + 0.75 * mixer.total));
+      this.fabric.update(f.dt, this.winches, amb.colors.map((c) => hexToLinear(c)), mixer.gate * f.intensity * (0.55 + 0.75 * mixer.total));
     }
     this.lastBeat = f.beat;
     const gate = mixer.gate, fire = (kind: string, i: number) => {
@@ -456,13 +456,17 @@ function createSky(shared: Uniforms) {
         vec2 g = vec2(atan(d.x, d.z) * 90.0, d.y * 110.0), i = floor(g); float s = h(i);
         c += step(0.988, s) * smoothstep(0.35, 0.0, length(fract(g) - 0.5)) * 0.07 * h(i + 3.0) * smoothstep(0.12, 0.4, y) * smoothstep(0.03, 0.008, uAmbient.b + uAmbient.r);
         if (uDusk > 0.5) {
-          // Last light: ember at the horizon where the sun went, violet above, slow bands of cloud lit from below.
-          float sun = max(dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(-0.19, 0.0, -1.0))), 0.0), low = exp(-y * 5.0);
-          vec3 k = mix(vec3(0.016, 0.013, 0.036), vec3(0.075, 0.03, 0.05), exp(-y * 2.6));
-          k += vec3(0.34, 0.105, 0.03) * low * (0.25 + 0.75 * sun * sun);
-          vec2 q = d.xz / (y + 0.16); float n = texture(uNoise, vec3(q * vec2(0.035, 0.11), uTime * 0.0015)).r * 0.65 + texture(uNoise, vec3(q * vec2(0.1, 0.31) + 0.4, 0.3)).r * 0.35;
-          float cloud = smoothstep(0.47, 0.66, n) * smoothstep(0.0, 0.07, y);
-          k = mix(k, k * 0.42 + vec3(0.17, 0.05, 0.035) * (0.3 + sun) * exp(-y * 2.0), cloud * 0.8);
+          // Last light: ember where the sun goes down, violet above, long banks of cloud lit from below.
+          float sun = max(dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(-0.35, 0.0, -0.92))), 0.0), low = exp(-y * 4.2);
+          vec3 k = mix(vec3(0.2, 0.16, 0.25), vec3(0.62, 0.27, 0.16), exp(-y * 1.7));
+          k += vec3(1.25, 0.42, 0.05) * low * (0.3 + 0.9 * sun * sun);
+          k += vec3(3.0, 1.5, 0.5) * exp(-14.0 * length(vec2(acos(clamp(sun, 0.0, 1.0)), (y - 0.03) * 1.6))) * step(d.z, 0.0);
+          vec2 q = d.xz / (y + 0.13);
+          float n = texture(uNoise, vec3(q * vec2(0.075, 0.2), uTime * 0.0015)).r * 0.55 + texture(uNoise, vec3(q * vec2(0.19, 0.47) + 0.4, 0.3)).r * 0.3 + texture(uNoise, vec3(q * vec2(0.5, 1.1), 0.7)).r * 0.15;
+          float bank = smoothstep(0.45, 0.56, n) * smoothstep(0.02, 0.12, y), rimLit = smoothstep(0.42, 0.47, n) * (1.0 - smoothstep(0.47, 0.54, n));
+          k = mix(k, vec3(0.11, 0.075, 0.1) + vec3(0.42, 0.12, 0.05) * exp(-y * 2.4) * (0.25 + 0.75 * sun), bank * 0.88) + vec3(1.3, 0.5, 0.12) * rimLit * exp(-y * 2.0) * (0.2 + 0.8 * sun) * smoothstep(0.02, 0.12, y);
+          // Later: the glow sinks to the horizon and the blue comes down.
+          if (uDusk > 1.5) k = mix(k * vec3(0.62, 0.55, 0.6), vec3(0.045, 0.075, 0.17) * (0.55 + 0.9 * bank * 0.3), smoothstep(0.02, 0.5, y));
           c = k;
         }
         gl_FragColor = vec4(c, 1.0);

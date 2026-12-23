@@ -19,22 +19,22 @@ export interface Swell {
   /** Fine ripple on top, metres. */
   ripple: number;
 }
-export const CALM: Swell = { amp: 1.15, length: 0.115, speed: 0.62, lag: 0.42, lift: 0, ring: 0, ripple: 0.12 };
+export const CALM: Swell = { amp: 1.45, length: 0.55, speed: 0.55, lag: 0.38, lift: 0, ring: 0, ripple: 0.04 };
 
 /** What each movement does to the sea. Values that are left out stay calm. */
 const SHAPES: Record<string, Partial<Swell>> = {
-  tornado: { amp: 3.1, ring: 1, speed: 2.4, length: 0.2, lag: 0.5 },
-  swirl: { amp: 2.4, ring: 0.6, speed: 1.6, length: 0.26, lag: 0.9 },
-  sweepLeft: { amp: 2.6, length: 0.075, speed: 1.9, lag: 0.1 },
-  sweepRight: { amp: 2.6, length: 0.075, speed: -1.9, lag: 0.1 },
-  wave: { amp: 3.8, length: 0.09, speed: 1.57, lag: 0.55 },
-  fan: { amp: 2.2, length: 0.05, speed: 0.79, lag: 1.25, lift: 1 },
-  spiral: { amp: 2.8, length: 0.16, speed: 1.57, lag: 1.05, ring: 0.45 },
-  circle: { amp: 2.6, length: 0.04, speed: 1.57, lag: 0.785 },
-  cross: { amp: 2.3, length: 0.12, speed: 1.2, lag: Math.PI },
-  breathe: { amp: 3.4, length: 0.004, speed: 1.57, lag: 0 },
-  drop: { amp: 4.4, length: 0.13, speed: 3.14, lag: 0.7, lift: 1.5, ripple: 0.4 },
-  chase: { ripple: 0.5 }, sparkle: { ripple: 0.7 }, pulse: { amp: 1.9, lag: 0.05 }, rise: { lift: 3.2 }, hit: { lift: 1.4, ripple: 0.4 },
+  tornado: { amp: 2.3, ring: 1, speed: 2.4, length: 0.62, lag: 0.8 },
+  swirl: { amp: 2, ring: 0.6, speed: 1.6, length: 0.7, lag: 1.1 },
+  sweepLeft: { amp: 2.2, length: 0.3, speed: 1.57, lag: 0.6 },
+  sweepRight: { amp: 2.2, length: 0.3, speed: 1.57, lag: -0.6 },
+  wave: { amp: 2.7, length: 0.42, speed: 1.57, lag: 0 },
+  fan: { amp: 1.9, length: 0.24, speed: 0.79, lag: 0.5, lift: 0.4 },
+  spiral: { amp: 2.2, length: 0.6, speed: 1.57, lag: 0.95 },
+  circle: { amp: 2.2, length: 0.16, speed: 1.57, lag: 0.7 },
+  cross: { amp: 2.1, length: 0.5, speed: 1.2, lag: Math.PI },
+  breathe: { amp: 2.4, length: 0.02, speed: 1.57, lag: 0 },
+  drop: { amp: 2.9, length: 0.5, speed: 3.14, lag: 0.3, ripple: 0.15 },
+  chase: { ripple: 0.15 }, sparkle: { ripple: 0.2 }, pulse: { amp: 1.9, lag: 0.05 }, rise: { lift: 1.1 }, hit: { lift: 0.8, ripple: 0.15 },
 };
 const KEYS = Object.keys(CALM) as (keyof Swell)[];
 
@@ -54,5 +54,11 @@ export class Winches {
     const ease = 1 - Math.exp(-dt * 4.2);
     for (const k of KEYS) this.now[k] += (want[k] - this.now[k]) * ease;
     this.phase += beats * this.now.speed;
+  }
+  /** Height of a winch above its resting place. `along` is metres from the stage, `row` the rank of the ribbon, `far` its distance from the centre. */
+  height(along: number, row: number, far: number, time: number): number {
+    const s = this.now, d = along + (far - along) * s.ring, a = d * s.length - this.phase - row * s.lag;
+    // Two waves of unequal length: the sum never repeats exactly, which is what makes it read as water.
+    return s.lift + s.amp * Math.min(1, 0.35 + Math.max(0, along) * 0.09) * (0.86 * Math.sin(a) + 0.14 * Math.sin(a * 1.73 + row * 1.9)) + s.ripple * Math.sin(d * 2.1 + time * 5 + row * 2.3);
   }
 }
