@@ -130,7 +130,7 @@ describe('winches', () => {
   it('a wave key makes the sea bigger, and it calms down again', () => {
     const w = new Winches(), key = [{ anim: ANIM_BY_ID.get('wave')!, env: 1, layer: { size: 1 } }] as never;
     const calm = w.now.amp; for (let i = 0; i < 120; i++) w.update(1 / 60, 0.035, key);
-    expect(w.now.amp).toBeGreaterThan(calm * 1.7); for (let i = 0; i < 240; i++) w.update(1 / 60, 0.035, []);
+    expect(w.now.amp).toBeGreaterThan(calm * 1.4); for (let i = 0; i < 240; i++) w.update(1 / 60, 0.035, []);
     expect(w.now.amp).toBeCloseTo(calm, 1);
   });
   it('reversing direction never makes the cloth jump', () => {

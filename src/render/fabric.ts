@@ -94,6 +94,12 @@ export class Fabric {
   private data: Float32Array;
   private tex: THREE.DataTexture;
   private time = 0;
+  /** Where each drape's triangles start, and the order they are drawn in: translucent cloth must go back to front. */
+  private spans: number[] = [0];
+  private index: Uint32Array;
+  private sorted: Uint32Array;
+  private order = '';
+  private wait = 0;
   constructor(shared: Uniforms, readonly plan: FabricPlan) {
     const cloth = (this.cloth = new Cloth(plan.drapes)), pos: number[] = [], at: number[] = [], look: number[] = [], dye: number[] = [], fold: number[] = [], idx: number[] = [];
     plan.drapes.forEach((d, n) => {
@@ -108,14 +114,15 @@ export class Fabric {
       for (let j = 0; j < R; j++) for (let i = 0; i < C; i++) { const a = base + j * (C + 1) + i, b = a + C + 1; idx.push(a, a + 1, b + 1, a, b + 1, b); }
       if (d.led) for (let i = 0; i < C; i++) { const q = [put(i / fu, 0, 1, -1), put((i + 1) / fu, 0, 1, -1), put((i + 1) / fu, 0, 1, 1), put(i / fu, 0, 1, 1)]; idx.push(q[0], q[1], q[2], q[0], q[2], q[3]); }
       for (const k of d.cables ?? []) { const q = [put(k.col, 0, 2, -0.018, k.to), put(k.col, 0, 2, 0.018, k.to), put(k.col, 1, 2, 0.018, k.to), put(k.col, 1, 2, -0.018, k.to)]; idx.push(q[0], q[1], q[2], q[0], q[2], q[3]); }
+      this.spans.push(idx.length);
     });
     const g = new THREE.BufferGeometry(), f = (name: string, a: number[], n: number) => g.setAttribute(name, new THREE.Float32BufferAttribute(a, n));
-    f('position', pos, 3); f('iAt', at, 4); f('iLook', look, 4); f('iDye', dye, 4); f('iFold', fold, 4); g.setIndex(idx);
+    f('position', pos, 3); f('iAt', at, 4); f('iLook', look, 4); f('iDye', dye, 4); f('iFold', fold, 4); this.index = Uint32Array.from(idx); this.sorted = this.index.slice(); g.setIndex(new THREE.BufferAttribute(this.sorted, 1));
     const h = Math.ceil(cloth.count / TEX);
     this.data = new Float32Array(TEX * h * 4);
     this.tex = new THREE.DataTexture(this.data, TEX, h, THREE.RGBAFormat, THREE.FloatType);
     this.u = { ...shared, uCloth: { value: this.tex }, uColours: { value: Array.from({ length: 8 }, () => new THREE.Vector3(1, 1, 1)) }, uCount: { value: 1 }, uGlow: { value: 1 }, uSun: { value: new THREE.Vector3(-0.35, 0.16, -0.92).normalize() } };
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: VERT, fragmentShader: FRAG, transparent: true, side: THREE.DoubleSide }));
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 10; // after the sky, before the haze pass
     this.upload();
@@ -133,6 +140,20 @@ export class Fabric {
     this.upload();
     this.u.uCount.value = Math.min(8, colours.length); this.u.uGlow.value = glow;
     colours.slice(0, 8).forEach((c, i) => this.u.uColours.value[i].set(c[0], c[1], c[2]));
+  }
+  /** Called with the eye of the main camera. Reorders only when the order has changed, four times a second at most. */
+  sort(eye: THREE.Vector3, dt: number) {
+    if ((this.wait -= dt) > 0) return;
+    this.wait = 0.25;
+    const p = this.cloth.pos, far = this.plan.drapes.map((d, i) => {
+      let near = 1e9; const a = this.cloth.start[i], n = d.cols * d.rows, step = Math.max(1, Math.floor(n / 24));
+      for (let k = 0; k < n; k += step) { const o = (a + k) * 3; near = Math.min(near, Math.hypot(p[o] - eye.x, p[o + 1] - eye.y, p[o + 2] - eye.z)); }
+      return Math.round(near * 2);
+    }), rank = far.map((_, i) => i).sort((a, b) => far[b] - far[a] || a - b), key = rank.join();
+    if (key === this.order) return;
+    this.order = key;
+    let at = 0; for (const i of rank) { this.sorted.set(this.index.subarray(this.spans[i], this.spans[i + 1]), at); at += this.spans[i + 1] - this.spans[i]; }
+    this.mesh.geometry.index!.needsUpdate = true;
   }
   private upload() { const p = this.cloth.pos, d = this.data; for (let i = 0, a = 0, b = 0; i < this.cloth.count; i++, a += 3, b += 4) { d[b] = p[a]; d[b + 1] = p[a + 1]; d[b + 2] = p[a + 2]; } this.tex.needsUpdate = true; }
   dispose() { this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); this.tex.dispose(); }

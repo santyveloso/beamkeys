@@ -201,7 +201,7 @@ export class Engine {
     this.world.update(mixer, f.beat, f.ambience);
     if (this.fabric) {
       this.winches.update(f.dt, Math.min(1, Math.max(0, f.beat - this.lastBeat)), f.voices);
-      this.fabric.update(f.dt, this.winches, amb.colors.map((c) => hexToLinear(c)), mixer.gate * f.intensity * (0.55 + 0.75 * mixer.total));
+      this.fabric.update(f.dt, this.winches, amb.colors.map((c) => hexToLinear(c)), mixer.gate * f.intensity * (0.55 + 0.75 * mixer.total)); this.fabric.sort(this.rig.camera.position, f.dt);
     }
     this.lastBeat = f.beat;
     const gate = mixer.gate, fire = (kind: string, i: number) => {

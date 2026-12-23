@@ -65,7 +65,8 @@ vec3 shirt(float h) {
   return vec3(0.3, 0.09, 0.2);
 }
 void main() {
-  if (distance(iPlace.xz, cameraPosition.xz) < 0.9) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  // Nobody stands right in front of a raised camera; on foot you may come closer.
+  if (distance(iPlace.xz, cameraPosition.xz) < (cameraPosition.y - iPlace.y > 2.2 ? 2.1 : 0.9)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec3 p = position, n = normal;
   float s = iLook.x, e = uEnergy, own = 0.75 + 0.5 * fract(s * 7.3);
   // Everyone feels the same beat with their own delay; energy decides how high they jump.

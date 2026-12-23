@@ -43,10 +43,10 @@ function weave(b: ModelBuilder, f: Flame, id: number) {
     b.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 8, 0.03, 4), finish(3));
   }
   // Open lattice in between: two diagonals and a crossbar, like the back of a cane chair.
-  const rows = Math.round((L.getLength() + R.getLength()) / 2 / 0.95);
+  const rows = Math.round((L.getLength() + R.getLength()) / 2 / 0.66);
   for (let i = 0; i < rows; i++) {
     const u0 = i / rows, u1 = (i + 1) / rows; L.getPoint(u0, a); R.getPoint(u0, c); const w = a.distanceTo(c), ro = Math.min(f.roll, w * 0.27), lo = (ro * 1.7) / w, open = w * (1 - 2 * lo); if (open < 0.35) continue;
-    const n = Math.max(1, Math.round(open / 0.95)), V = (k: number) => lo + ((1 - 2 * lo) * k) / n, t = (p: THREE.Vector3, q: THREE.Vector3, r: number, j: number) => b.tube(p.toArray() as V3, q.toArray() as V3, r, finish(j), 4);
+    const n = Math.max(1, Math.round(open / 0.66)), V = (k: number) => lo + ((1 - 2 * lo) * k) / n, t = (p: THREE.Vector3, q: THREE.Vector3, r: number, j: number) => b.tube(p.toArray() as V3, q.toArray() as V3, r, finish(j), 4);
     for (let k = 0; k < n; k++) { t(at(u0, V(k)), at(u1, V(k + 1)), 0.036, k); t(at(u0, V(k + 1)), at(u1, V(k)), 0.036, k + 1); t(at((u0 + u1) / 2, V(k)), at((u0 + u1) / 2, V(k + 1)), 0.028, k + 2); }
     t(at(u0, lo), at(u0, 1 - lo), 0.034, i);
   }
@@ -121,6 +121,9 @@ function decor({ b, lantern, lamp }: Decor) {
   for (const [x, y, z] of [[-13, 10, 8], [13, 10, 8], [-10, 11, 22], [10, 11, 22], [0, 12, 32], [-19, 9, 32], [19, 9, 32]] as V3[]) lamp([x, y, z], [19, 11, 5.4], 2.4);
   // Warm uplight that hides at the feet of the canes.
   for (const s of [-1, 1]) { lamp([s * 8, 0.9, 2.7], [19, 7.6, 2.2], 0.9); lamp([s * 12, 0.9, 2.5], [14, 5.6, 1.7], 0.9); lamp([s * 16.1, 1.2, -1.4], [13, 4.8, 1.3], 0.8); }
+  // Embers inside the weave, so the flame glows from within.
+  for (const [x, y, z] of [[-1.2, 10.4, -0.9], [1.3, 16.4, -1.5]]) lamp([x, y, z], [15, 5.2, 1.2], 0.9);
+  for (const s of [-1, 1]) lamp([s * 8.8, 8.4, -1.2], [13, 4.6, 1.1], 0.9);
   lamp([0, 5, -5.4], [18, 9, 4], 1.4); lamp([0, 3.9, -1], [9, 6, 4], 1);
 }
 

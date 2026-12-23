@@ -19,7 +19,7 @@ export interface Swell {
   /** Fine ripple on top, metres. */
   ripple: number;
 }
-export const CALM: Swell = { amp: 1.45, length: 0.55, speed: 0.55, lag: 0.38, lift: 0, ring: 0, ripple: 0.04 };
+export const CALM: Swell = { amp: 1.8, length: 0.55, speed: 0.55, lag: 0.38, lift: 0, ring: 0, ripple: 0.04 };
 
 /** What each movement does to the sea. Values that are left out stay calm. */
 const SHAPES: Record<string, Partial<Swell>> = {
@@ -27,7 +27,7 @@ const SHAPES: Record<string, Partial<Swell>> = {
   swirl: { amp: 2, ring: 0.6, speed: 1.6, length: 0.7, lag: 1.1 },
   sweepLeft: { amp: 2.2, length: 0.3, speed: 1.57, lag: 0.6 },
   sweepRight: { amp: 2.2, length: 0.3, speed: 1.57, lag: -0.6 },
-  wave: { amp: 2.7, length: 0.42, speed: 1.57, lag: 0 },
+  wave: { amp: 2.9, length: 0.42, speed: 1.57, lag: 0 },
   fan: { amp: 1.9, length: 0.24, speed: 0.79, lag: 0.5, lift: 0.4 },
   spiral: { amp: 2.2, length: 0.6, speed: 1.57, lag: 0.95 },
   circle: { amp: 2.2, length: 0.16, speed: 1.57, lag: 0.7 },

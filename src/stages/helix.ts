@@ -8,7 +8,7 @@ import { FINISH } from '../render/builder';
 import type { Decor, Venue } from './index';
 import { FLOOR, StageKit, alongTruss, eulerOf } from './kit';
 
-const HEIGHT = 32, CY = 13.6, RY = 4.9, RZ = 6.2, RQ = 5.4, HALF = 18, SPAN = 9.6, WIDE = 1.65;
+const HEIGHT = 32, CY = 11.9, RY = 4.9, RZ = 6.2, RQ = 5.4, HALF = 18, SPAN = 9.6, WIDE = 1.65;
 // The ribbon is drawn on the cylinder unrolled flat: x along it, q = angle × radius around it. Bends stay smooth and the width stays even.
 const flat = (() => {
   const p: THREE.Vector3[] = [], th = (x: number) => 0.55 + ((x + HALF) / (2 * HALF)) * SPAN;
@@ -23,7 +23,7 @@ const at = (s: number, e: number, lift = 0) => {
   const p = flat.getPointAt(Math.min(1, Math.max(0, s))), t = flat.getTangentAt(Math.min(1, Math.max(0, s))), x = p.x - t.y * e * WIDE, a = (p.y + t.x * e * WIDE) / RQ;
   return new THREE.Vector3(x, CY + Math.cos(a) * (RY + lift), Math.sin(a) * (RZ + lift));
 };
-const RUNGS = Math.round(LENGTH / 0.44);
+const RUNGS = Math.round(LENGTH / 0.3);
 
 function decor({ b }: Decor) {
   // Motor chains from the crests to the roof, with a shackle on each rail.
@@ -41,12 +41,12 @@ export const helix: Venue = {
   rig: { cx: 0, cy: 11, cz: 0, floor: 1, halfWidth: 22, rest: 0.7 },
   crowd: [{ x0: -34, x1: 34, z0: -22, z1: 34, gap: 0.84, y: 0, face: [0, 0] }],
   cameras: {
-    crowd: { pos: [-3, 2.6, 30.5], look: [0, 11.2, 0], fov: 66 }, wide: { pos: [-24, 5.2, 24], look: [1, 11, -1], fov: 68 },
+    crowd: { pos: [-3, 2.6, 30.5], look: [0, 9.8, 0], fov: 66 }, wide: { pos: [-24, 5.2, 24], look: [1, 11, -1], fov: 68 },
     drone: { pos: [2, 24, 36], look: [0, 9.4, 0], fov: 60 }, stage: { pos: [0.4, 3.6, -5.6], look: [-0.5, 9.6, 5], fov: 92 },
   },
   mirror: { y: 1, rect: [-4.5, -4.5, 4.5, 4.5], wet: 0.8 },
   ground: 'floor', room: { half: 40, height: HEIGHT, back: -34, front: 44, style: 'plain', wall: [0.012, 0.012, 0.014] }, haze: 0.07, fog: 0.0045, bounds: [-44, -38, 44, 48],
-  tubes: Array.from({ length: RUNGS }, (_, i) => { const s = (i + 0.5) / RUNGS, a = at(s, -0.86), c = at(s, 0.86); return { a: a.toArray() as Vec3, b: c.toArray() as Vec3, t: (i / RUNGS) * 7, gain: Math.floor(i / 5) % 3 === 1 ? 6 : 3.4 }; }),
+  tubes: Array.from({ length: RUNGS }, (_, i) => { const s = (i + 0.5) / RUNGS, a = at(s, -0.86), c = at(s, 0.86); return { a: a.toArray() as Vec3, b: c.toArray() as Vec3, t: (i / RUNGS) * 7, gain: Math.floor(i / 7) % 3 === 1 ? 5 : 2.8 }; }),
   decor,
   build() {
     const k = new StageKit(), N = 46, pos = new THREE.Vector3(), quat = new THREE.Quaternion();
@@ -66,7 +66,7 @@ export const helix: Venue = {
     for (let i = 0; i < 4; i++) {
       const a = Math.PI / 4 + (i * Math.PI) / 2, x = Math.sin(a), z = Math.cos(a), yaw = (a * 180) / Math.PI, r: Vec3 = eulerOf(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a));
       k.add('laser', 'lasers', [x * 4.9, 1.1, z * 4.9], { aim: [yaw, 15] }); k.add('blinder', 'blinders', [x * 5.4, 1.8, z * 5.4], { aim: [yaw, 5] });
-      k.add('strobe', 'strobes', [x * 13, HEIGHT - 4, z * 8], { r: [70, 0, 0] }); k.add('wash', 'washes', [x * 22, HEIGHT - 3, z * 18], { aim: [yaw + 180, -64] });
+      k.add('strobe', 'strobes', [x * 13, HEIGHT - 4, z * 8], { r: [70, 0, 0] }); k.add('wash', 'washes', [x * 40, HEIGHT - 5, z * 36], { aim: [yaw + 180, -40] });
       k.add('flame', 'flames', [x * 5.7, 1, z * 4]); k.add('co2', 'co2', [x * 4.2, 1, z * 5.7], { r: [26, yaw, 0] }); k.add('spark', 'sparks', [x * 2.8, 1, z * 5.7]);
       k.add('confetti', 'confetti', [x * 26, 0, z * 22], { r: [18, yaw + 180, 0] }); k.add('speaker', 'pa', [x * 33, 19, z * 21], { r, s: [10, 1, 1], content: 'array' }); k.add('speaker', 'subs', [x * 6.4, 0, z * 6.4], { r, s: [1, 2, 1], content: 'sub' });
       k.add('beam', 'floor', [x * 4.1, 1, z * 4.1], { r: FLOOR, aim: [yaw, 52] });

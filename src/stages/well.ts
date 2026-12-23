@@ -21,7 +21,7 @@ function decor({ b, glow, lamp }: Decor) {
       b.add(new THREE.BoxGeometry(side, 0.28, 1.3), BRONZE, [x * (R - 0.45), y, z * (R - 0.45)], [0, a, 0]);
       b.add(new THREE.BoxGeometry(side * 0.96, 0.05, 0.05), BRONZE, [x * (R - 1.05), y + 1.1, z * (R - 1.05)], [0, a, 0]);
       if (n < 5) for (let q = -4; q <= 4; q++) { const o = (q / 4.4) * side * 0.48; b.add(new THREE.BoxGeometry(0.035, 0.98, 0.035), BRONZE, [x * (R - 1.05) + z * o, y + 0.6, z * (R - 1.05) - x * o], [0, a, 0]); }
-      for (const q of [-1, 1]) glow([x * (R + 0.22) + z * q * side * 0.2, y + 1.75, z * (R + 0.22) - x * q * side * 0.2], [side * 0.22, 2.3, 0.03], (a * 180) / Math.PI, (i * 7 + n * 5 + (q + 1)) % 9 < 2 ? [0.55, 0.26, 0.07] : [0.006, 0.005, 0.004]);
+      for (const q of [-1, 1]) glow([x * (R + 0.22) + z * q * side * 0.2, y + 1.75, z * (R + 0.22) - x * q * side * 0.2], [side * 0.22, 2.3, 0.03], (a * 180) / Math.PI, (i * 7 + n * 5 + (q + 1)) % 9 < 1 ? [0.2, 0.09, 0.025] : [0.006, 0.005, 0.004]);
     }
   }
   b.add(new THREE.RingGeometry(5, R + 1.4, 48).rotateX(Math.PI / 2), FINISH.black, [0, H, 0]);
