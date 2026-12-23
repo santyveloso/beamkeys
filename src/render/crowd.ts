@@ -114,6 +114,9 @@ void main() {
   gl_FragColor = vec4(c, 1.0);
 }`;
 
+/** Running total of how common each pose is, in the order of CROWD_POSES. */
+const POSE_SHARE = [0.2, 0.34, 0.46, 0.52, 0.6, 0.7, 0.78, 0.87, 0.93, 1.01];
+
 export class Crowd {
   readonly group = new THREE.Group();
   readonly mapTarget = new THREE.WebGLRenderTarget(MAP, MAP, { count: 2, type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter });
@@ -151,7 +154,7 @@ export class Crowd {
         if (hash(n, 1) < (z.rake ? 0.1 : 0.04 + 0.45 * depth * depth)) continue;
         const x = px + (hash(n, 2) - 0.5) * z.gap * 0.75, zz = pz + (hash(n, 3) - 0.5) * z.gap * (z.rake ? 0.1 : 0.75);
         if (blocked(x, zz)) continue;
-        const r = hash(n, 4), pose = r < 0.3 ? 0 : r < 0.5 ? 1 : r < 0.64 ? 2 : r < 0.7 ? 3 : r < 0.79 ? 4 : r < 0.92 ? 5 : 6;
+        const r = hash(n, 4), pose = Math.max(0, POSE_SHARE.findIndex((s) => r < s));
         const yaw = z.face ? Math.atan2(z.face[0] - x, z.face[1] - zz) : Math.PI + Math.atan2(x * 0.45, zz + 14);
         place[pose].push(x, z.y + (z.rake ? Math.floor(pz - z.z0) * z.rake : 0), zz, yaw + (hash(n, 5) - 0.5) * 0.6);
         look[pose].push(hash(n, 6), 0.9 + 0.17 * hash(n, 7), hash(n, 8), hash(n, 9) ** 1.6);

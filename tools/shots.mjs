@@ -25,5 +25,6 @@ try {
     const { writeFileSync } = await import('node:fs');
     writeFileSync(`${prefix}${s.name}.png`, Buffer.from(data.split(',')[1], 'base64'));
     console.log(s.name, JSON.stringify(info));
+    if (s.post) { const { execFileSync } = await import('node:child_process'); execFileSync('python3', ['tools/post.py', `${prefix}${s.name}.png`, s.post, s.text ?? '', s.now ?? 'A afinar']); }
   }
 } finally { await browser.close(); await server.close(); }

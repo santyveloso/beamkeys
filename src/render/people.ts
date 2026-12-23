@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 
 type P = [number, number, number];
-interface Limb { a: P; b: P; ra: number; rb: number; part: number }
+interface Limb { a: P; b: P; ra: number; rb: number; part: number; arm: boolean }
 /** Parts: 0 skin, 1 top, 2 trousers, 3 hair, 4 phone. */
 interface Pose { limbs: Limb[]; armSide: number }
 
@@ -14,7 +14,7 @@ export type PoseName = (typeof POSES)[number];
 export const CROWD_POSES: PoseName[] = ['idle', 'oneArm', 'bothArms', 'phone', 'clap', 'longHair', 'cap', 'curly', 'bun', 'hood'];
 
 function pose(name: PoseName): Pose {
-  const L: Limb[] = [], limb = (a: P, b: P, ra: number, rb: number, part: number) => L.push({ a, b, ra, rb, part });
+  const L: Limb[] = [], limb = (a: P, b: P, ra: number, rb: number, part: number, isArm = false) => L.push({ a, b, ra, rb, part, arm: isArm });
   limb([0, 1.0, 0], [0, 1.16, 0.01], 0.125, 0.118, 1);
   limb([0, 1.16, 0.01], [0, 1.34, 0], 0.125, 0.135, 1);
   limb([-0.13, 1.4, -0.01], [0.13, 1.4, -0.01], 0.078, 0.078, 1);
@@ -34,10 +34,10 @@ function pose(name: PoseName): Pose {
   if (name === 'hood') { limb([0, 1.68, -0.035], [0, 1.72, -0.02], 0.122, 0.105, 1); limb([0, 1.6, -0.06], [0, 1.46, -0.06], 0.1, 0.095, 1); }
   if (name === 'idle' || name === 'oneArm' || name === 'clap') { limb([0.03, 1.755, 0.035], [-0.05, 1.75, 0.0], 0.045, 0.05, 3); }
   const arm = (s: number, elbow: P, hand: P) => {
-    limb([s * 0.185, 1.395, 0], elbow, 0.058, 0.043, 1);
-    limb(elbow, hand, 0.04, 0.03, 0);
+    limb([s * 0.185, 1.395, 0], elbow, 0.058, 0.043, 1, true);
+    limb(elbow, hand, 0.04, 0.03, 0, true);
     const d = new THREE.Vector3(...hand).sub(new THREE.Vector3(...elbow)).normalize().multiplyScalar(0.09);
-    limb(hand, [hand[0] + d.x, hand[1] + d.y, hand[2] + d.z], 0.038, 0.026, 0);
+    limb(hand, [hand[0] + d.x, hand[1] + d.y, hand[2] + d.z], 0.038, 0.026, 0, true);
   };
   const down = (s: number) => arm(s, [s * 0.255, 1.13, -0.03], [s * 0.235, 0.92, 0.1]);
   let armSide = 0;
@@ -101,11 +101,11 @@ export function personGeometry(name: PoseName, cell: number): THREE.BufferGeomet
     const p: P = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], d = dist(p);
     const gx = dist([p[0] + e, p[1], p[2]]) - d, gy = dist([p[0], p[1] + e, p[2]]) - d, gz = dist([p[0], p[1], p[2] + e]) - d, len = Math.hypot(gx, gy, gz) || 1;
     normal[i * 3] = gx / len; normal[i * 3 + 1] = gy / len; normal[i * 3 + 2] = gz / len;
-    let best = 1e9;
-    for (const l of limbs) { const k = limbDistance(p, l); if (k < best) { best = k; info[i * 2] = l.part; } }
+    let best = 1e9, onArm = false;
+    for (const l of limbs) { const k = limbDistance(p, l); if (k < best) { best = k; info[i * 2] = l.part; onArm = l.arm; } }
     // How far along a raised arm this vertex is; the shader swings it around the shoulder.
     const phone = info[i * 2] === 4, raised = armSide === 2 || (armSide === 1 && p[0] > 0.1);
-    info[i * 2 + 1] = phone ? 1 : raised && Math.abs(p[0]) > 0.02 && p[1] > 1.42 && (Math.abs(p[0]) > 0.17 || p[1] > 1.74) ? Math.min(1, (p[1] - 1.42) / 0.45) : 0;
+    info[i * 2 + 1] = phone ? 1 : raised && onArm && Math.abs(p[0]) > 0.02 && p[1] > 1.42 && (Math.abs(p[0]) > 0.17 || p[1] > 1.74) ? Math.min(1, (p[1] - 1.42) / 0.45) : 0;
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

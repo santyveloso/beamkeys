@@ -20,6 +20,8 @@ interface HeadSlot { light: number; mount: THREE.Quaternion; inv: THREE.Quaterni
 export class World {
   /** Opaque objects; `casters` is the simple subset that throws shadows. */
   readonly solids = new THREE.Scene();
+  /** Walls, stands or tree line of the current venue. */
+  shell: THREE.Mesh | null = null;
   readonly casters = new THREE.Group();
   readonly screens: { item: Item; mesh: THREE.Mesh; material: THREE.ShaderMaterial }[] = [];
   /** World position and direction of every lens, by light index (xyz each). */
@@ -238,6 +240,7 @@ export class World {
     const shell = new THREE.Mesh(b.build(), v.room?.style === 'club' ? this.lit : this.matte);
     shell.frustumCulled = false;
     shell.renderOrder = 6;
+    this.shell = shell;
     this.root.add(shell);
   }
 

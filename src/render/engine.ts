@@ -388,11 +388,14 @@ export class Engine {
     r.setRenderTarget(this.reflection);
     r.setClearColor(0x000000, 1);
     r.clear(true, true, false);
-    // People and confetti are not worth a second pass in a blurred floor, except in the club.
+    // The dark walls of a hall never show up in the floor; people and confetti are not worth a second pass in a blurred floor, except in the club.
     const crowd = this.crowd.group.visible;
     this.crowd.group.visible = this.venue.id === 'club';
     this.particles.paperDraw.mesh.visible = false;
+    const shell = this.world.shell, room = this.venue.room?.style !== 'arena';
+    if (shell) shell.visible = room;
     r.render(this.everything, m);
+    if (shell) shell.visible = true;
     this.crowd.group.visible = crowd;
     this.particles.paperDraw.mesh.visible = this.particles.paperDraw.count > 0;
     s.uReflection.value = keep;

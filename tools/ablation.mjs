@@ -25,7 +25,7 @@ try {
     await no('world', () => { e.world.root.visible = false; e.world.casters.visible = false; }, () => { e.world.root.visible = true; e.world.casters.visible = true; });
     await no('sprites', () => { e.sprites.visible = false; }, () => { e.sprites.visible = true; });
     await no('halfResolution', () => e.setSize(1280, 720, 1, 1e9), () => e.setSize(2560, 1440, 1, 1e9));
-    const s = e.hdr.samples; await no('pointLights', () => { e.collect = e.particles.collectLights; e.particles.collectLights = () => {}; }, () => { e.particles.collectLights = e.collect; }); await no('msaa4to0', () => { e.hdr.samples = 0; e.hdr.dispose(); }, () => { e.hdr.samples = s; e.hdr.dispose(); });
+    await no('depthResolve', () => { e.hdr.resolveDepthBuffer = false; }, () => { e.hdr.resolveDepthBuffer = true; }); const s = e.hdr.samples; await no('pointLights', () => { e.collect = e.particles.collectLights; e.particles.collectLights = () => {}; }, () => { e.particles.collectLights = e.collect; }); await no('msaa', () => { e.hdr.samples = 0; e.hdr.dispose(); }, () => { e.hdr.samples = s; e.hdr.dispose(); });
     out.all = +low(seen).toFixed(2); return out;
   })));
 } finally { await browser.close(); await server.close(); }
