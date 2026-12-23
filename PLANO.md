@@ -20,7 +20,11 @@ Missão completa: `PROMPT-BEAMKEYS.md` (pasta do agente OpenBot). Este ficheiro 
 - [x] 8. Polimento e CV: medições, filme, README, case study, guia de entrevista
 
 ## Próximo passo
-Nada obrigatório. Por ordem de valor: Estilhaços com faces que apanham luz, folga na Arena para 60 FPS sem falhas, pessoas melhores de perto, medir noutro computador. Publicar só com a palavra do Santy.
+Filme com música aprovado pelo Santy a 23 de dezembro de 2026.
+
+Falta para fechar a missão: medir três minutos seguidos na Arena e o ajuste automático de resolução (só com o ok do Santy e o Mac livre), e o Santy testar seis teclas no teclado físico.
+
+Melhorias opcionais, por ordem de valor: Estilhaços com faces que apanham luz, folga na Arena para 60 FPS sem falhas, pessoas melhores de perto, medir noutro computador. Publicar só com a palavra do Santy.
 
 ## Ligado a este projeto
 `~/Projects/Tecnico-Luzes`: modelo local que ouve a música e escreve gravações (`Take`) para o Beamkeys. É outro agente, trabalha num clone e não escreve aqui.
