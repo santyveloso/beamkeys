@@ -82,9 +82,44 @@ Depois destas corridas cortei trabalho que não se vê: vértices repetidos nos 
 
 `node tools/ab.mjs`, versões alternadas, mediana por imagem: Arena 13,6 → 11,8 ms, Laço 10,6 → 9,5 ms (só com os dois primeiros cortes); Armazém 11,4 → 10,3 ms, Cave 10,5 → 9,8 ms (com todos). Na segunda ronda a mesma versão antiga da Arena passou de 13,6 para 29,5 ms sem mudar nada no código: o que está aberto no Mac pode duplicar os tempos.
 
-A app também passou a reagir mais depressa. Se cinco das últimas 60 imagens atrasam, desenha com menos 20% dos pixels, e volta a subir quando fica calmo (`src/core/quality.ts`). Ignora soluços isolados.
+A app também passou a reagir mais depressa. Se 12 das últimas 60 imagens atrasam, desenha com menos 20% dos pixels, e volta a subir quando fica calmo (`src/core/quality.ts`). Ignora soluços isolados.
 
 Uma corrida dos 14 palcos feita com o League of Legends a abrir (outras apps com 42 a 55% da placa gráfica) deu 46 a 118 FPS e não conta como prova.
+
+## Depois do alívio
+23 de dezembro de 2026, 23h, ecrã a 120 Hz, resolução fixa, 15 segundos por palco, os 14 seguidos:
+
+| Palco | FPS médios | Pior segundo | Imagens com mais de 25,5 ms | Pior imagem | Nota |
+|---|---|---|---|---|---|
+| Pêndulo | 120 | 119 | 0 de 1800 | 9,4 ms | |
+| Arena | 102,1 | 91 | 0 de 1531 | 17,3 ms | |
+| 8 Ball | 71,4 | 61 | 0 de 1071 | 25 ms | |
+| Laço | 89,3 | 77 | 0 de 1340 | 17,7 ms | |
+| Colmeia | 99 | 86 | 0 de 1484 | 17,7 ms | |
+| Armazém | 94,8 | 82 | 0 de 1420 | 17,5 ms | |
+| Cave | 90,6 | 70 | 0 de 1359 | 17,6 ms | |
+| Estilhaços | 111,2 | 89 | 0 de 1668 | 17,7 ms | |
+| Festival | 77,9 | 68 | 0 de 1169 | 17,7 ms | |
+| Paperbark | 52,5 | 39 | 25 de 788 | 34,1 ms | |
+| Vime | 42,8 | 29 | 78 de 642 | 67,5 ms | |
+| Hélice | 45,6 | 38 | 29 de 684 | 34 ms | |
+| O Poço | 47,9 | 33 | 34 de 718 | 41,8 ms | |
+| Clube | 69,4 | 48 | 14 de 1041 | 317,6 ms | teclas soltas a meio |
+
+Os nove primeiros não atrasaram nenhuma imagem. Os últimos cinco quebraram; no fim da corrida o Discord estava a 154% do processador. Repetidos um a um, com pausas:
+
+| Palco | FPS médios | Pior segundo | Imagens com mais de 25,5 ms | Pior imagem | Nota |
+|---|---|---|---|---|---|
+| Vime | 106,3 | 100 | 0 de 1594 | 24,9 ms | |
+| O Poço | 115,8 | 111 | 0 de 1736 | 16,8 ms | |
+| Hélice | 105,7 | 101 | 0 de 1586 | 17,5 ms | |
+| Paperbark | 81,7 | 71 | 1 de 1226 | 33,8 ms | |
+| Clube | 119,4 | 110 | 0 de 1791 | 16,7 ms | |
+| 8 Ball | 71,7 | 55 | 2 de 1075 | 41,6 ms | |
+
+**Conclusão: cada um dos 14 palcos tem uma corrida de 15 segundos, já depois do alívio, com zero ou uma imagem atrasada.** Isto não prova 60 FPS numa sessão longa: não se sabe se a quebra da corrida seguida veio do Discord ou do calor, e o teste de três minutos não chegou ao fim. O 8 Ball é o que tem menos folga (na repetição atrasou duas).
+
+O controlo de resolução foi corrigido depois de descer sem necessidade ao trocar de palco. A correção passa nos testes unitários, mas ainda não foi medida na app.
 
 ## Tecido
 Passo da simulação no processador, mediana: 8 Ball 1,6 ms (9 618 pontos), Paperbark 1,0 ms (7 462), Vime 0,2 ms (1 092).

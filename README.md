@@ -72,7 +72,7 @@ Apple M5 (8 GPU cores), 16 GB, Chrome, 2560×1440, high quality, six keys held, 
 | Monolith (slowest) | 70 | 16.6 ms | 24.9 ms |
 | Helix | 104 | 8.3 ms | 18.3 ms |
 
-In this run, on a 120 Hz display, the 14 playable venues averaged 70 to 119 FPS. A steady 120 was not reached. In a separate 15-second test, ten venues held 60 FPS with at most one late frame; Arena, Loops, Warehouse and Cellar dropped frames in at least one run, so a locked 60 is not proven there. Every run is in [`DESEMPENHO.md`](DESEMPENHO.md) (in Portuguese). The laptop has no fan, so results move with heat: the same venue gave 108 and 70 in two runs.
+In this run, on a 120 Hz display, the 14 playable venues averaged 70 to 119 FPS. A steady 120 was not reached. After a later round of optimisation, every venue has a 15-second run at 60 FPS or more with at most one late frame. Longer sessions are not measured yet, and other apps using the GPU can still cause drops. Every run is in [`DESEMPENHO.md`](DESEMPENHO.md) (in Portuguese). The laptop has no fan, so results move with heat: the same venue gave 108 and 70 in two runs.
 
 Method, older results and what each optimisation gained: [`DESEMPENHO.md`](DESEMPENHO.md) (Portuguese).
 
@@ -84,7 +84,7 @@ node tools/e2e.mjs
 node tools/e2e-venues.mjs
 ```
 
-58 unit tests cover mixing, key handling, recording, the flash limiter, files, collisions, winches and cloth. Four browser scripts (`tools/e2e*.mjs`) play, edit, save, import (in all 14 venues) and walk through every door. They also check that no audio is created and that the console stays clean.
+63 unit tests cover mixing, key handling, recording, the flash limiter, files, collisions, winches and cloth. Four browser scripts (`tools/e2e*.mjs`) play, edit, save, import (in all 14 venues) and walk through every door. They also check that no audio is created and that the console stays clean.
 
 ## Known limits
 

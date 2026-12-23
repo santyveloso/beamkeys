@@ -52,10 +52,10 @@ Two venues hang real stage fabric over the crowd: twenty 45-metre ribbons in one
 
 ## Results
 
-- 70 to 119 FPS on average across the 14 playable venues, at 2560×1440 with six keys held, on a fanless M5 laptop. A steady 120 was not reached, and four venues dropped below a locked 60 in at least one 15-second run.
+- 70 to 119 FPS on average across the 14 playable venues, at 2560×1440 with six keys held, on a fanless M5 laptop. A steady 120 was not reached, and 60 without drops is only shown for 15-second runs, not long sessions.
 
 - 14 playable venues, each with its own colours, plus a street and a café to walk through.
-- 58 unit tests and four browser test scripts.
+- 63 unit tests and four browser test scripts.
 
 ## What I would do next
 

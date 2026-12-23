@@ -232,7 +232,7 @@ export class Controller {
     this.raf = requestAnimationFrame(this.frame);
     const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 1 / 60;
     this.last = now;
-    if (this.dirty === 'stage') { this.show.loadStage(); this.editor.reset(); void this.loadMedia(); this.walker.load(this.show.engine.venue, ui().doc.stage.items, this.from); if (ui().mode === 'walk') this.show.engine.rig.manual = true; }
+    if (this.dirty === 'stage') { this.quality.pause(2.5); this.show.loadStage(); this.editor.reset(); void this.loadMedia(); this.walker.load(this.show.engine.venue, ui().doc.stage.items, this.from); if (ui().mode === 'walk') this.show.engine.rig.manual = true; }
     else if (this.dirty === 'items') { this.show.refreshStage(); this.editor.refresh(); void this.loadMedia(); }
     this.dirty = 'none';
     this.runOpening(dt);

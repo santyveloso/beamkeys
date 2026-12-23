@@ -3,7 +3,7 @@
  * graphics chip. Quick to step down, slow to step back up, and it ignores single hiccups.
  */
 export const LATE = 0.021; // a frame at 60 Hz takes 0.0167 s
-const WINDOW = 60, TOO_MANY = 5, STEP = 0.8, FLOOR = 500_000;
+const WINDOW = 60, TOO_MANY = 12, STEP = 0.8, FLOOR = 1280 * 720;
 
 export class Quality {
   pixels: number;
@@ -11,9 +11,12 @@ export class Quality {
   private atFull = 0;
   private hold = 0;
   private calm = 0;
-  private patience = 8;
+  private patience = 4;
   private raised = Infinity;
   constructor(readonly full: number) { this.pixels = full; }
+
+  /** Loading a venue is slow for reasons that have nothing to do with pixels: look away for a moment. */
+  pause(seconds: number) { this.hold = Math.max(this.hold, seconds); this.times = []; this.calm = 0; }
 
   /** Give it the time since the last frame. Returns true when the number of pixels changed. */
   update(dt: number): boolean {
@@ -34,7 +37,7 @@ export class Quality {
       }
       // Went back up too early: wait longer before the next try.
       this.patience = this.raised < 6 ? Math.min(120, this.patience * 2) : this.patience;
-      this.times = []; this.calm = 0; this.hold = 0.2; // the change itself can cost a frame
+      this.times = []; this.calm = 0; this.hold = 0.5; // the change itself can cost a frame
       return this.set(Math.max(FLOOR, this.pixels * STEP));
     }
     if (this.calm > this.patience && this.pixels < this.full) {
