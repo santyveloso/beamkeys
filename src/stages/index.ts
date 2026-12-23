@@ -77,4 +77,6 @@ export interface Venue {
   build(): Stage;
 }
 export const VENUES: Record<StageId, Venue> = { festival, arena, club, loops, lattice, street, cafe, cellar, warehouse, monolith, well, shards, eightball, paperbark, wicker, helix };
+/** The colours each venue opens with, as numbers in AMBIENCES. The number keys still change them. */
+export const HOUSE: Record<StageId, number> = { festival: 0, arena: 2, club: 6, loops: 5, lattice: 3, cellar: 7, warehouse: 8, monolith: 9, well: 1, shards: 5, eightball: 4, paperbark: 1, wicker: 1, helix: 0, street: 2, cafe: 3 };
 export const STAGE_IDS: StageId[] = ['festival', 'arena', 'club', 'loops', 'lattice', 'cellar', 'warehouse', 'monolith', 'well', 'shards', 'eightball', 'paperbark', 'wicker', 'helix', 'street', 'cafe'];

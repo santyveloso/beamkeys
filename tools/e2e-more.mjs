@@ -57,7 +57,7 @@ try {
 
   // Languages and small windows, in both modes.
   await page.keyboard.press('Tab'); await page.click('.more-button'); await get(() => [...document.querySelectorAll('.more > button')].at(-1).click()); await wait(150); ok('Portuguese', await get(() => /Tocar/.test(document.body.textContent))); await page.mouse.click(700, 300); await shot('pt');
-  for (const [w, h] of [[1280, 720], [1024, 640], [820, 600]]) for (const mode of ['play', 'edit']) {
+  for (const [w, h] of [[3440, 1330], [1280, 720], [1024, 640], [820, 600]]) for (const mode of ['play', 'edit']) {
     await page.setViewport({ width: w, height: h }); await get((m) => { if (window.beamkeysTest.store().mode !== m) dispatchEvent(new KeyboardEvent('keydown', { code: 'Tab', key: 'Tab' })); }, mode); await wait(500);
     const bad = await get(() => { const out = []; for (const e of document.querySelectorAll('.top button, .top select, .key, .amb, .tabs button')) { const r = e.getBoundingClientRect(); if (r.width && (r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1)) out.push(e.textContent.trim().slice(0, 14)); } if (document.documentElement.scrollWidth > innerWidth) out.push('side scroll'); return out; });
     ok(`fits ${w}x${h} ${mode}`, bad.length === 0, bad.join(', ')); await shot(`${w}-${mode}`);

@@ -21,4 +21,24 @@ Conversa de otimização: `f4f63e59-2334-4739-ae05-60b2404f2e4c`
 | Uma só passagem com antisserrilhado, em vez de várias | Aceite | Cada passagem extra resolvia a imagem inteira |
 | 2 amostras em vez de 4 | Aceite | Quase igual a 2× de zoom; as linhas finas das treliças ficam ligeiramente mais partidas |
 | Menos leituras de fumo, saída cedo nas faces de trás, texturas compactas | Aceite | Ganho medido no conjunto |
-| Reflexo a 1/4 da resolução | Recusada | Perda visível no chão |
+| Reflexo a 1/4 da resolução | Recusada | Risco de perda no chão; não foi medido |
+
+Mundo e filme (dezembro de 2026)
+
+| Proposta | Decisão | Motivo |
+|---|---|---|
+| Sítios de fantasia (Pêndulo, Poço, Estilhaços) | Aceites | Silhuetas que mais nenhum palco tem |
+| Tecido parece plástico, camadas mal ordenadas | Aceite | Fitas ordenadas de trás para a frente, ondas mais fundas |
+| Cabeças coladas à lente | Aceite | Ninguém fica a menos de 2,1 m de uma câmara elevada |
+| Chamas parecem espuma | Aceite | Recorte mais duro e núcleo quente; na Arena, com CO₂, ainda parecem baças |
+| Vime ralo, sem brasa | Aceite | Trama mais densa e luz por dentro |
+| Hélice alta, rala e lavada pelos holofotes | Aceite | Mais baixa, mais tubos, holofotes afastados |
+| Janelas amarelas no Poço | Aceite | Menos e mais escuras |
+| Estilhaços são só arestas | Por fazer | É o palco mais fraco dos catorze |
+| Nuvens, árvores e rochas novas | Recusada agora | Muito trabalho para pouco ganho |
+| Filme com som, 25 a 30 s | Em parte | O Santy pediu música e cinema; ficou com 60 s e faixa original |
+| Abrir no Pêndulo, apagão com clique do SPACE antes do drop | Aceite | Cria peso antes do momento maior |
+| Tirar o Vime e usar uma só cor por plano | Recusada | O Santy quer ver a estética de cada palco |
+| Transições por forma (balão, bola 8, bola 1, bola de espelhos) e porta para a cave | Aceite | A câmara põe as duas bolas no mesmo sítio do ecrã |
+| Música: quatro escutas, notas 4,5 / 6,5 / 7,8 / 8,5 | Aceite | Confirmei primeiro, com um ficheiro de teste, que o Gemini ouve mesmo. Corrigi notas desafinadas, compasso, serrilhado digital e gancho |
+| Crítica ao filme montado: 8,2 | Aceite quase toda | Porta, clube, Poço, dissolvências e chamas corrigidos. A versão final já não voltou a ser avaliada |

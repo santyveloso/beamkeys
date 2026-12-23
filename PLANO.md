@@ -16,10 +16,11 @@ Missão completa: `PROMPT-BEAMKEYS.md` (pasta do agente OpenBot). Este ficheiro 
 - [x] 4. Palco festival completo
 - [x] 5. Editor de teclas e de palco, ficheiros
 - [x] 6. Arena e clube
-- [ ] 7. Polimento e CV: otimização medida, vídeo, README, case study, guia de entrevista
+- [x] 7. Mundo a pé: rua, café, cave, armazém, palcos de fantasia, tecido simulado, 14 palcos
+- [x] 8. Polimento e CV: medições, filme, README, case study, guia de entrevista
 
 ## Próximo passo
-Fechar as medições em `DESEMPENHO.md`, testar o que falta (quantize, tap, seleção com o rato, imagem e vídeo nos ecrãs, aviso de epilepsia, línguas, janelas pequenas) e fazer os documentos do CV.
+Nada obrigatório. Por ordem de valor: Estilhaços com faces que apanham luz, chamas da Arena, pessoas melhores de perto, medir noutro computador. Publicar só com a palavra do Santy.
 
 ## Ligado a este projeto
 `~/Projects/Tecnico-Luzes`: modelo local que ouve a música e escreve gravações (`Take`) para o Beamkeys. É outro agente, trabalha num clone e não escreve aqui.

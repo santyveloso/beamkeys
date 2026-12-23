@@ -19,13 +19,23 @@ Uma cidade à noite que se explora a pé, cheia de sítios de música que não s
 Só um sítio está carregado de cada vez, para manter 60 FPS. A rua é um sítio como os outros, com portas. Atravessar uma porta escurece, troca o sítio e volta a abrir.
 
 ## Sítios
-| Sítio | Ideia de luz | Estado |
+| Sítio | Ideia de luz | Como se chega |
 |---|---|---|
-| Festival | Costelas de luz sobre o público | feito |
-| Arena | Três anéis inclinados | feito |
-| Clube | Lasers a um metro da cabeça | feito |
-| Laço | Uma fita com três voltas e feixes em ampulheta | primeira versão |
-| Colmeia | Blocos de losangos e chuva de feixes finos | primeira versão |
-| Café com cave de techno | por desenhar com o Neon | pedido do Santy |
-| Armazém de house | por desenhar com o Neon | pedido do Santy |
-| Sítios de fantasia e ficção científica | por inventar com a pesquisa do Helium | |
+| Rua | Néons e montras; daqui saem as portas | só a pé |
+| Café | Um café banal que esconde uma cave | só a pé |
+| Festival | Sete costelas de luz sobre o público | porta |
+| Arena | Três anéis inclinados | porta |
+| Clube | Lasers a um metro da cabeça | porta |
+| Laço | Uma fita com três voltas e feixes em ampulheta | porta |
+| Colmeia | Blocos de losangos e chuva de feixes finos | porta |
+| Cave | Techno para poucas pessoas, por baixo do café | pelo café |
+| Armazém | House num armazém | porta |
+| Pêndulo | Fantasia: massas penduradas que balançam | porta |
+| O Poço | Fantasia: olhar para cima dentro de um poço de anéis | pela cave |
+| Estilhaços | Fantasia: cristais no vazio | pelo armazém |
+| 8 Ball | Vinte fitas de tecido do DJ para o público, em guinchos | porta |
+| Paperbark | Tenda de panos em anel, ao pôr do sol | porta |
+| Vime | Chama de vime num desfiladeiro | porta |
+| Hélice | Uma fita de tubos LED por cima do público | porta |
+
+As pessoas, os objetos e os palcos são inspirados em fotos, não cópias.

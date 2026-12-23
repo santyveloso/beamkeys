@@ -8,7 +8,7 @@ import { StageEditor } from './editor/stageEditor';
 import { getMedia } from './persist';
 import { Walker } from './explore/walker';
 import { Show } from './show';
-import { VENUES } from './stages';
+import { HOUSE, VENUES } from './stages';
 import type { StageId } from './core/types';
 import type { CameraId } from './stages';
 import { addTake, isPlayable, redo, setUi, ui, undo, useUi, walkTo } from './store';
@@ -66,7 +66,7 @@ export class Controller {
     const { show } = this;
     if (s.doc !== p.doc) {
       show.doc = s.doc;
-      if (s.doc.stage.id !== p.doc.stage.id) this.dirty = 'stage';
+      if (s.doc.stage.id !== p.doc.stage.id) { this.dirty = 'stage'; if (!s.opening) show.ambience = HOUSE[s.doc.stage.id]; }
       else if (s.doc.stage !== p.doc.stage && this.dirty === 'none') this.dirty = 'items';
       if (s.doc.keys !== p.doc.keys) for (const c of PLAY_KEYS) if (s.doc.keys[c] !== p.doc.keys[c]) show.voices.refresh(c);
       // A loop that stops must let go of the keys it was holding.
@@ -114,6 +114,7 @@ export class Controller {
   stopOpening() {
     if (!ui().opening) return;
     this.show.allUp('opening');
+    this.show.ambience = HOUSE[ui().doc.stage.id];
     setUi({ opening: false });
   }
   private runOpening(dt: number) {

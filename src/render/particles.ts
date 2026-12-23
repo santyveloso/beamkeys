@@ -41,17 +41,17 @@ function puffMaterial(shared: Uniforms) {
         if (vI.z > 0.5) {
           // Fire: noise eats the sprite away as it ages, and the colour cools from white to deep red.
           // Sampled in the air, not on the sprite, so neighbouring sprites melt into one body of flame.
-          vec3 q = vW * vec3(0.3, 0.15, 0.3) - vec3(0.0, uTime * 1.7, 0.0);
+          vec3 q = vW * vec3(0.62, 0.24, 0.62) - vec3(0.0, uTime * 2.3, 0.0);
           float n = texture(uNoise, q).r, m = texture(uNoise, q * 2.7 + n * 0.4).g;
-          float body = (1.0 - r2) * 1.05 - (0.3 + 1.1 * age) * (1.75 - 1.5 * n - 0.85 * m);
-          float a = smoothstep(0.1, 0.5, body) * soft, heat = clamp(body * 1.5 + 0.55 - age * 0.85, 0.0, 1.0);
+          float body = (1.0 - r2) * 1.05 - (0.3 + 1.1 * age) * (1.95 - 1.75 * n - 1.05 * m);
+          float a = smoothstep(0.1, 0.5, body) * soft, heat = clamp(body * 0.9 + 0.28 - age * 0.6 + (n - 0.5) * 2.1 + (m - 0.5) * 1.3, 0.0, 1.0);
           vec3 c = mix(vec3(0.9, 0.05, 0.004), vec3(1.0, 0.3, 0.035), smoothstep(0.0, 0.4, heat));
-          c = mix(c, vec3(1.0, 0.55, 0.13), smoothstep(0.55, 1.0, heat));
-          gl_FragColor = vec4(c * a * (0.22 + 2.5 * heat * heat * heat) * (1.0 - age * 0.55), a * 0.36);
+          c = mix(c, vec3(1.0, 0.6, 0.2), smoothstep(0.6, 1.0, heat));
+          gl_FragColor = vec4(c * a * (0.12 + 1.5 * heat * heat * heat) * (1.0 - age * 0.55), a * 0.36);
         } else {
-          vec3 q = vW * 0.16 - vec3(0.0, uTime * 0.9, 0.0);
+          vec3 q = vW * vec3(0.42, 0.26, 0.42) - vec3(0.0, uTime * 1.5, 0.0);
           float n = texture(uNoise, q).r, m = texture(uNoise, q * 1.9 + n * 0.35).g;
-          float a = smoothstep(0.05, 0.6, (1.0 - r2) * (0.1 + 1.0 * n + 0.8 * m) - 0.34) * (1.0 - age) * (1.0 - age) * smoothstep(0.0, 0.04, age) * soft * 0.42;
+          float a = smoothstep(0.05, 0.6, (1.0 - r2) * (0.1 + 1.0 * n + 0.8 * m) - 0.3 - 0.3 * age) * (1.0 - age) * (1.0 - age) * (1.0 - age) * smoothstep(0.0, 0.04, age) * soft * 0.42;
           gl_FragColor = vec4(vL * (0.2 + 1.0 * m * m + 0.45 * n) * (0.75 + 0.25 * vP.y) * a, a);
         }
       }`,
@@ -179,7 +179,7 @@ export class Particles {
         const j = (a: number) => (R() - 0.5) * a, back = R() * dt;
         const q = e.s;
         if (e.kind === 'flame') { const v = (12.5 + R() * 6 + 3.5 * Math.sin(i * 2.4) * Math.sin(this.puffs.n * 0.013 + i)) * q; this.puffs.add(e.x + e.dx * v * back, e.y + e.dy * v * back, e.z + e.dz * v * back, (0.2 + R() * 0.26) * (0.4 + 0.6 * q), e.dx * v + j(1.9), e.dy * v + j(5), e.dz * v + j(1.9), 1.9, 0.62 + R() * 0.3, 1, 0, 0, 0, -5); }
-        else if (e.kind === 'co2') { const v = 21 + R() * 5; this.puffs.add(e.x + e.dx * v * back, e.y + e.dy * v * back, e.z + e.dz * v * back, 0.3, e.dx * v + j(1.6), e.dy * v + j(2), e.dz * v + j(1.6), 2.6, 1.5 + R() * 0.8, 0, 0, 0, 0, 0.8); }
+        else if (e.kind === 'co2') { const v = 21 + R() * 5; this.puffs.add(e.x + e.dx * v * back, e.y + e.dy * v * back, e.z + e.dz * v * back, 0.3, e.dx * v + j(1.6), e.dy * v + j(2), e.dz * v + j(1.6), 3.0, 1.2 + R() * 0.8, 0, 0, 0, 0, 0.8); }
         else if (e.kind === 'spark') { const v = (8.5 + R() * 6) * Math.sqrt(q), h = 2.6 + R() * 1.6; this.streaks.add(e.x, e.y, e.z, 0.024, e.dx * v + j(1.5), e.dy * v, e.dz * v + j(1.5), 0.5, 0.7 + R() * 0.7, 0, 1.9 * h, 1.05 * h, 0.42 * h, 7); }
         else { const v = (17 + R() * 17) * q, p = [[1, 0.12, 0.1], [1, 0.72, 0.15], [0.12, 0.45, 1], [0.95, 0.95, 0.95], [1, 0.2, 0.55], [0.15, 0.9, 0.35]][Math.floor(R() * 6)]; this.paper.add(e.x, e.y, e.z, 1, e.dx * v + j(9), e.dy * v + j(6), e.dz * v + j(9), 1.5, 6 + R() * 4, 0, p[0], p[1], p[2], 2.1); }
       }
