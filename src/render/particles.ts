@@ -21,10 +21,10 @@ function puffMaterial(shared: Uniforms) {
         vW = iPos.xyz + (r * position.x + u * position.y * iInfo.w) * iPos.w;
         vP = position.xy; vI = iInfo; vL = vec3(0.0);
         if (iInfo.z < 0.5) {
-          vec3 L, E; vL = ambientAt(iPos.xyz) * 30.0 + uAmbient * 20.0;
-          FOR_LIGHTS(iPos.xyz, if (spotAt(li, iPos.xyz, L, E)) vL += E * 0.5;)
+          vec3 L, E; float shadow; vL = ambientAt(iPos.xyz) * 30.0 + uAmbient * 20.0;
+          FOR_LIGHTS(iPos.xyz, if (spotAt(li, iPos.xyz, vec3(0.0), L, E, shadow)) vL += E * 0.5;)
           for (int i = 0; i < uPointCount; i++) vL += pointAt(i, vW, L) * 0.6;
-          for (int i = 0; i < uScreenCount; i++) vL += screenAt(i, vW, L) * 0.8;
+          for (int i = 0; i < uScreenCount; i++) vL += screenAt(i, vW, vec3(0.0), L) * 0.8;
         }
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); vZ = distance(cameraPosition, vW);
       }`,
@@ -80,10 +80,10 @@ function confettiMaterial(shared: Uniforms) {
         float s = iPos.w, t = uTime * (5.0 + 5.0 * fract(s * 7.0)) + s * 40.0, u = uTime * 2.3 + s * 90.0;
         vec3 a = vec3(cos(u), 0.0, sin(u)), b = normalize(vec3(-sin(u) * cos(t), sin(t), cos(u) * cos(t))), n = cross(a, b);
         vW = iPos.xyz + a * position.x * 0.05 + b * position.y * 0.085;
-        vec3 L, E, l = ambientAt(iPos.xyz) + 0.004;
-        FOR_LIGHTS(iPos.xyz, if (spotAt(li, iPos.xyz, L, E)) l += E * abs(dot(L, n));)
+        float shadow; vec3 L, E, l = ambientAt(iPos.xyz) + 0.004;
+        FOR_LIGHTS(iPos.xyz, if (spotAt(li, iPos.xyz, vec3(0.0), L, E, shadow)) l += E * abs(dot(L, n));)
         for (int i = 0; i < uPointCount; i++) { E = pointAt(i, iPos.xyz, L); l += E * abs(dot(L, n)); }
-        for (int i = 0; i < uScreenCount; i++) { E = screenAt(i, iPos.xyz, L); l += E * abs(dot(L, n)); }
+        for (int i = 0; i < uScreenCount; i++) { E = screenAt(i, iPos.xyz, vec3(0.0), L); l += E * abs(dot(L, n)); }
         vC = iColor * l * 1.5; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
     fragmentShader: /* glsl */ `varying vec3 vC, vW; uniform float uClipY; void main() { if (vW.y < uClipY) discard; gl_FragColor = vec4(vC, 1.0); }`,

@@ -46,10 +46,11 @@ void beamFrame(vec3 d, out vec3 u, out vec3 v) {
   u = normalize(cross(abs(d.y) < 0.95 ? vec3(0, 1, 0) : vec3(1, 0, 0), d));
   v = cross(d, u);
 }
-/** Light arriving at P from spotlight i. Returns false when P is outside its cone. */
-bool spotAt(int i, vec3 P, out vec3 L, out vec3 E) {
+/** Light arriving at P from spotlight i. False when P is outside the cone or the surface faces away. N = 0 for smoke. */
+bool spotAt(int i, vec3 P, vec3 N, out vec3 L, out vec3 E, out float shadow) {
   vec4 a = texelFetch(uLights, ivec2(0, i), 0), b = texelFetch(uLights, ivec2(1, i), 0);
   vec3 d = P - a.xyz;
+  if (dot(N, d) > 0.0) return false;
   float z = dot(d, b.xyz);
   if (z < 0.0 || z > b.w) return false;
   vec4 c = texelFetch(uLights, ivec2(2, i), 0);
@@ -58,6 +59,7 @@ bool spotAt(int i, vec3 P, out vec3 L, out vec3 E) {
   float q = dot(off, off) / (R * R);
   if (q >= 1.0) return false;
   vec4 e = texelFetch(uLights, ivec2(3, i), 0);
+  shadow = e.w;
   float w = beamProfile(q, e.x);
   if (e.y > 0.5) { vec3 u, v; beamFrame(b.xyz, u, v); w *= goboMask(int(e.y + 0.5), vec2(dot(off, u), dot(off, v)) / R, e.z); }
   L = -normalize(d);
@@ -81,11 +83,12 @@ vec3 pointAt(int i, vec3 P, out vec3 L) {
   L = d / sqrt(d2 + 1e-4);
   return uPointColor[i] / (d2 + uPoint[i].w * uPoint[i].w);
 }
-vec3 screenAt(int i, vec3 P, out vec3 L) {
+vec3 screenAt(int i, vec3 P, vec3 N, out vec3 L) {
   vec3 d = uScreenPos[i].xyz - P;
   float d2 = dot(d, d);
   L = d / sqrt(d2 + 1e-4);
-  float facing = max(dot(uScreenDir[i].xyz, -L), 0.0);
+  float facing = dot(uScreenDir[i].xyz, -L);
+  if (facing <= 0.0 || dot(N, d) < 0.0) return vec3(0.0);
   return textureLod(uVisual, uScreenUv[i].xy, 6.0).rgb * uScreenDir[i].w * uScreenPos[i].w * facing / (d2 * 3.14 + uScreenPos[i].w);
 }
 /** Ambient bounce fades with distance from the stage. */

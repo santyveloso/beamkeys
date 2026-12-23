@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { AGX_GLSL, FULLSCREEN_VERT } from './glsl';
 
+/** HDR colour in 4 bytes instead of 8: half the memory traffic. No alpha. */
+export const PACKED = { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, internalFormat: 'R11F_G11F_B10F' } as const;
 const HDR = { type: THREE.HalfFloatType, depthBuffer: false } as const;
 const LEVELS = 7;
 const pass = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>, blend = false) =>
@@ -15,7 +17,7 @@ export class Post {
   private exposure = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { ...HDR, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }));
   private flip = 0;
   readonly upsample = pass(/* glsl */ `
-    varying vec2 vUv; uniform sampler2D uVolume, uDepth, uBlur; uniform vec2 uVolumeSize; uniform vec2 uNearFar; uniform vec3 uFogColor; uniform float uTime, uFog;
+    varying vec2 vUv; uniform sampler2D uScene, uVolume, uDepth; uniform vec2 uVolumeSize; uniform vec2 uNearFar; uniform vec3 uFogColor; uniform float uTime, uFog;
     float lin(float d) { return uNearFar.x * uNearFar.y / (uNearFar.y - d * (uNearFar.y - uNearFar.x)); }
     void main() {
       // Bilateral: a half-resolution sample only counts if it lies at a similar depth.
@@ -27,9 +29,8 @@ export class Post {
         sum += texture2D(uVolume, uv) * w; tot += w;
       }
       vec4 v = sum / tot; float fog = 1.0 - exp(-z * uFog);
-      // alpha multiplies the scene behind; rgb is added on top.
-      gl_FragColor = vec4(v.rgb + uFogColor * fog, (1.0 - v.a) * (1.0 - fog * 0.8));
-    }`, { uVolume: { value: null }, uDepth: { value: null }, uBlur: { value: null }, uVolumeSize: { value: new THREE.Vector2() }, uNearFar: { value: new THREE.Vector2() }, uFogColor: { value: new THREE.Vector3() }, uTime: { value: 0 }, uFog: { value: 0.006 } });
+      gl_FragColor = vec4(texture2D(uScene, vUv).rgb * (1.0 - v.a) * (1.0 - fog * 0.8) + v.rgb + uFogColor * fog, 1.0);
+    }`, { uVolume: { value: null }, uDepth: { value: null }, uScene: { value: null }, uVolumeSize: { value: new THREE.Vector2() }, uNearFar: { value: new THREE.Vector2() }, uFogColor: { value: new THREE.Vector3() }, uTime: { value: 0 }, uFog: { value: 0.006 } });
   private down = pass(/* glsl */ `
     varying vec2 vUv; uniform sampler2D uSrc; uniform vec2 uTexel; uniform float uFirst;
     vec3 s(vec2 o) { vec3 c = min(texture2D(uSrc, vUv + o * uTexel).rgb, vec3(60.0)); return uFirst > 0.5 ? c / (1.0 + max(c.r, max(c.g, c.b)) * 0.12) : c; }
@@ -74,7 +75,7 @@ export class Post {
   }
   resize(w: number, h: number) {
     this.mips.forEach((m) => m.dispose());
-    this.mips = Array.from({ length: LEVELS }, (_, i) => new THREE.WebGLRenderTarget(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1)), HDR));
+    this.mips = Array.from({ length: LEVELS }, (_, i) => new THREE.WebGLRenderTarget(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1)), { ...PACKED, depthBuffer: false }));
     this.final.uniforms.uSize.value.set(w, h);
     this.meter.uniforms.uReset.value = 1;
   }

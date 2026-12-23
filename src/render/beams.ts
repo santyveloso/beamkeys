@@ -8,6 +8,7 @@ const SIDES = 14;
 const VERT = /* glsl */ `
 uniform sampler2D uLights;
 flat varying vec4 vA, vB, vC, vE;
+flat varying vec3 vU, vV;
 varying vec3 vW;
 void main() {
   int i = gl_InstanceID;
@@ -17,6 +18,7 @@ void main() {
   vE = texelFetch(uLights, ivec2(3, i), 0);
   if (max(vC.r, max(vC.g, vC.b)) < 0.5 || vB.w <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec3 d = vB.xyz, u = normalize(cross(abs(d.y) < 0.95 ? vec3(0, 1, 0) : vec3(1, 0, 0), d)), v = cross(d, u);
+  vU = u; vV = v;
   float z = position.z * vB.w, r = (z + vC.w) * vA.w * ${(1 / Math.cos(Math.PI / SIDES)).toFixed(4)};
   vW = vA.xyz + d * z + (u * position.x + v * position.y) * r;
   gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
@@ -31,6 +33,7 @@ uniform float uHaze;
 uniform float uUseDepth;
 uniform float uClipY;
 flat varying vec4 vA, vB, vC, vE;
+flat varying vec3 vU, vV;
 varying vec3 vW;
 
 float weight(vec3 p, vec3 ax, vec3 u, vec3 v) {
@@ -73,10 +76,17 @@ void main() {
     if (dd > 0.0) lo = max(lo, max(r0, r1)); else hi = min(hi, min(r0, r1));
   }
   if (hi <= lo) discard;
-  vec3 u, v;
-  beamFrame(ax, u, v);
-  vec3 p0 = o + d * lo, p1 = o + d * hi;
+  vec3 u = vU, v = vV, p0 = o + d * lo, p1 = o + d * hi;
   float za = max(dot(p0, ax), z0), zb = max(dot(p1, ax), z0), dt = hi - lo;
+  // Haze scatters forward: beams coming at the camera are much brighter than beams going away.
+  float mu = dot(ax, -d), g = 0.55, pb = 1.0 + g * g - 2.0 * g * mu, phase = (1.0 - g * g) / (pb * sqrt(pb));
+  float zm = 0.5 * (za + zb) - z0;
+  float fade = 1.0 - smoothstep(vB.w * 0.72, vB.w, zm) * step(60.0, vB.w);
+  // Exact integral of 1/z^2 along the ray. The extra term stands in for light scattered more than once.
+  float I = dt / (za * zb) + dt * 0.00012 / (0.4 + zb * k);
+  float near = smoothstep(0.0, 3.0, 0.5 * (lo + hi)), gain = I * phase * fade * near * uHaze;
+  // Too faint to see even in the thickest smoke: skip the expensive part.
+  if (max(vC.r, max(vC.g, vC.b)) * gain < 0.0004) discard;
   float w;
   if (vE.y > 0.5) {
     w = 0.0;
@@ -86,21 +96,15 @@ void main() {
   // Drifting smoke: big banks that hide parts of the beam, and fine curls inside it.
   vec3 wind = vec3(uTime * 0.35, -uTime * 0.05, uTime * 0.14);
   float smoke = 0.0;
-  for (int i = 0; i < 3; i++) {
-    vec3 P = cam + d * (lo + dt * (float(i) + 0.5) / 3.0);
+  int n = dt < 2.0 ? 1 : dt < 8.0 ? 2 : 3; // smoke varies over metres, so thin crossings need one sample
+  for (int i = 0; i < n; i++) {
+    vec3 P = cam + d * (lo + dt * (float(i) + 0.5) / float(n));
     vec2 big = texture(uNoise, (P + wind) * 0.021).rg;
     float fine = texture(uNoise, (P + wind * 2.0) * 0.085 + big.g * 0.12).g;
     smoke += 0.1 + 2.7 * smoothstep(0.36, 0.76, big.r) * (0.35 + 1.3 * smoothstep(0.25, 0.8, fine));
   }
-  smoke /= 3.0;
-  // Haze scatters forward: beams coming at the camera are much brighter than beams going away.
-  float mu = dot(ax, -d), g = 0.55, phase = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5);
-  float zm = 0.5 * (za + zb) - z0;
-  float fade = 1.0 - smoothstep(vB.w * 0.72, vB.w, zm) * step(60.0, vB.w);
-  // Exact integral of 1/z^2 along the ray. The extra term stands in for light scattered more than once.
-  float I = dt / (za * zb) + dt * 0.00012 / (0.4 + zb * k);
-  float near = smoothstep(0.0, 3.0, 0.5 * (lo + hi));
-  gl_FragColor = vec4(vC.rgb * I * w * smoke * phase * fade * near * uHaze, 0.0);
+  smoke /= float(n);
+  gl_FragColor = vec4(vC.rgb * gain * w * smoke, 0.0);
 }`;
 
 export function createBeams(shared: Uniforms) {

@@ -11,12 +11,12 @@ import { createBeams } from './beams';
 import { CameraRig } from './camera';
 import { Colliders } from './collide';
 import { Crowd } from './crowd';
-import { FULLSCREEN_VERT, MAX_LIGHTS, MAX_POINTS, MAX_SCREENS } from './glsl';
+import { MAX_LIGHTS, MAX_POINTS, MAX_SCREENS } from './glsl';
 import { LightField, SLAB_HEIGHT } from './lightField';
 import type { Uniforms } from './lit';
 import { createNoiseVolume } from './noise';
 import { Particles, type PointLight } from './particles';
-import { Post } from './post';
+import { PACKED, Post } from './post';
 import { type Instances, createFlares, createLasers, createVeils } from './sprites';
 import { Visuals } from './visuals';
 import { World } from './world';
@@ -28,8 +28,6 @@ const OPTICS = {
   wash: { k: 0.21, lens: 0.17, power: 330, soft: 0.85, reach: 45 },
 } as const;
 const SHADOW_SIZE = 2048;
-/** HDR colour in 4 bytes instead of 8: half the memory traffic for the multisampled target. */
-const PACKED = { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, internalFormat: 'R11F_G11F_B10F' } as const;
 
 export interface FrameInput { dt: number; time: number; beat: number; mixer: Mixer; voices: readonly Voice[]; ambience: number; intensity: number }
 
@@ -63,6 +61,8 @@ export class Engine {
   private beams: THREE.Mesh;
   private volumeScene = new THREE.Scene();
   private sprites = new THREE.Scene();
+  /** Everything in one scene: a single pass per target, so the multisampled image is resolved only once. */
+  private everything = new THREE.Scene();
   private flares: Instances;
   private lasers: Instances;
   private veils: Instances;
@@ -110,9 +110,12 @@ export class Engine {
     this.flares = createFlares(this.shared);
     this.lasers = createLasers(this.shared);
     this.veils = createVeils(this.shared);
-    this.sprites.add(this.flares.mesh, this.lasers.mesh, this.veils.mesh, this.particles.streakDraw.mesh);
+    this.volumeScene.add(this.veils.mesh);
+    this.sprites.add(this.flares.mesh, this.lasers.mesh, this.particles.streakDraw.mesh);
+    for (const m of this.sprites.children) m.renderOrder = 2; // after beams and smoke
     this.sky = createSky(this.shared);
     this.world.solids.add(this.sky);
+    this.everything.add(this.world.solids, this.volumeScene, this.sprites);
   }
 
   setSize(cssW: number, cssH: number, dpr: number, maxPixels = 2560 * 1440) {
@@ -124,10 +127,10 @@ export class Engine {
     this.renderer.setSize(w, h, false);
     for (const t of [this.hdr, this.volume, this.combined, this.reflection]) { t?.depthTexture?.dispose(); t?.dispose(); }
     const hw = Math.ceil(w / 2), hh = Math.ceil(h / 2);
-    this.hdr = new THREE.WebGLRenderTarget(w, h, { ...PACKED, samples: 4, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) });
+    this.hdr = new THREE.WebGLRenderTarget(w, h, { ...PACKED, samples: 2, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) });
     this.volume = new THREE.WebGLRenderTarget(hw, hh, { type: THREE.HalfFloatType, depthBuffer: false });
     this.combined = new THREE.WebGLRenderTarget(w, h, { ...PACKED, depthBuffer: false });
-    this.reflection = new THREE.WebGLRenderTarget(Math.ceil(w / 3), Math.ceil(h / 3), { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    this.reflection = new THREE.WebGLRenderTarget(Math.ceil(w / 3), Math.ceil(h / 3), { ...PACKED, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     this.shared.uReflection.value = this.reflection.texture;
     this.shared.uDepth.value = this.hdr.depthTexture;
     this.shared.uVolumeSize.value.set(hw, hh);
@@ -210,7 +213,9 @@ export class Engine {
     r.setRenderTarget(this.hdr);
     r.setClearColor(0x000000, 1);
     r.clear(true, true, false);
-    r.render(this.world.solids, cam);
+    this.volumeScene.visible = false;
+    r.render(this.everything, cam);
+    this.volumeScene.visible = true;
 
     s.uUseDepth.value = 1;
     (s.uInvViewProj.value as THREE.Matrix4).copy(cam.projectionMatrix).multiply(cam.matrixWorldInverse).invert();
@@ -219,26 +224,14 @@ export class Engine {
     r.clear(true, false, false);
     r.render(this.volumeScene, cam);
 
-    // Lasers, sparks and lens flares need the scene's depth, so they go into the same target.
-    r.setRenderTarget(this.hdr);
-    r.render(this.sprites, cam);
     const up = this.post.upsample.uniforms;
     up.uVolume.value = this.volume.texture; up.uDepth.value = this.hdr.depthTexture;
     up.uVolumeSize.value.set(this.volume.width, this.volume.height); up.uNearFar.value.set(cam.near, cam.far); up.uFogColor.value.copy(s.uFogColor.value);
-    this.combine();
+    up.uScene.value = this.hdr.texture;
+    this.post.draw(this.post.upsample, this.combined);
     this.post.final.uniforms.uTime.value = f.time;
     this.post.finish(this.combined, f.dt, output);
     if (this.overlay.children.length) { r.setRenderTarget(output); r.render(this.overlay, cam); }
-  }
-
-  private combineMat = new THREE.ShaderMaterial({ vertexShader: FULLSCREEN_VERT, fragmentShader: 'varying vec2 vUv; uniform sampler2D uScene; void main() { gl_FragColor = vec4(texture2D(uScene, vUv).rgb, 1.0); }', uniforms: { uScene: { value: null } }, depthTest: false, depthWrite: false });
-  private combine() {
-    // scene × (1 − smoke) + volume, using fixed-function blending so no extra copy is needed.
-    this.combineMat.uniforms.uScene.value = this.hdr.texture;
-    this.post.draw(this.combineMat, this.combined);
-    const m = this.post.upsample;
-    m.transparent = true; m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.SrcAlphaFactor;
-    this.post.draw(m, this.combined);
   }
 
   private get sfxItems() { return (this._sfx.src === this.items ? this._sfx : (this._sfx = { src: this.items, list: this.items.filter((i) => ['flame', 'co2', 'spark', 'confetti', 'firework'].includes(i.kind)) })).list; }
@@ -399,9 +392,7 @@ export class Engine {
     const crowd = this.crowd.group.visible;
     this.crowd.group.visible = this.venue.id === 'club';
     this.particles.paperDraw.mesh.visible = false;
-    r.render(this.world.solids, m);
-    r.render(this.volumeScene, m);
-    r.render(this.sprites, m);
+    r.render(this.everything, m);
     this.crowd.group.visible = crowd;
     this.particles.paperDraw.mesh.visible = this.particles.paperDraw.count > 0;
     s.uReflection.value = keep;

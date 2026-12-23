@@ -84,17 +84,18 @@ export function createLasers(shared: Uniforms, capacity = 600) {
       }`,
   }));
 }
-/** The sheet of lit smoke between two neighbouring laser beams. */
+/** The sheet of lit smoke between two neighbouring laser beams. Soft, so it lives in the half-resolution volume buffer. */
 export function createVeils(shared: Uniforms, capacity = 600) {
   return new Instances(capacity, { iFrom: 3, iA: 3, iB: 3, iColor: 3 }, new THREE.ShaderMaterial({
-    uniforms: shared, ...ADD, side: THREE.DoubleSide,
+    uniforms: shared, ...ADD, depthTest: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */ `
       attribute vec3 iFrom, iA, iB, iColor; varying vec3 vC, vW; varying float vD;
       void main() { vW = iFrom + iA * position.x + iB * position.y; vD = (position.x + position.y) * length(iA); vC = iColor; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`,
     fragmentShader: /* glsl */ `
-      precision highp sampler3D; uniform sampler3D uNoise; uniform float uTime, uClipY; varying vec3 vC, vW; varying float vD;
+      precision highp sampler3D; uniform sampler3D uNoise; uniform sampler2D uDepth; uniform vec2 uVolumeSize; uniform mat4 uInvViewProj; uniform float uTime, uClipY, uUseDepth; varying vec3 vC, vW; varying float vD;
       void main() {
         if (vW.y < uClipY) discard;
+        if (uUseDepth > 0.5) { vec2 uv = gl_FragCoord.xy / uVolumeSize; vec4 h = uInvViewProj * vec4(vec3(uv, texture2D(uDepth, uv).r) * 2.0 - 1.0, 1.0); if (distance(h.xyz / h.w, cameraPosition) < distance(vW, cameraPosition)) discard; }
         vec3 w = vec3(uTime * 0.05, -uTime * 0.02, uTime * 0.03);
         float big = texture(uNoise, vW * 0.035 + w * 0.4).r, fine = texture(uNoise, vW * 0.13 + w + big * 0.3).g;
         float smoke = smoothstep(0.35, 0.8, big * 0.6 + fine * 0.5);

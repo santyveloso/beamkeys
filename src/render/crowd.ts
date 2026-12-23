@@ -31,10 +31,10 @@ layout(location = 1) out highp vec4 oDir;
 void main() {
   vec3 P = vec3(mix(uMapRect.xy, uMapRect.zw, vUv), 0.0).xzy;
   P.y = 1.62 + uMapY.x + max(P.z - uMapRect.y, 0.0) * uMapY.y;
-  vec3 sum = vec3(0.0), dir = vec3(0.0), L, E;
-  FOR_LIGHTS(P, if (spotAt(li, P, L, E)) { sum += E; dir += L * dot(E, vec3(0.333)); })
+  vec3 sum = vec3(0.0), dir = vec3(0.0), L, E; float shadow;
+  FOR_LIGHTS(P, if (spotAt(li, P, vec3(0.0), L, E, shadow)) { sum += E; dir += L * dot(E, vec3(0.333)); })
   for (int i = 0; i < uPointCount; i++) { E = pointAt(i, P, L); sum += E; dir += L * dot(E, vec3(0.333)); }
-  for (int i = 0; i < uScreenCount; i++) { E = screenAt(i, P, L); sum += E; dir += L * dot(E, vec3(0.333)); }
+  for (int i = 0; i < uScreenCount; i++) { E = screenAt(i, P, vec3(0.0), L); sum += E; dir += L * dot(E, vec3(0.333)); }
   // The smoke above the stage is itself a huge soft light behind everyone's heads.
   vec3 S = vec3(uStageBox.x, uStageBox.w + 6.0, uStageBox.y - 8.0) - P; float sd = length(S);
   E = uAmbient * 40.0 / (1.0 + sd * sd * 0.0016); sum += E; dir += S / sd * dot(E, vec3(0.333));

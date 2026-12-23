@@ -33,7 +33,7 @@ export class LightField {
     this.fill.fill(0);
     this.cells.fill(255);
     this.overflow = 0;
-    const d = this.data, B = this.bounds, cw = 1 / B.z, ch = 1 / B.w;
+    const d = this.data, B = this.bounds, ch = 1 / B.w;
     for (let i = 0; i < count; i++) {
       const o = i * 16;
       if (Math.max(d[o + 8], d[o + 9], d[o + 10]) < 0.5) continue;
@@ -50,7 +50,15 @@ export class LightField {
           tb = Math.min(1, Math.max(a, b));
         } else if (y0 < lo - R || y0 > hi + R) continue;
         if (ta >= tb) continue;
-        const r = rad(tb), za = z0 + dz * ta, zb = z0 + dz * tb;
+        // Second pass with the radius the beam really has here: tighter cells, fewer lights per pixel.
+        const r = rad(tb);
+        if (Math.abs(dy) > 1e-4) {
+          const a = (lo - r - y0) / dy, b = (hi + r - y0) / dy;
+          ta = Math.max(ta, Math.min(a, b));
+          tb = Math.min(tb, Math.max(a, b));
+          if (ta >= tb) continue;
+        }
+        const za = z0 + dz * ta, zb = z0 + dz * tb;
         const j0 = Math.max(0, Math.floor((Math.min(za, zb) - r - B.y) * B.w)), j1 = Math.min(GRID - 1, Math.floor((Math.max(za, zb) + r - B.y) * B.w));
         for (let j = j0; j <= j1; j++) {
           let ua = ta, ub = tb;
@@ -60,8 +68,8 @@ export class LightField {
             ub = Math.min(tb, Math.max(a, b));
             if (ua > ub) continue;
           }
-          const xa = x0 + dx * ua, xb = x0 + dx * ub;
-          const i0 = Math.max(0, Math.floor((Math.min(xa, xb) - r - B.x) * B.z)), i1 = Math.min(GRID - 1, Math.floor((Math.max(xa, xb) + r - B.x) * B.z));
+          const xa = x0 + dx * ua, xb = x0 + dx * ub, rr = rad(ub);
+          const i0 = Math.max(0, Math.floor((Math.min(xa, xb) - rr - B.x) * B.z)), i1 = Math.min(GRID - 1, Math.floor((Math.max(xa, xb) + rr - B.x) * B.z));
           for (let c = i0; c <= i1; c++) {
             const cell = (s * GRID + j) * GRID + c, n = this.fill[cell];
             if (n >= PER_CELL) { this.overflow++; continue; }
@@ -71,7 +79,6 @@ export class LightField {
         }
       }
     }
-    void cw;
     this.texture.needsUpdate = true;
     this.grid.needsUpdate = true;
   }

@@ -65,8 +65,8 @@ void shade(vec3 E, vec3 L, vec3 N, vec3 V, float a2, vec3 F0, inout vec3 diff, i
   vec3 H = normalize(L + V);
   float nh = max(dot(N, H), 0.0), vh = max(dot(V, H), 0.0), d = nh * nh * (a2 - 1.0) + 1.0;
   float D = a2 / (3.1416 * d * d), nv = max(dot(N, V), 0.05);
-  float G = 0.25 / (mix(nl, 1.0, 0.3) * mix(nv, 1.0, 0.3));
-  spec += E * nl * min(D * G, 60.0) * (F0 + (1.0 - F0) * pow(1.0 - vh, 5.0));
+  float f = 1.0 - vh, f2 = f * f, G = 0.25 / (mix(nl, 1.0, 0.3) * mix(nv, 1.0, 0.3));
+  spec += E * nl * min(D * G, 60.0) * (F0 + (1.0 - F0) * f * f2 * f2);
 }
 
 void main() {
@@ -77,10 +77,10 @@ void main() {
   V /= dist;
   #ifdef MATTE
     // Far walls and thin truss tubes: no visible highlight detail, so only the diffuse part is worth paying for.
-    vec3 sum = ambientAt(vW) * (0.7 + 0.3 * N.y), L, E;
-    FOR_LIGHTS(vW, if (spotAt(li, vW, L, E)) sum += E * max(dot(N, L), 0.0);)
+    vec3 sum = ambientAt(vW) * (0.7 + 0.3 * N.y), L, E; float slot;
+    FOR_LIGHTS(vW, if (spotAt(li, vW, N, L, E, slot)) sum += E * max(dot(N, L), 0.0);)
     for (int i = 0; i < uPointCount; i++) { E = pointAt(i, vW, L); sum += E * max(dot(N, L), 0.0); }
-    for (int i = 0; i < uScreenCount; i++) { E = screenAt(i, vW, L); sum += E * max(dot(N, L), 0.0); }
+    for (int i = 0; i < uScreenCount; i++) { E = screenAt(i, vW, N, L); sum += E * max(dot(N, L), 0.0); }
     gl_FragColor = vec4(vAlbedo * (0.7 + 0.6 * texture(uNoise, vObj * 0.17).r) * sum * (0.3183 + 0.5 * vSurface.y), 1.0);
   #else
   vec3 albedo = vAlbedo;
@@ -100,14 +100,13 @@ void main() {
   #endif
   vec3 F0 = mix(vec3(0.04), albedo, metal);
   float a = rough * rough, a2 = a * a;
-  vec3 diff = ambientAt(vW) * (0.55 + 0.45 * N.y), spec = vec3(0.0), L, E;
-  FOR_LIGHTS(vW, if (spotAt(li, vW, L, E)) {
-    float slot = texelFetch(uLights, ivec2(3, li), 0).w;
+  vec3 diff = ambientAt(vW) * (0.55 + 0.45 * N.y), spec = vec3(0.0), L, E; float slot;
+  FOR_LIGHTS(vW, if (spotAt(li, vW, N, L, E, slot)) {
     if (slot > -0.5) E *= shadowAt(int(slot + 0.5), vW);
     shade(E, L, N, V, a2, F0, diff, spec);
   })
   for (int i = 0; i < uPointCount; i++) { E = pointAt(i, vW, L); shade(E, L, N, V, a2, F0, diff, spec); }
-  for (int i = 0; i < uScreenCount; i++) { E = screenAt(i, vW, L); shade(E, L, N, V, max(a2, 0.12), F0, diff, spec); }
+  for (int i = 0; i < uScreenCount; i++) { E = screenAt(i, vW, N, L); shade(E, L, N, V, max(a2, 0.12), F0, diff, spec); }
   vec3 col = albedo * (1.0 - metal) * diff * 0.3183 + spec + F0 * ambientAt(vW) * (0.9 + 0.6 * pow(1.0 - max(dot(N, V), 0.0), 2.0));
   #ifdef MIRROR
     vec4 rp = uReflectMatrix * vec4(vW, 1.0); vec2 uv = rp.xy / rp.w * 0.5 + 0.5;
