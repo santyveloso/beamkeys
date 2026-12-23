@@ -75,7 +75,9 @@ describe('files', () => {
   it('round-trips a show', () => {
     const d = newDoc('arena');
     d.takes.push({ id: 'a', name: '1', length: 4, muted: false, events: [{ at: 0, code: 'KeyQ', down: true }, { at: 2, code: 'KeyQ', down: false }] });
-    expect(parseDoc(JSON.parse(JSON.stringify(d)))).toEqual(d);
+    // JSON has no negative zero, so compare with what a file can actually hold.
+    const file = JSON.stringify(d);
+    expect(parseDoc(JSON.parse(file))).toEqual(JSON.parse(file));
   });
   it('refuses strangers and repairs damage', () => {
     for (const bad of [null, 1, 'x', [], {}, { version: 2 }, { version: 1, stage: { id: 'moon', items: [] } }]) expect(parseDoc(bad)).toBeNull();
