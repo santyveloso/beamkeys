@@ -11,6 +11,10 @@ export interface Voice {
   source: string;
   layer: Layer;
   anim: Animation;
+  /** Position of the layer inside the key, so live edits reach sounding voices. */
+  index: number;
+  /** Beats played, already multiplied by speed: changing the speed never makes a movement jump. */
+  travel: number;
   /** Beat at which it starts (in the future when quantised). */
   startBeat: number;
   /** Seconds since start and since release. */
@@ -28,6 +32,7 @@ const SHORTEST_NOTE = 0.05;
 export class VoiceBank {
   voices: Voice[] = [];
   private order = 0;
+  private lastBeat = 0;
   /** source:code -> is it down, and is it latched. */
   private down = new Set<string>();
   private latched = new Set<string>();
@@ -60,9 +65,9 @@ export class VoiceBank {
     this.order++;
     // Re-pressing during the release: the old tail is dropped so voices never pile up.
     this.voices = this.voices.filter((v) => !(v.code === code && v.source === source));
-    for (const layer of binding.layers) {
+    for (const [index, layer] of binding.layers.entries()) {
       const anim = ANIM_BY_ID.get(layer.anim);
-      if (anim) this.voices.push({ code, source, layer, anim, startBeat: opts.startBeat, age: 0, releasedAge: 0, releasing: false, env: 0, order: this.order, seed: this.order % 97 });
+      if (anim) this.voices.push({ code, source, layer, anim, index, travel: 0, startBeat: opts.startBeat, age: 0, releasedAge: 0, releasing: false, env: 0, order: this.order, seed: this.order % 97 });
     }
     return true;
   }
@@ -80,14 +85,30 @@ export class VoiceBank {
     for (const v of this.voices) if (!source || v.source === source) v.releasing = true;
   }
 
-  update(dt: number, beat: number) {
+  /** Applies an edited binding to the voices that are sounding right now. */
+  refresh(code: string) {
+    const layers = this.bindingFor(code)?.layers ?? [];
+    this.voices = this.voices.filter((v) => {
+      if (v.code !== code) return true;
+      const layer = layers[v.index], anim = layer && ANIM_BY_ID.get(layer.anim);
+      if (!anim) return false;
+      v.layer = layer;
+      v.anim = anim;
+      return true;
+    });
+  }
+
+  update(dt: number, beat: number, speed = 1) {
     let dead = false;
+    const passed = Math.max(0, beat - this.lastBeat);
+    this.lastBeat = beat;
     for (const v of this.voices) {
       if (beat < v.startBeat) {
         // Let go before a quantised start: play the shortest possible note instead of losing it.
         continue;
       }
       v.age += dt;
+      v.travel += Math.min(passed, beat - v.startBeat) * v.layer.speed * speed;
       const up = v.layer.attack > 0 ? clamp(v.age / v.layer.attack, 0, 1) : 1;
       if (v.releasing && v.age > SHORTEST_NOTE) v.releasedAge += dt;
       const down = v.releasedAge > 0 ? (v.layer.release > 0 ? clamp(1 - v.releasedAge / v.layer.release, 0, 1) : 0) : 1;

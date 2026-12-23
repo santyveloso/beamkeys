@@ -1,0 +1,224 @@
+/** Glue between the browser and the show: keyboard, frame loop, opening, loops and sound. */
+import * as THREE from 'three';
+import { Sound } from './audio/sound';
+import { AMBIENCE_KEYS, BLACKOUT_KEY, DROP_KEY, PLAY_KEYS } from './core/keymap';
+import { OPENING, OPENING_LENGTH } from './core/opening';
+import { AMBIENCES } from './core/palettes';
+import { StageEditor } from './editor/stageEditor';
+import { getMedia } from './persist';
+import { Show } from './show';
+import type { CameraId } from './stages';
+import { addTake, isPlayable, redo, setUi, ui, undo, useUi } from './store';
+
+const SPEEDS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3];
+const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && !['checkbox', 'range', 'color', 'button', 'file'].includes(t.type)));
+
+export class Controller {
+  readonly show: Show;
+  readonly editor: StageEditor;
+  readonly sound = new Sound();
+  /** On-screen keys register here and are lit directly, without going through React. */
+  readonly keyEls = new Map<string, HTMLElement>();
+  readonly loopEls = new Map<string, HTMLElement>();
+  /** Called with the printed letter of a physical key the first time it is seen. */
+  onLetter: ((code: string, letter: string) => void) | null = null;
+  private lit = new Map<string, number>();
+  private raf = 0;
+  private last = 0;
+  private openingTime = 0;
+  private cue = 0;
+  private dirty: 'none' | 'items' | 'stage' = 'none';
+  private slow = 0;
+  private pixels = 2560 * 1440;
+  private off: (() => void)[] = [];
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.show = new Show(canvas, ui().doc);
+    this.editor = new StageEditor(this.show.engine, canvas);
+    this.show.engine.particles.onSound = (k, x) => this.sound.play(k, x);
+    this.show.onBeat = (b) => this.sound.tick(b % 4 === 0);
+    this.off.push(useUi.subscribe((s, p) => this.sync(s, p)));
+    const on = <K extends keyof WindowEventMap>(t: K, f: (e: WindowEventMap[K]) => void) => { addEventListener(t, f); this.off.push(() => removeEventListener(t, f)); };
+    on('keydown', (e) => this.keyDown(e));
+    on('keyup', (e) => this.keyUp(e));
+    on('blur', () => this.show.allUp('live'));
+    on('resize', () => this.resize());
+    const vis = () => { if (document.hidden) this.show.allUp('live'); this.last = 0; };
+    document.addEventListener('visibilitychange', vis);
+    this.off.push(() => document.removeEventListener('visibilitychange', vis));
+    this.resize();
+    void this.loadMedia();
+    this.raf = requestAnimationFrame(this.frame);
+  }
+  dispose() { cancelAnimationFrame(this.raf); this.off.forEach((f) => f()); this.editor.dispose(); this.sound.disable(); this.show.engine.dispose(); }
+
+  private resize() { this.show.engine.setSize(innerWidth, innerHeight, devicePixelRatio, this.pixels); }
+
+  private sync(s: ReturnType<typeof ui>, p: ReturnType<typeof ui>) {
+    const { show } = this;
+    if (s.doc !== p.doc) {
+      show.doc = s.doc;
+      if (s.doc.stage.id !== p.doc.stage.id) this.dirty = 'stage';
+      else if (s.doc.stage !== p.doc.stage && this.dirty === 'none') this.dirty = 'items';
+      if (s.doc.keys !== p.doc.keys) for (const c of PLAY_KEYS) if (s.doc.keys[c] !== p.doc.keys[c]) show.voices.refresh(c);
+      // A loop that stops must let go of the keys it was holding.
+      for (const t of p.doc.takes) { const now = s.doc.takes.find((x) => x.id === t.id); if (!now || now.muted) { show.allUp(`loop:${t.id}`); show.loops.forget(t.id); } }
+    }
+    if (s.camera !== p.camera && s.mode === 'play') show.engine.rig.go(s.camera);
+    if (s.mode !== p.mode || s.tab !== p.tab) {
+      this.stopOpening();
+      this.editor.setActive(s.mode === 'edit' && s.tab === 'stage');
+      if (!(s.mode === 'edit' && s.tab === 'stage')) show.engine.rig.go(s.camera);
+    }
+    if (s.selection !== p.selection || s.gizmo !== p.gizmo || s.snap !== p.snap) this.editor.refresh();
+    if (s.sound !== p.sound) { if (s.sound) this.sound.enable(); else this.sound.disable(); }
+    this.sound.metronome = s.metronome;
+    show.quantize = s.quantize;
+    show.safeStrobe = !s.fullStrobe;
+    show.speed = s.speed;
+    show.intensity = s.intensity;
+  }
+
+  // ---- Opening ----
+  playOpening() { this.show.allUp(); this.openingTime = 0; this.cue = 0; setUi({ opening: true, mode: 'play' }); }
+  stopOpening() {
+    if (!ui().opening) return;
+    this.show.allUp('opening');
+    setUi({ opening: false });
+  }
+  private runOpening(dt: number) {
+    if (!ui().opening) return;
+    this.openingTime += dt;
+    for (; this.cue < OPENING.length && OPENING[this.cue].at <= this.openingTime; this.cue++) {
+      const c = OPENING[this.cue];
+      c.up?.forEach((k) => this.show.up(k, 'opening'));
+      c.down?.forEach((k) => this.show.down(k, false, 'opening'));
+      if (c.ambience !== undefined) this.show.ambience = c.ambience;
+      if (c.camera) { if (this.cue === 0) this.show.engine.rig.cut(c.camera); setUi({ camera: c.camera }); }
+    }
+    if (this.openingTime > OPENING_LENGTH + 0.5) this.stopOpening();
+  }
+
+  // ---- Keys ----
+  press(code: string, latch = false) {
+    this.stopOpening();
+    return this.show.down(code, latch);
+  }
+  release(code: string) { this.show.up(code); }
+
+  private keyDown(e: KeyboardEvent) {
+    const s = ui(), editStage = s.mode === 'edit' && s.tab === 'stage';
+    if (typing(e.target)) { if (e.code === 'Escape') (e.target as HTMLElement).blur(); return; }
+    if (e.metaKey || e.ctrlKey) {
+      if (e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
+      else if (e.code === 'KeyY') { e.preventDefault(); redo(); }
+      else if (e.code === 'KeyD' && editStage) { e.preventDefault(); this.editor.duplicate(); }
+      return;
+    }
+    if (e.altKey && !isPlayable(e.code)) return;
+    if (e.key.length === 1 && /^\p{L}$/u.test(e.key)) this.onLetter?.(e.code, e.key.toUpperCase());
+    switch (e.code) {
+      case 'Tab':
+        if (e.shiftKey) return; // Shift+Tab still moves the focus, for keyboard and screen-reader users.
+        e.preventDefault();
+        if (!e.repeat) { this.show.allUp('live'); setUi({ mode: s.mode === 'play' ? 'edit' : 'play' }); }
+        return;
+      case 'Escape': if (s.selection.length) setUi({ selection: [] }); else if (s.mode === 'edit') setUi({ mode: 'play' }); else this.stopOpening(); return;
+      case 'Enter': if (e.target instanceof HTMLButtonElement) return; e.preventDefault(); if (!e.repeat) this.toggleRecord(); return;
+      case 'ArrowLeft': case 'ArrowRight': case 'ArrowUp': case 'ArrowDown': {
+        if (e.target instanceof HTMLInputElement) return;
+        e.preventDefault();
+        const x = e.code === 'ArrowLeft' ? -1 : e.code === 'ArrowRight' ? 1 : 0, y = e.code === 'ArrowDown' ? -1 : e.code === 'ArrowUp' ? 1 : 0;
+        if (editStage && s.selection.length) { this.editor.nudge(x * 0.25, y * 0.25, e.shiftKey); return; }
+        this.stopOpening();
+        if (x) { const i = SPEEDS.reduce((b, v, k) => (Math.abs(v - s.speed) < Math.abs(SPEEDS[b] - s.speed) ? k : b), 0); setUi({ speed: SPEEDS[Math.min(SPEEDS.length - 1, Math.max(0, i + x))] }); }
+        if (y) setUi({ intensity: Math.round(Math.min(1.5, Math.max(0.1, s.intensity + y * 0.1)) * 10) / 10 });
+        return;
+      }
+      case 'Delete': if (editStage) { e.preventDefault(); this.editor.remove(); } return;
+    }
+    if (e.code === BLACKOUT_KEY && editStage && s.selection.length) { e.preventDefault(); if (!e.repeat) this.editor.remove(); return; }
+    if (e.code === BLACKOUT_KEY || AMBIENCE_KEYS.includes(e.code) || isPlayable(e.code)) {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (s.mode === 'edit' && s.tab === 'keys' && PLAY_KEYS.includes(e.code)) setUi({ editKey: e.code });
+      this.press(e.code, e.shiftKey && isPlayable(e.code));
+    }
+  }
+  private keyUp(e: KeyboardEvent) {
+    // macOS never reports the release of keys held together with Cmd, so let everything go.
+    if (e.key === 'Meta') this.show.releaseUnlatched();
+    if (e.code === BLACKOUT_KEY || isPlayable(e.code)) this.release(e.code);
+  }
+
+  toggleRecord() {
+    const { recorder, clock } = this.show;
+    this.stopOpening();
+    if (!recorder.recording) { recorder.start(clock.beat); setUi({ recording: true }); return; }
+    const n = ui().doc.takes.reduce((m, t) => Math.max(m, Number(t.name.replace(/\D/g, '')) || 0), 0) + 1, take = recorder.stop(clock.beat, `take-${Date.now().toString(36)}`, String(n));
+    setUi({ recording: false });
+    if (take) addTake(take);
+  }
+
+  // ---- Media ----
+  async loadMedia() {
+    const { world } = this.show.engine;
+    for (const i of ui().doc.stage.items) {
+      const key = i.content;
+      if (!key?.startsWith('media:') || world.hasMedia(key)) continue;
+      const blob = await getMedia(key).catch(() => undefined);
+      if (!blob) continue;
+      const url = URL.createObjectURL(blob);
+      try {
+        if (blob.type.startsWith('video/')) {
+          const v = Object.assign(document.createElement('video'), { src: url, muted: true, loop: true, playsInline: true });
+          await v.play();
+          world.setMedia(key, new THREE.VideoTexture(v));
+        } else {
+          const t = await new THREE.TextureLoader().loadAsync(url);
+          t.generateMipmaps = true;
+          world.setMedia(key, t);
+          URL.revokeObjectURL(url);
+        }
+        this.dirty = 'items';
+      } catch { URL.revokeObjectURL(url); }
+    }
+  }
+
+  // ---- Frame ----
+  private frame = (now: number) => {
+    this.raf = requestAnimationFrame(this.frame);
+    const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 1 / 60;
+    this.last = now;
+    if (this.dirty === 'stage') { this.show.loadStage(); this.editor.reset(); void this.loadMedia(); }
+    else if (this.dirty === 'items') { this.show.refreshStage(); this.editor.refresh(); void this.loadMedia(); }
+    this.dirty = 'none';
+    this.runOpening(dt);
+    this.editor.update();
+    this.show.frame(dt);
+    this.drawKeys();
+    this.adapt(dt);
+  };
+  /** Weak computers get fewer pixels instead of a slow show. */
+  private adapt(dt: number) {
+    this.slow += dt > 0.026 ? 1 : -0.5;
+    this.slow = Math.max(0, this.slow);
+    if (this.slow < 90) return;
+    this.slow = 0;
+    if (this.pixels > 500_000) { this.pixels *= 0.75; this.resize(); }
+  }
+  private drawKeys() {
+    const { show } = this, amb = AMBIENCES[show.ambience], level = new Map<string, number>();
+    if (ui().ambience !== show.ambience) setUi({ ambience: show.ambience });
+    for (const v of show.voices.voices) level.set(v.code, Math.max(level.get(v.code) ?? 0, v.releasing ? v.env * 0.6 : 0.55 + 0.45 * v.env));
+    if (show.isBlackout) level.set(BLACKOUT_KEY, 1);
+    for (const [code, el] of this.keyEls) {
+      const l = Math.round((level.get(code) ?? 0) * 20) / 20;
+      if (this.lit.get(code) !== l) { this.lit.set(code, l); el.style.setProperty('--on', String(l)); el.classList.toggle('lit', l > 0.3); }
+      if (l > 0) { const own = show.doc.keys[code]?.layers.find((x) => x.color)?.color, i = [...code].reduce((a, c) => a + c.charCodeAt(0), 0) % amb.colors.length; el.style.setProperty('--c', own ?? (code === DROP_KEY || code === BLACKOUT_KEY ? '#ffffff' : amb.colors[i])); }
+      el.classList.toggle('latched', show.voices.isLatched(code));
+    }
+    for (const t of show.doc.takes) this.loopEls.get(t.id)?.style.setProperty('--p', String(t.muted ? 0 : show.loops.progress(t, show.clock.beat)));
+  }
+  setCamera(camera: CameraId) { this.stopOpening(); setUi({ camera }); }
+}

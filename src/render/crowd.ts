@@ -102,10 +102,8 @@ void main() {
 const FRAG = /* glsl */ `
 varying vec3 vN, vCol, vLight, vDir, vW;
 varying float vPhone;
-uniform float uClipY;
 uniform vec3 uFogColor;
 void main() {
-  if (vW.y < uClipY) discard;
   vec3 N = normalize(vN), V = normalize(cameraPosition - vW);
   float focus = min(length(vDir), 1.0); vec3 L = vDir / max(length(vDir), 1e-3);
   float nl = dot(N, L), wrap = max(nl * 0.8 + 0.2, 0.0) * focus + (0.25 + 0.15 * N.y) * (1.0 - focus);
@@ -172,6 +170,7 @@ export class Crowd {
         for (const k of ['iPlace', 'iLook']) ig.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(p.length), 4));
         const m = new THREE.Mesh(ig, this.material);
         m.frustumCulled = false;
+        m.renderOrder = -1;
         this.group.add(m);
         return ig;
       };

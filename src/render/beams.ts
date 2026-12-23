@@ -90,7 +90,7 @@ void main() {
     vec3 P = cam + d * (lo + dt * (float(i) + 0.5) / 3.0);
     vec2 big = texture(uNoise, (P + wind) * 0.021).rg;
     float fine = texture(uNoise, (P + wind * 2.0) * 0.085 + big.g * 0.12).g;
-    smoke += 0.2 + 2.3 * smoothstep(0.32, 0.74, big.r) * (0.35 + 1.3 * smoothstep(0.25, 0.8, fine));
+    smoke += 0.1 + 2.7 * smoothstep(0.36, 0.76, big.r) * (0.35 + 1.3 * smoothstep(0.25, 0.8, fine));
   }
   smoke /= 3.0;
   // Haze scatters forward: beams coming at the camera are much brighter than beams going away.

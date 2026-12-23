@@ -45,7 +45,7 @@ function puffMaterial(shared: Uniforms) {
           float a = smoothstep(0.0, 0.75, body) * soft, heat = clamp(body * 1.5 + 0.55 - age * 0.85, 0.0, 1.0);
           vec3 c = mix(vec3(0.9, 0.05, 0.004), vec3(1.0, 0.3, 0.035), smoothstep(0.0, 0.4, heat));
           c = mix(c, vec3(1.0, 0.72, 0.32), smoothstep(0.45, 1.0, heat));
-          gl_FragColor = vec4(c * a * (0.3 + 2.6 * heat * heat) * (1.0 - age * 0.55), a * 0.3);
+          gl_FragColor = vec4(c * a * (0.3 + 4.4 * heat * heat) * (1.0 - age * 0.55), a * 0.3);
         } else {
           float n = texture(uNoise, vec3(vP * 0.26 + vI.y * 5.0, vI.y + age * 0.25)).r, m = texture(uNoise, vec3(vP * 0.6 + vI.y * 3.0, age * 0.4)).g;
           float a = smoothstep(0.1, 0.7, (1.0 - r2) * (0.35 + 0.9 * n + 0.35 * m) - 0.12) * (1.0 - age) * (1.0 - age) * smoothstep(0.0, 0.04, age) * soft * 0.42;
@@ -175,7 +175,7 @@ export class Particles {
         this.debt[i]--;
         const j = (a: number) => (R() - 0.5) * a, back = R() * dt;
         const q = e.s;
-        if (e.kind === 'flame') { const v = (15 + R() * 6) * q; this.puffs.add(e.x + e.dx * v * back, e.y + e.dy * v * back, e.z + e.dz * v * back, (0.3 + R() * 0.3) * (0.4 + 0.6 * q), e.dx * v + j(1.9), e.dy * v + j(5), e.dz * v + j(1.9), 1.9, 0.62 + R() * 0.3, 1, 0, 0, 0, -5); }
+        if (e.kind === 'flame') { const v = (12.5 + R() * 6 + 3.5 * Math.sin(i * 2.4) * Math.sin(this.puffs.n * 0.013 + i)) * q; this.puffs.add(e.x + e.dx * v * back, e.y + e.dy * v * back, e.z + e.dz * v * back, (0.2 + R() * 0.26) * (0.4 + 0.6 * q), e.dx * v + j(1.9), e.dy * v + j(5), e.dz * v + j(1.9), 1.9, 0.62 + R() * 0.3, 1, 0, 0, 0, -5); }
         else if (e.kind === 'co2') { const v = 21 + R() * 5; this.puffs.add(e.x + e.dx * v * back, e.y + e.dy * v * back, e.z + e.dz * v * back, 0.3, e.dx * v + j(1.6), e.dy * v + j(2), e.dz * v + j(1.6), 2.6, 1.5 + R() * 0.8, 0, 0, 0, 0, 0.8); }
         else if (e.kind === 'spark') { const v = (6.5 + R() * 4.5) * Math.sqrt(q), h = 2.6 + R() * 1.6; this.streaks.add(e.x, e.y, e.z, 0.011, e.dx * v + j(1.5), e.dy * v, e.dz * v + j(1.5), 0.5, 0.7 + R() * 0.7, 0, 1.9 * h, 1.05 * h, 0.42 * h, 7); }
         else { const v = (14 + R() * 12) * q, p = [[1, 0.12, 0.1], [1, 0.72, 0.15], [0.12, 0.45, 1], [0.95, 0.95, 0.95], [1, 0.2, 0.55], [0.15, 0.9, 0.35]][Math.floor(R() * 6)]; this.paper.add(e.x, e.y, e.z, 1, e.dx * v + j(9), e.dy * v + j(6), e.dz * v + j(9), 1.5, 6 + R() * 4, 0, p[0], p[1], p[2], 2.1); }
@@ -246,7 +246,7 @@ export class Particles {
     ord.sort((a, b) => b.d - a.d);
     for (let k = 0; k < p.n; k++) {
       const o = ord[k].i * 16, a = p.f[o + 8] / p.f[o + 9], fire = p.f[o + 11] > 0.5;
-      const size = fire ? p.f[o + 3] * (0.75 + 3.2 * Math.pow(a, 0.7)) : p.f[o + 3] * (1 + 8.5 * Math.sqrt(a));
+      const size = fire ? p.f[o + 3] * (0.8 + 4.4 * Math.pow(a, 0.7)) : p.f[o + 3] * (1 + 8.5 * Math.sqrt(a));
       pd.arrays.iPos.set([p.f[o], p.f[o + 1], p.f[o + 2], size], k * 4);
       pd.arrays.iInfo.set([a, p.f[o + 10], p.f[o + 11], fire ? 1.75 - 0.6 * a : 1], k * 4);
     }

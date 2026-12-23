@@ -31,13 +31,13 @@ void main() {
       if (d < a) { b = a; a = d; id = h1(dot(i + o, vec2(7.0, 113.0))); } else b = min(b, d);
     }
     float e = sqrt(b) - sqrt(a);
-    c = pal(id) * (0.02 + 0.4 * id * id * id) + uPalette[0] * smoothstep(0.07, 0.0, e) * (0.7 + kick);
+    c = pal(id) * (0.012 + 0.3 * pow(id, 7.0) + 0.5 * step(0.9, h1(id * 7.0 + floor(uBeat))) * exp(-fract(uBeat) * 2.5)) + uPalette[0] * (smoothstep(0.05, 0.0, e) + 0.25 * smoothstep(0.35, 0.0, e) * n3(p * 0.8, t * 0.05)) * (0.6 + kick);
   } else if (uVisualId == 1) { // fire: rolling flames
     float y = vUv.y, w = n3(vec2(p.x * 0.7, y * 0.5 - t * 0.22), t * 0.05), v = n3(vec2(p.x * 1.6 + w * 0.4, y * 0.9 - t * 0.5), t * 0.09);
     float f = smoothstep(0.32, 0.78, v + 0.32 - y * 0.55);
     c = mix(uPalette[1] * 0.6, uPalette[0], f) * f * 1.5 + uPalette[2] * smoothstep(0.75, 1.0, f) * 1.2;
   } else if (uVisualId == 2) { // neon: endless corridor of frames
-    vec2 q = abs(p); float r = max(q.x * 0.62, q.y) + 1e-3, z = 0.32 / r + t * 0.9;
+    vec2 q = abs(p); float r = max(q.x * 0.62, q.y) + 1e-3, z = 0.8 / r + t * 0.9;
     float k = fract(z), ring = smoothstep(0.86, 0.93, k) * smoothstep(1.0, 0.97, k);
     c = pal(floor(z) * 0.31) * ring * smoothstep(0.0, 0.25, r) * (1.2 + kick) + pal(0.4) * line(abs(q.x * 0.62 - q.y), 0.004) * 0.5 * r;
     c += pal(z * 0.05) * 0.05;
@@ -87,16 +87,15 @@ export class Visuals {
 /** LED surface. Close up you see individual diodes; far away they fade out before they can shimmer. */
 export function createScreenMaterial(shared: Uniforms) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...shared, uRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uMeters: { value: new THREE.Vector2(1, 1) }, uBright: shared.uScreenLevel, uMedia: { value: null }, uUseMedia: { value: 0 } },
+    uniforms: { ...shared, uRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uMeters: { value: new THREE.Vector2(1, 1) }, uBright: shared.uScreenLevel, uMedia: { value: null }, uUseMedia: { value: 0 }, uMediaFit: { value: new THREE.Vector2(1, 1) } },
     vertexShader: /* glsl */ `varying vec2 vUv; varying vec3 vW, vN; void main() { vUv = uv; vec4 p = modelMatrix * vec4(position, 1.0); vW = p.xyz; vN = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * p; }`,
     fragmentShader: /* glsl */ `
-      uniform sampler2D uVisual, uMedia; uniform vec4 uRect; uniform vec2 uMeters; uniform float uBright, uUseMedia, uClipY; varying vec2 vUv; varying vec3 vW, vN;
+      uniform sampler2D uVisual, uMedia; uniform vec4 uRect; uniform vec2 uMeters; uniform vec2 uMediaFit; uniform float uBright, uUseMedia; varying vec2 vUv; varying vec3 vW, vN;
       void main() {
-        if (vW.y < uClipY) discard;
         const float PITCH = 0.03;
         vec2 px = vUv * uMeters / PITCH, fw = fwidth(px); float detail = 1.0 - smoothstep(0.25, 0.7, max(fw.x, fw.y));
         vec2 q = mix(vUv, (floor(px) + 0.5) * PITCH / uMeters, detail);
-        vec3 c = uUseMedia > 0.5 ? texture2D(uMedia, q).rgb : texture2D(uVisual, mix(uRect.xy, uRect.zw, q)).rgb;
+        vec3 c = uUseMedia > 0.5 ? pow(texture2D(uMedia, (q - 0.5) * uMediaFit + 0.5).rgb, vec3(2.2)) * 1.1 : texture2D(uVisual, mix(uRect.xy, uRect.zw, q)).rgb;
         vec2 f = fract(px) - 0.5; float dotMask = smoothstep(0.36, 0.2, length(f)) * 3.6 + 0.05;
         // Three diodes per pixel, readable only up close.
         vec3 rgb = vec3(smoothstep(0.2, 0.05, length(f - vec2(-0.2, -0.1))), smoothstep(0.2, 0.05, length(f - vec2(0.2, -0.1))), smoothstep(0.2, 0.05, length(f - vec2(0.0, 0.2)))) * 7.0;

@@ -16,7 +16,7 @@ export const arena: Venue = {
   ],
   cameras: {
     crowd: { pos: [-4, 3.2, 34], look: [0, 7.6, -3], fov: 47 },
-    wide: { pos: [19, 12.5, 52], look: [-1, 7, 0], fov: 50 },
+    wide: { pos: [9, 10.5, 47], look: [-0.5, 7.6, 0], fov: 46 },
     drone: { pos: [0, 13, 40], look: [0, 7.5, 0], fov: 50 },
     stage: { pos: [-3.6, DECK + 3, -10.4], look: [2, 5, 14], fov: 68 },
   },

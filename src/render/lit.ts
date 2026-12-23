@@ -36,7 +36,6 @@ varying vec3 vW, vN, vAlbedo, vSurface, vObj;
 #ifdef EMISSIVE
 varying vec3 vEmit;
 #endif
-uniform float uClipY;
 #ifdef MIRROR
 uniform sampler2D uReflection;
 uniform mat4 uReflectMatrix;
@@ -71,11 +70,19 @@ void shade(vec3 E, vec3 L, vec3 N, vec3 V, float a2, vec3 F0, inout vec3 diff, i
 }
 
 void main() {
-  if (vW.y < uClipY) discard;
+  // No discard here: it would switch off hidden-surface removal on tile-based GPUs.
   vec3 N = normalize(vN), V = cameraPosition - vW;
   if (!gl_FrontFacing) N = -N;
   float dist = length(V);
   V /= dist;
+  #ifdef MATTE
+    // Far walls and thin truss tubes: no visible highlight detail, so only the diffuse part is worth paying for.
+    vec3 sum = ambientAt(vW) * (0.7 + 0.3 * N.y), L, E;
+    FOR_LIGHTS(vW, if (spotAt(li, vW, L, E)) sum += E * max(dot(N, L), 0.0);)
+    for (int i = 0; i < uPointCount; i++) { E = pointAt(i, vW, L); sum += E * max(dot(N, L), 0.0); }
+    for (int i = 0; i < uScreenCount; i++) { E = screenAt(i, vW, L); sum += E * max(dot(N, L), 0.0); }
+    gl_FragColor = vec4(vAlbedo * (0.7 + 0.6 * texture(uNoise, vObj * 0.17).r) * sum * (0.3183 + 0.5 * vSurface.y), 1.0);
+  #else
   vec3 albedo = vAlbedo;
   float rough = vSurface.x, metal = vSurface.y;
   // Wear: fine scratches and dust from the shared noise volume, so nothing looks factory new.
@@ -113,13 +120,15 @@ void main() {
     col += vEmit;
   #endif
   gl_FragColor = vec4(col, 1.0);
+  #endif
 }`;
 
 export type Uniforms = Record<string, THREE.IUniform>;
 
-export function createLitMaterial(shared: Uniforms, opts: { emissive?: boolean; mirror?: boolean; doubleSided?: boolean } = {}) {
+export function createLitMaterial(shared: Uniforms, opts: { emissive?: boolean; mirror?: boolean; matte?: boolean; doubleSided?: boolean } = {}) {
   const defines: Record<string, string> = {};
   if (opts.emissive) defines.EMISSIVE = '';
   if (opts.mirror) defines.MIRROR = '';
+  if (opts.matte) defines.MATTE = '';
   return new THREE.ShaderMaterial({ defines, uniforms: shared, vertexShader: VERT, fragmentShader: FRAG, side: opts.doubleSided ? THREE.DoubleSide : THREE.FrontSide });
 }

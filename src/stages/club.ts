@@ -8,12 +8,12 @@ export const club: Venue = {
   crowd: [{ x0: -7.6, x1: 7.6, z0: 1.6, z1: 17, gap: 0.82, y: 0 }],
   cameras: {
     crowd: { pos: [1.2, 1.95, 13.6], look: [0, 2.15, -3], fov: 62 },
-    wide: { pos: [-6.9, 3.7, 17.4], look: [1.4, 1.7, -2], fov: 66 },
+    wide: { pos: [-5.6, 3.3, 16.4], look: [0.8, 1.9, -2], fov: 64 },
     drone: { pos: [0, 3.4, 13], look: [0, 1.9, -2], fov: 66 },
     stage: { pos: [1.7, 2.7, -5.2], look: [-0.8, 1.7, 9], fov: 74 },
   },
   mirror: { y: 0, rect: [-9.5, -7, 9.5, 21], wet: 1.25 },
-  ground: 'floor', room: { half: 9.5, height: 4.6, back: -7, front: 21, style: 'club' }, haze: 0.13, fog: 0.012, bounds: [-12, -9, 12, 23],
+  ground: 'floor', room: { half: 9.5, height: 4.6, back: -7, front: 21, style: 'club' }, haze: 0.062, fog: 0.007, bounds: [-12, -9, 12, 23],
   build() {
     const k = new StageKit();
     k.add('deck', 'deck', [0, 0.25, -4], { s: [9, 0.5, 4] });

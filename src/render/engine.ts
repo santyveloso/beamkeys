@@ -25,11 +25,13 @@ import { World } from './world';
 const OPTICS = {
   beam: { k: 0.0115, lens: 0.125, power: 11000, soft: 0.1, reach: 95 },
   spot: { k: 0.085, lens: 0.125, power: 1500, soft: 0.05, reach: 60 },
-  wash: { k: 0.21, lens: 0.17, power: 520, soft: 0.85, reach: 45 },
+  wash: { k: 0.21, lens: 0.17, power: 330, soft: 0.85, reach: 45 },
 } as const;
 const SHADOW_SIZE = 2048;
+/** HDR colour in 4 bytes instead of 8: half the memory traffic for the multisampled target. */
+const PACKED = { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, internalFormat: 'R11F_G11F_B10F' } as const;
 
-export interface FrameInput { dt: number; time: number; beat: number; mixer: Mixer; voices: readonly Voice[]; ambience: number; speed: number; intensity: number }
+export interface FrameInput { dt: number; time: number; beat: number; mixer: Mixer; voices: readonly Voice[]; ambience: number; intensity: number }
 
 export class Engine {
   readonly renderer: THREE.WebGLRenderer;
@@ -42,6 +44,8 @@ export class Engine {
   venue: Venue = VENUES.festival;
   /** Editor helpers drawn over the finished scene. */
   readonly overlay = new THREE.Scene();
+  /** Neutral light for editing, 0..1. */
+  workLight = 0;
   width = 0;
   height = 0;
   private items: readonly Item[] = [];
@@ -63,6 +67,8 @@ export class Engine {
   private lasers: Instances;
   private veils: Instances;
   private sky: THREE.Mesh;
+  private floorNormal = new THREE.Vector3();
+  private floorPoint = new THREE.Vector3();
   private mirrorCam = new THREE.PerspectiveCamera();
   private points: PointLight[] = [];
   private pointPos = new Float32Array(MAX_POINTS * 4).fill(1);
@@ -70,7 +76,9 @@ export class Engine {
   private lengths = new Float32Array(MAX_LIGHTS);
   private lastAim = new Float32Array(MAX_LIGHTS * 2).fill(99);
   private gobos = new Float32Array(MAX_LIGHTS);
+  private shadowTurn = 0;
   private laserLight = 0;
+  private floorKey = '';
   private rgb: RGB = [0, 0, 0];
 
   constructor(canvas: HTMLCanvasElement) {
@@ -117,9 +125,9 @@ export class Engine {
     this.renderer.setSize(w, h, false);
     for (const t of [this.hdr, this.volume, this.combined, this.reflection]) { t?.depthTexture?.dispose(); t?.dispose(); }
     const hw = Math.ceil(w / 2), hh = Math.ceil(h / 2);
-    this.hdr = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) });
+    this.hdr = new THREE.WebGLRenderTarget(w, h, { ...PACKED, samples: 4, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) });
     this.volume = new THREE.WebGLRenderTarget(hw, hh, { type: THREE.HalfFloatType, depthBuffer: false });
-    this.combined = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.combined = new THREE.WebGLRenderTarget(w, h, { ...PACKED, depthBuffer: false });
     this.reflection = new THREE.WebGLRenderTarget(Math.ceil(w / 3), Math.ceil(h / 3), { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     this.shared.uReflection.value = this.reflection.texture;
     this.shared.uDepth.value = this.hdr.depthTexture;
@@ -137,7 +145,9 @@ export class Engine {
     this.world.build(items, v, mixer);
     this.colliders.build(items, v);
     this.field.setBounds(...v.bounds);
-    this.crowd.build(v.crowd, (x, z) => this.colliders.insideDeck(items, x, z, 0.75));
+    const floor = id + JSON.stringify(items.filter((i) => i.kind === 'deck' || i.group === 'towers' || (i.kind === 'speaker' && i.content === 'sub')).map((i) => [i.p, i.s]));
+    if (floor !== this.floorKey) this.crowd.build(v.crowd, (x, z) => this.colliders.insideDeck(items, x, z, 0.75));
+    this.floorKey = floor;
     this.particles.setItems(items, (i) => { const d = new THREE.Vector3(0, 1, 0).applyQuaternion(quatOf(i.r)); return [d.x, d.y, d.z]; });
     this.lastAim.fill(99);
     this.shared.uStageBox.value.set(v.rig.cx, v.rig.cz + (v.room ? 8 : 4), v.room?.style === 'club' ? 12 : 26, v.mirror.y);
@@ -244,7 +254,7 @@ export class Engine {
       const x = w.lensPos[o], y = w.lensPos[o + 1], z = w.lensPos[o + 2], dx = w.lensDir[o], dy = w.lensDir[o + 1], dz = w.lensDir[o + 2];
       if (l.kind === 'laser') continue;
       if (fl < this.flares.capacity) {
-        const wide = l.kind === 'strobe' || l.kind === 'blinder', gain = p * (wide ? 5 : l.kind === 'wash' ? 2.2 : 3.4);
+        const wide = l.kind === 'strobe' || l.kind === 'blinder', gain = p * (wide ? 7 : l.kind === 'wash' ? 3 : 5.5);
         fa.iPos.set([x, y, z, wide ? 1.15 : l.kind === 'wash' ? 0.55 : 0.6], fl * 4);
         fa.iDir.set([dx, dy, dz, wide ? 1.2 : l.kind === 'wash' ? 3 : 10], fl * 4);
         fa.iColor.set([r * gain, g * gain, b * gain], fl * 3);
@@ -260,7 +270,7 @@ export class Engine {
         continue;
       }
       ar += r * p; ag += g * p; ab += b * p;
-      if (n >= MAX_LIGHTS) continue;
+      if (n >= MAX_LIGHTS || p < 0.0004) continue;
       const opt = OPTICS[l.kind], k = opt.k * mixer.zoom[i], power = opt.power * p / Math.max(1, mixer.zoom[i] ** 1.3);
       // The landing point is only searched again when the head has moved.
       if (Math.abs(this.lastAim[i * 2] - mixer.yaw[i]) + Math.abs(this.lastAim[i * 2 + 1] - mixer.pitch[i]) > 0.002) {
@@ -284,18 +294,19 @@ export class Engine {
     for (const q of pts) fire += (q.r + q.g + q.b) * 0.00004;
     paletteColor(0, 0, this.rgb);
     a.set((ar / m) * k + 0.006 + fire * 1.6, (ag / m) * k + 0.0065 + fire * 0.8 + this.laserLight, (ab / m) * k + 0.009 + fire * 0.4);
-    (this.shared.uFogColor.value as THREE.Vector3).copy(a).multiplyScalar(this.venue.room ? 0.34 : 0.16);
+    a.addScalar(this.workLight * 0.09);
+    (this.shared.uFogColor.value as THREE.Vector3).copy(a).multiplyScalar(this.venue.room ? 0.26 : 0.07);
     mixer.extraLight = this.particles.glow();
   }
 
-  private updateLasers({ voices, mixer, time, beat, ambience, speed, intensity }: FrameInput, gate: number) {
-    const L = this.lasers, V = this.veils, up = new THREE.Vector3(), right = new THREE.Vector3(), d = new THREE.Vector3(), prev = new THREE.Vector3(), first = new THREE.Vector3();
+  private updateLasers({ voices, mixer, ambience, intensity }: FrameInput, gate: number) {
+    const L = this.lasers, V = this.veils, up = new THREE.Vector3(), right = new THREE.Vector3(), d = new THREE.Vector3(), prev = new THREE.Vector3();
     L.count = V.count = 0;
     this.laserLight = 0;
     for (const v of voices) {
       if (!v.anim.laser || v.env <= 0.001) continue;
       const c = v.layer.color ? hexToLinear(v.layer.color) : laserColor(ambience), g = v.env * gate * intensity, tunnel = v.anim.laser === 'tunnel';
-      const cyc = Math.max(0, beat - v.startBeat) * v.anim.rate * v.layer.speed * speed;
+      const cyc = v.travel * v.anim.rate;
       this.laserLight += 0.012 * g * c[1];
       mixer.lights.forEach((l, i) => {
         if (l.kind !== 'laser' || (v.layer.groups.length && !v.layer.groups.includes(l.group))) return;
@@ -322,9 +333,9 @@ export class Engine {
             V.arrays.iFrom.set([x, y, z], V.count * 3);
             V.arrays.iA.set([prev.x, prev.y, prev.z], V.count * 3);
             V.arrays.iB.set([d.x, d.y, d.z], V.count * 3);
-            const b = 0.2 * g;
+            const b = (this.venue.room?.style === 'club' ? 0.07 : 0.2) * g;
             V.arrays.iColor.set([c[0] * b, c[1] * b, c[2] * b], V.count++ * 3);
-          } else if (j === 0) first.copy(d);
+          }
           prev.copy(d);
         }
         if (this.flares.count < this.flares.capacity) {
@@ -333,7 +344,6 @@ export class Engine {
         }
       });
     }
-    void time;
     L.commit();
     V.commit();
     this.flares.commit();
@@ -345,24 +355,22 @@ export class Engine {
     const solids = w.solids, hidden = solids.children.filter((c) => c !== w.casters && c.visible);
     hidden.forEach((c) => (c.visible = false));
     solids.overrideMaterial = this.shadowMat;
-    r.setRenderTarget(this.shadow);
-    this.shadow.scissorTest = false;
-    this.shadow.viewport.set(0, 0, SHADOW_SIZE, SHADOW_SIZE);
+    // One light per frame: each map is at most four frames old and always matches its own matrix.
+    const slot = (this.shadowTurn = (this.shadowTurn + 1) % this.shadowLights.length), i = this.shadowLights[slot], o = i * 3;
+    this.shadow.viewport.set((slot & 1) * half, (slot >> 1) * half, half, half);
+    this.shadow.scissor.copy(this.shadow.viewport);
+    this.shadow.scissorTest = true;
     r.setRenderTarget(this.shadow);
     r.clear(true, true, false);
-    this.shadowLights.forEach((i, slot) => {
-      const o = i * 3;
-      cam.position.set(w.lensPos[o], w.lensPos[o + 1], w.lensPos[o + 2]);
-      cam.up.set(Math.abs(w.lensDir[o + 1]) > 0.95 ? 1 : 0, Math.abs(w.lensDir[o + 1]) > 0.95 ? 0 : 1, 0);
-      cam.lookAt(w.lensPos[o] + w.lensDir[o], w.lensPos[o + 1] + w.lensDir[o + 1], w.lensPos[o + 2] + w.lensDir[o + 2]);
-      cam.fov = (Math.atan(OPTICS.spot.k * mixer.zoom[i]) * 2 * 180) / Math.PI + 3;
-      cam.updateProjectionMatrix();
-      cam.updateMatrixWorld();
-      (this.shared.uShadowMatrix.value[slot] as THREE.Matrix4).multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
-      this.shadow.viewport.set((slot & 1) * half, (slot >> 1) * half, half, half);
-      r.setRenderTarget(this.shadow);
-      r.render(solids, cam);
-    });
+    cam.position.set(w.lensPos[o], w.lensPos[o + 1], w.lensPos[o + 2]);
+    const steep = Math.abs(w.lensDir[o + 1]) > 0.95;
+    cam.up.set(steep ? 1 : 0, steep ? 0 : 1, 0);
+    cam.lookAt(w.lensPos[o] + w.lensDir[o], w.lensPos[o + 1] + w.lensDir[o + 1], w.lensPos[o + 2] + w.lensDir[o + 2]);
+    cam.fov = (Math.atan(OPTICS.spot.k * mixer.zoom[i]) * 2 * 180) / Math.PI + 3;
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    (this.shared.uShadowMatrix.value[slot] as THREE.Matrix4).multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    r.render(solids, cam);
     solids.overrideMaterial = null;
     hidden.forEach((c) => (c.visible = true));
   }
@@ -378,6 +386,10 @@ export class Engine {
     m.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
     m.updateMatrixWorld();
     (s.uReflectMatrix.value as THREE.Matrix4).multiplyMatrices(m.projectionMatrix, m.matrixWorldInverse);
+    // Tilt the near plane onto the floor, so geometry below it is clipped by the hardware (Lengyel 2005).
+    const n = this.floorNormal.set(0, 1, 0).transformDirection(m.matrixWorldInverse), at = this.floorPoint.set(0, y + 0.02, 0).applyMatrix4(m.matrixWorldInverse), e = m.projectionMatrix.elements, w = -at.dot(n);
+    const qx = (Math.sign(n.x) + e[8]) / e[0], qy = (Math.sign(n.y) + e[9]) / e[5], qw = (1 + e[10]) / e[14], k = 2 / (n.x * qx + n.y * qy - n.z + w * qw);
+    e[2] = n.x * k; e[6] = n.y * k; e[10] = n.z * k + 1; e[14] = w * k;
     s.uClipY.value = y + 0.02;
     s.uUseDepth.value = 0;
     const keep = s.uReflection.value;
@@ -413,20 +425,20 @@ function laserColor(ambience: number): RGB {
 
 function createSky(shared: Uniforms) {
   const m = new THREE.Mesh(new THREE.SphereGeometry(300, 24, 12), new THREE.ShaderMaterial({
-    uniforms: shared, side: THREE.BackSide, depthWrite: false,
+    uniforms: shared, side: THREE.BackSide, depthWrite: false, depthFunc: THREE.LessEqualDepth,
     vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.0); }',
     fragmentShader: /* glsl */ `
       varying vec3 vD; uniform vec3 uAmbient;
       float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       void main() {
         vec3 d = normalize(vD); float y = max(d.y, 0.0);
-        vec3 c = mix(vec3(0.0042, 0.0045, 0.0075), vec3(0.0007, 0.0009, 0.0018), smoothstep(0.0, 0.45, y)) + uAmbient * 0.1 * exp(-y * 7.0);
+        vec3 c = mix(vec3(0.0042, 0.0045, 0.0075), vec3(0.0007, 0.0009, 0.0018), smoothstep(0.0, 0.45, y)) + uAmbient * 0.045 * exp(-y * 9.0);
         vec2 g = vec2(atan(d.x, d.z) * 90.0, d.y * 110.0), i = floor(g); float s = h(i);
-        c += step(0.988, s) * smoothstep(0.35, 0.0, length(fract(g) - 0.5)) * 0.07 * h(i + 3.0) * smoothstep(0.12, 0.4, y);
+        c += step(0.988, s) * smoothstep(0.35, 0.0, length(fract(g) - 0.5)) * 0.07 * h(i + 3.0) * smoothstep(0.12, 0.4, y) * smoothstep(0.03, 0.008, uAmbient.b + uAmbient.r);
         gl_FragColor = vec4(c, 1.0);
       }`,
   }));
   m.frustumCulled = false;
-  m.renderOrder = -1;
+  m.renderOrder = 9;
   return m;
 }

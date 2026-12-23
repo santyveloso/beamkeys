@@ -64,6 +64,7 @@ export class Mixer {
   private rgb: RGB = [0, 0, 0];
 
   setRig(all: readonly Item[], rig: RigInfo) {
+    const old = new Map(this.items.map((it, i) => [it.id, [this.yaw[i], this.pitch[i], this.level[i], ...this.color.subarray(i * 3, i * 3 + 3)]]));
     this.items = all.filter((i) => isFixture(i.kind));
     this.rig = this.ctx.rig = rig;
     const n = this.items.length;
@@ -93,6 +94,11 @@ export class Mixer {
     this.zoom = new Float32Array(n).fill(1);
     this.color = new Float32Array(n * 3);
     this.perLight = this.lights.map(() => new FlashGovernor());
+    // Lights that were already there keep their pose, so editing the stage never makes them jump.
+    this.items.forEach((it, i) => {
+      const o = old.get(it.id);
+      if (o) { this.yaw[i] = o[0]; this.pitch[i] = o[1]; this.level[i] = o[2]; this.color.set(o.slice(3), i * 3); }
+    });
   }
 
   update(q: MixInput) {
@@ -113,7 +119,7 @@ export class Mixer {
         const speed = v.layer.speed * q.speed;
         const safe = q.safeStrobe && v.anim.flashes ? safeRate(v.anim.flashes, speed, q.bpm) : 1;
         ctx.beats = Math.max(0, q.beat - v.startBeat);
-        ctx.cycle = ctx.beats * v.anim.rate * speed * safe;
+        ctx.cycle = v.travel * v.anim.rate * safe;
         ctx.size = v.layer.size;
         ctx.seed = v.seed;
         if (v.anim.move) {

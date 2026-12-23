@@ -8,3 +8,4 @@ tools/post.py
 .DS_Store
 *.tsbuildinfo
 .board
+tools/gemini.sh

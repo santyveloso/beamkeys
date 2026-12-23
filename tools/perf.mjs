@@ -23,6 +23,6 @@ try {
     }
     const q = (a, p) => +[...a].sort((x, y) => x - y)[Math.floor(a.length * p)].toFixed(2);
     const gl = e.renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info');
-    return { stage: lab.show.doc.stage.id, size: `${e.width}x${e.height}`, frameMedian: q(ms, 0.5), frameP95: q(ms, 0.95), cpuMedian: q(cpu, 0.5), cpuP95: q(cpu, 0.95), calls: e.renderer.info.render.calls, triangles: e.renderer.info.render.triangles, gpu: gl.getParameter(x.UNMASKED_RENDERER_WEBGL) };
+    return { stage: lab.show.doc.stage.id, size: `${e.width}x${e.height}`, frameP10: q(ms, 0.1), frameMedian: q(ms, 0.5), frameP95: q(ms, 0.95), cpuMedian: q(cpu, 0.5), cpuP95: q(cpu, 0.95), calls: e.renderer.info.render.calls, triangles: e.renderer.info.render.triangles, gpu: gl.getParameter(x.UNMASKED_RENDERER_WEBGL) };
   })));
 } finally { await browser.close(); await server.close(); }

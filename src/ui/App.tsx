@@ -1,0 +1,47 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Controller } from '../controller';
+import { tr } from '../i18n';
+import { setUi, startAutosave, useUi } from '../store';
+import { AppContext } from './context';
+import { Keyboard } from './Keyboard';
+import { KeyPanel } from './KeyPanel';
+import { StagePanel } from './StagePanel';
+import { TopBar } from './TopBar';
+
+export function App() {
+  const canvas = useRef<HTMLCanvasElement>(null), [ctl, setCtl] = useState<Controller | null>(null), [broken, setBroken] = useState(false);
+  const { mode, tab, lang, keyboard, notice, opening } = useUi(), t = tr(lang);
+  useEffect(() => {
+    let c: Controller;
+    try { c = new Controller(canvas.current!); } catch (e) { console.error(e); setBroken(true); return; }
+    setCtl(c);
+    if (import.meta.env.DEV) (window as unknown as { beamkeys: Controller }).beamkeys = c;
+    return () => c.dispose();
+  }, []);
+  useEffect(() => startAutosave(() => setUi({ notice: 'saveFail' })), []);
+  useEffect(() => { document.documentElement.lang = lang === 'pt' ? 'pt-PT' : 'en'; }, [lang]);
+  useEffect(() => { if (!notice) return; const id = setTimeout(() => setUi({ notice: null }), 5000); return () => clearTimeout(id); }, [notice]);
+  // Buttons give the keyboard back to the show after a mouse click.
+  const unfocus = useCallback((e: React.PointerEvent) => { if (!(e.target instanceof Element) || e.target.closest('input[type=number],input[type=text],select')) return; requestAnimationFrame(() => { const a = document.activeElement; if (a instanceof HTMLElement && a.matches('button, input[type=range], input[type=checkbox]')) a.blur(); }); }, []);
+
+  return (
+    <div className={`app ${mode} tab-${tab}`} onPointerUp={unfocus}>
+      <canvas ref={canvas} aria-label="Concert stage" />
+      {broken && <p className="broken" role="alert">{t('noWebgl')}</p>}
+      {ctl && (
+        <AppContext.Provider value={ctl}>
+          <TopBar />
+          {mode === 'edit' && <aside className="panel">
+            <div className="tabs" role="tablist">
+              {(['keys', 'stage'] as const).map((x) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => setUi({ tab: x })}>{t(x === 'keys' ? 'keysTab' : 'stageTab')}</button>)}
+            </div>
+            {tab === 'keys' ? <KeyPanel /> : <StagePanel />}
+          </aside>}
+          {opening && <p className="hint">{t('opening')}</p>}
+          {(mode === 'play' ? keyboard : tab === 'keys') && <Keyboard />}
+          {notice && <p className="notice" role="status">{notice === 'saved' ? t('saved') : t(notice as 'badFile')}</p>}
+        </AppContext.Provider>
+      )}
+    </div>
+  );
+}

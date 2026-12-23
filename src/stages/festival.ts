@@ -9,7 +9,7 @@ export const festival: Venue = {
   rig: { cx: 0, cy: 11, cz: -3, floor: DECK, halfWidth: 25 },
   crowd: [{ x0: -44, x1: 44, z0: 5.2, z1: 62, gap: 0.68, y: 0 }],
   cameras: {
-    crowd: { pos: [3.5, 2.75, 33], look: [0, 9.4, -4], fov: 52 },
+    crowd: { pos: [3.5, 2.6, 31], look: [0, 9.4, -4], fov: 52 },
     wide: { pos: [-15, 13, 66], look: [0, 9.5, -2], fov: 42 },
     drone: { pos: [0, 19, 46], look: [0, 9, -4], fov: 46 },
     stage: { pos: [4.6, DECK + 3.1, -9.2], look: [-3.4, 5.4, 14], fov: 68 },
@@ -25,16 +25,16 @@ export const festival: Venue = {
     const ribs = [[0, 0, 26, 12.5, 7], [6.8, 9.6, 23.5, 2.4, 9], [12.6, 18.2, 19.6, 2, 8], [18, 25.6, 14.6, 1, 7]];
     ribs.forEach(([xb, xt, top, foot, n], i) => {
       const make = (s: 1 | -1) => {
-        const t = k.truss('rib-truss', [s * xb, foot, -11.5], [s * xt, top, 1.8 - i * 0.7], { bend: i === 0 ? 34 : 52, width: 0.62, bulge: [s * 0.35, 0.4, -1], led: true });
+        const t = k.truss('rib-truss', [s * xb, foot, -11.5], [s * xt, top, 1.8 - i * 0.7], { bend: i === 0 ? 34 : 52, width: 0.85, bulge: [s * 0.35, 0.4, -1], led: true });
         k.hang('beam', 'ribs', t, n, (p) => [p.x * -0.35, -4 + p.y * 0.4], { from: i === 0 ? 0.12 : 0.24, to: 0.97 });
         k.hang('strobe', 'strobes', t, 2, () => [0, -8], { from: 0.42, to: 0.8 });
       };
       if (i === 0) make(1); else k.mirror(make);
     });
     k.mirror((s) => {
-      const hi = k.truss('wing-truss', [s * 19.5, 8.4, -3.5], [s * 33, 5, -1.5], { bend: 40, width: 0.5, led: true });
+      const hi = k.truss('wing-truss', [s * 19.5, 8.4, -3.5], [s * 33, 5, -1.5], { bend: 40, width: 0.65, led: true });
       k.hang('beam', 'wings', hi, 7, (p) => [p.x * -0.5, 16]);
-      const lo = k.truss('wing-truss', [s * 18.5, 4.4, -1.8], [s * 32, 1, 0.4], { bend: 46, width: 0.5 });
+      const lo = k.truss('wing-truss', [s * 18.5, 4.4, -1.8], [s * 32, 1, 0.4], { bend: 46, width: 0.6 });
       k.hang('wash', 'washes', lo, 5, (p) => [p.x * -1.2, 34]);
       for (const x of [19.8, 26.2, 32.6]) k.truss('towers', [s * x, 0, -3.4], [s * x, x < 20 ? 12 : x < 27 ? 9.8 : 5.4, -3.4], { width: 0.4 });
       k.add('speaker', 'pa', [s * 16.6, 13.2, 1.1], { r: [0, s * -6, 0], s: [14, 1, 1], content: 'array' });
@@ -53,7 +53,7 @@ export const festival: Venue = {
       for (const x of [10, 24]) k.add('firework', 'fireworks', [s * x, 0, -26]);
     });
     // The front header closes the ribcage and carries spots that light the deck from the crowd side.
-    const header = k.truss('header', [-9.5, 14.2, 0.6], [9.5, 14.2, 0.6], { bend: 24, width: 0.5, led: true });
+    const header = k.truss('header', [-9.5, 14.2, 0.6], [9.5, 14.2, 0.6], { bend: 24, width: 0.7, led: true });
     k.hang('spot', 'spots', header, 8, (p) => [180 - p.x * 1.5, -62]);
     k.hang('wash', 'washes', header, 4, (p) => [p.x * 2, -38], { from: 0.14, to: 0.86 });
     // Two rings on the deck: these draw the funnel of the tornado from below.

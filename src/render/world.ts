@@ -26,6 +26,7 @@ export class World {
   lensPos = new Float32Array(0);
   lensDir = new Float32Array(0);
   private lit: THREE.ShaderMaterial;
+  private matte: THREE.ShaderMaterial;
   private glowing: THREE.ShaderMaterial;
   private mirror: THREE.ShaderMaterial;
   private heads: HeadSlot[] = [];
@@ -39,6 +40,7 @@ export class World {
 
   constructor(private shared: Uniforms) {
     this.lit = createLitMaterial(shared);
+    this.matte = createLitMaterial(shared, { matte: true });
     this.glowing = createLitMaterial(shared, { emissive: true });
     this.mirror = createLitMaterial(shared, { mirror: true });
     this.solids.add(this.root, this.casters);
@@ -81,7 +83,7 @@ export class World {
       const n = Math.max(1, Math.round(t.s[0] / (t.s[2] * 1.7))), w = t.s[2] / 0.5;
       for (let i = 0; i < n; i++) { alongTruss(t, (i + 0.5) / n, pos, quat); metres.push(new THREE.Matrix4().compose(pos, quat, new THREE.Vector3((t.s[0] / n) * 1.02, w, w))); }
     }
-    if (metres.length) { const m = this.instanced(shape('truss', () => M.trussSegment(0.5, FINISH.darkAlu)), metres.length, this.lit); metres.forEach((x, i) => m.setMatrixAt(i, x)); }
+    if (metres.length) { const m = this.instanced(shape('truss', () => M.trussSegment(0.5, FINISH.darkAlu)), metres.length, this.matte); metres.forEach((x, i) => m.setMatrixAt(i, x)); }
 
     // LED tape along the inside of the main trusses: it draws the silhouette of the stage at night.
     const tape: THREE.Matrix4[] = [], at: number[] = [];
@@ -104,7 +106,11 @@ export class World {
       mesh.scale.set(i.s[0], i.s[1], 1);
       material.uniforms.uMeters.value.set(i.s[0], i.s[1]);
       const tex = i.content?.startsWith('media:') ? this.media.get(i.content) : undefined;
-      if (tex) { material.uniforms.uMedia.value = tex; material.uniforms.uUseMedia.value = 1; }
+      if (tex) {
+        // Fill the panel without stretching the picture.
+        const src = tex.image as { videoWidth?: number; videoHeight?: number; width: number; height: number }, a = (src.videoWidth || src.width) / (src.videoHeight || src.height) / (i.s[0] / i.s[1]);
+        material.uniforms.uMediaFit.value.set(Math.min(1, 1 / a), Math.min(1, a));
+        material.uniforms.uMedia.value = tex; material.uniforms.uUseMedia.value = 1; }
       this.root.add(mesh);
       this.screens.push({ item: i, mesh, material });
     }
@@ -182,19 +188,20 @@ export class World {
     const flat = (x0: number, z0: number, x1: number, z1: number, y: number, c: number | [number, number, number], rough: number, mat: THREE.Material) => {
       const g = new ModelBuilder().add(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, y, (z0 + z1) / 2), { c, rough, metal: 0 }).build();
       const m = new THREE.Mesh(g, mat);
+      m.renderOrder = 5; // big surfaces last: most of them is hidden behind people
       this.root.add(m);
     };
     const [x0, z0, x1, z1] = v.mirror.rect;
     flat(x0, z0, x1, z1, v.mirror.y + 0.004, 0.018, 0.42, this.mirror);
-    if (v.ground === 'field') flat(-240, -160, 240, 200, 0, [0.028, 0.032, 0.017], 0.95, this.lit);
+    if (v.ground === 'field') flat(-240, -160, 240, 200, 0, [0.028, 0.032, 0.017], 0.95, this.matte);
     else if (v.mirror.y > 0) flat(-60, -40, 60, 90, 0, 0.05, 0.55, this.lit);
     const b = new ModelBuilder();
     const r = v.room;
     if (!r) {
       // Distant tree line and two delay towers in the field.
       for (let i = 0; i < 90; i++) {
-        const a = -0.35 + (i / 89) * (Math.PI + 0.7), R = 120 + hash(i, 1) * 18, h = 7 + hash(i, 2) * 9;
-        b.add(new THREE.IcosahedronGeometry(1, 1), { c: [0.008, 0.013, 0.008], rough: 1, metal: 0 }, [Math.cos(a) * R, h * 0.4, 14 - Math.sin(a) * R], [0, hash(i, 3) * 6, 0], [6 + hash(i, 4) * 6, h, 6]);
+        const a = -0.35 + (i / 89) * (Math.PI + 0.7), R = 120 + hash(i, 1) * 18, h = 3.5 + hash(i, 2) * 4;
+        b.add(new THREE.IcosahedronGeometry(1, 2), { c: [0.008, 0.013, 0.008], rough: 1, metal: 0 }, [Math.cos(a) * R, h * 0.4, 14 - Math.sin(a) * R], [0, hash(i, 3) * 6, 0], [6 + hash(i, 4) * 6, h, 6]);
       }
       for (const s of [-1, 1]) {
         for (const dx of [-1, 1]) for (const dz of [-1, 1]) b.tube([s * 23 + dx, 0, 33 + dz], [s * 23 + dx, 10, 33 + dz], 0.05, FINISH.alu);
@@ -228,11 +235,13 @@ export class World {
       for (let z = r.back + 4; z < r.front; z += 6) b.box(2 * r.half, 0.42, 0.45, con, [0, r.height - 0.21, z], undefined, 0.03);
       b.add(new THREE.BoxGeometry(2 * r.half, r.height, 0.3), con, [0, r.height / 2, r.back]).add(new THREE.BoxGeometry(2 * r.half, r.height, 0.3), con, [0, r.height / 2, r.front]);
     }
-    const shell = new THREE.Mesh(b.build(), this.lit);
+    const shell = new THREE.Mesh(b.build(), v.room?.style === 'club' ? this.lit : this.matte);
     shell.frustumCulled = false;
+    shell.renderOrder = 6;
     this.root.add(shell);
   }
 
+  hasMedia(key: string) { return this.media.has(key); }
   setMedia(key: string, tex: THREE.Texture) { this.media.get(key)?.dispose(); this.media.set(key, tex); }
 
   /** Cuts one continuous picture across all "show" screens, by their real positions. */
