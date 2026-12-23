@@ -1,0 +1,202 @@
+/**
+ * The audience. Lighting is computed once per frame into a small top-down map at head height, so
+ * thousands of people cost two texture reads each instead of a light loop per vertex.
+ */
+import * as THREE from 'three';
+import { hash } from '../core/math';
+import { FULLSCREEN_VERT, LIGHTS_GLSL } from './glsl';
+import type { Uniforms } from './lit';
+import { CROWD_POSES, personGeometry } from './people';
+
+export interface CrowdZone {
+  x0: number; x1: number; z0: number; z1: number;
+  /** Metres between people. */
+  gap: number;
+  y: number;
+  /** Height gained per metre away from the stage (seating). */
+  rake?: number;
+  /** Turn towards this point instead of straight at the stage. */
+  face?: [number, number];
+}
+const MAP = 160;
+/** Body detail: mesh cell size, and the distance up to which it is used. */
+const DETAIL = [{ cell: 0.036, to: 9 }, { cell: 0.085, to: 26 }, { cell: 0.15, to: 1e9 }];
+
+const MAP_FRAG = /* glsl */ `
+${LIGHTS_GLSL}
+varying vec2 vUv;
+uniform vec4 uMapRect;
+uniform vec2 uMapY; // height at the front, rake
+layout(location = 1) out highp vec4 oDir;
+void main() {
+  vec3 P = vec3(mix(uMapRect.xy, uMapRect.zw, vUv), 0.0).xzy;
+  P.y = 1.62 + uMapY.x + max(P.z - uMapRect.y, 0.0) * uMapY.y;
+  vec3 sum = vec3(0.0), dir = vec3(0.0), L, E;
+  FOR_LIGHTS(P, if (spotAt(li, P, L, E)) { sum += E; dir += L * dot(E, vec3(0.333)); })
+  for (int i = 0; i < uPointCount; i++) { E = pointAt(i, P, L); sum += E; dir += L * dot(E, vec3(0.333)); }
+  for (int i = 0; i < uScreenCount; i++) { E = screenAt(i, P, L); sum += E; dir += L * dot(E, vec3(0.333)); }
+  // The smoke above the stage is itself a huge soft light behind everyone's heads.
+  vec3 S = vec3(uStageBox.x, uStageBox.w + 6.0, uStageBox.y - 8.0) - P; float sd = length(S);
+  E = uAmbient * 40.0 / (1.0 + sd * sd * 0.0016); sum += E; dir += S / sd * dot(E, vec3(0.333));
+  gl_FragColor = vec4(sum, 1.0);
+  oDir = vec4(dir / (dot(sum, vec3(0.333)) + 1e-5), 1.0);
+}`;
+
+const VERT = /* glsl */ `
+attribute vec2 aInfo;
+attribute vec4 iPlace;  // x, y, z, yaw
+attribute vec4 iLook;   // seed, height, shirt, skin
+uniform sampler2D uCrowdLight, uCrowdDir;
+uniform vec4 uMapRect;
+uniform float uTime, uBeat, uEnergy;
+uniform vec3 uAmbient;
+uniform vec4 uStageBox;
+varying vec3 vN, vCol, vLight, vDir, vW;
+varying float vPhone;
+vec3 shirt(float h) {
+  if (h < 0.5) return vec3(0.03 + h * 0.06);
+  if (h < 0.62) return vec3(0.32, 0.31, 0.29);
+  if (h < 0.7) return vec3(0.22, 0.02, 0.025);
+  if (h < 0.78) return vec3(0.02, 0.05, 0.16);
+  if (h < 0.86) return vec3(0.24, 0.13, 0.03);
+  if (h < 0.93) return vec3(0.02, 0.11, 0.08);
+  return vec3(0.3, 0.09, 0.2);
+}
+void main() {
+  if (distance(iPlace.xz, cameraPosition.xz) < 0.9) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  vec3 p = position, n = normal;
+  float s = iLook.x, e = uEnergy, own = 0.75 + 0.5 * fract(s * 7.3);
+  // Everyone feels the same beat with their own delay; energy decides how high they jump.
+  float b = uBeat + (fract(s * 3.7) - 0.5) * 0.22, hop = abs(sin(3.14159 * b));
+  float jump = smoothstep(0.35, 0.9, e * own) * step(0.35, fract(s * 5.1));
+  float sway = sin(uTime * (0.7 + 0.5 * s) + s * 40.0);
+  if (aInfo.y > 0.0) {
+    // Arms come down in front of the chest. Both sides turn together, so joined hands never tear apart.
+    float up = smoothstep(0.12, 0.42, e * own + 0.12 * sway), w = smoothstep(0.0, 0.3, aInfo.y);
+    float a = (1.0 - up) * 2.2 * w + (0.1 + 0.16 * up) * sin(3.14159 * b + s * 6.0) * aInfo.y, ca = cos(a), sa = sin(a);
+    vec2 q = p.yz - vec2(1.4, 0.0); p.yz = vec2(ca * q.x - sa * q.y, sa * q.x + ca * q.y) + vec2(1.4, 0.0);
+    n.yz = vec2(ca * n.y - sa * n.z, sa * n.y + ca * n.z);
+  }
+  p.x += sway * 0.03 * smoothstep(0.4, 1.7, p.y);
+  p.z += 0.035 * hop * smoothstep(1.2, 1.7, p.y) * (0.4 + e);
+  p.y += hop * (0.02 + 0.24 * jump) - 0.02;
+  p *= iLook.y;
+  float cy = cos(iPlace.w), sy = sin(iPlace.w);
+  mat3 R = mat3(cy, 0, -sy, 0, 1, 0, sy, 0, cy);
+  vW = R * p + iPlace.xyz;
+  vN = R * n;
+  vec2 uv = (iPlace.xz - uMapRect.xy) / (uMapRect.zw - uMapRect.xy);
+  vLight = texture2D(uCrowdLight, uv).rgb; vDir = texture2D(uCrowdDir, uv).xyz;
+  // Heads and hands catch the light; bodies stand in the shadow of the people in front.
+  float open = smoothstep(0.9, 1.75, p.y);
+  vLight *= 0.08 + 0.92 * open * open;
+  vec2 bd = (iPlace.xz - uStageBox.xy) / uStageBox.z;
+  vLight += uAmbient * 0.8 * open / (1.0 + 2.5 * dot(bd, bd));
+  int part = int(aInfo.x + 0.5);
+  vec3 skin = mix(vec3(0.42, 0.24, 0.16), vec3(0.09, 0.045, 0.028), iLook.w);
+  float hr = fract(s * 11.0);
+  vCol = part == 0 ? skin : part == 1 ? shirt(iLook.z) : part == 2 ? vec3(0.03, 0.035, 0.05) : part == 3 ? mix(vec3(0.03, 0.022, 0.018), vec3(0.16, 0.09, 0.035), step(0.75, hr) * hr) : vec3(0.01);
+  vPhone = part == 4 ? 1.0 : 0.0;
+  gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
+}`;
+const FRAG = /* glsl */ `
+varying vec3 vN, vCol, vLight, vDir, vW;
+varying float vPhone;
+uniform float uClipY;
+uniform vec3 uFogColor;
+void main() {
+  if (vW.y < uClipY) discard;
+  vec3 N = normalize(vN), V = normalize(cameraPosition - vW);
+  float focus = min(length(vDir), 1.0); vec3 L = vDir / max(length(vDir), 1e-3);
+  float nl = dot(N, L), wrap = max(nl * 0.8 + 0.2, 0.0) * focus + (0.25 + 0.15 * N.y) * (1.0 - focus);
+  // Hair and fabric glow at the edge when lit from behind: this draws the silhouettes.
+  float rim = pow(1.0 - max(dot(N, V), 0.0), 2.2) * smoothstep(-0.2, 0.6, nl) * max(dot(-V, L), 0.0);
+  vec3 c = vCol * vLight * wrap * 0.3183 + vLight * rim * 0.26 * (vCol + 0.08);
+  c += vPhone * vec3(0.07, 0.085, 0.11) * max(dot(N, V), 0.0) * step(0.0, V.z);
+  gl_FragColor = vec4(c, 1.0);
+}`;
+
+export class Crowd {
+  readonly group = new THREE.Group();
+  readonly mapTarget = new THREE.WebGLRenderTarget(MAP, MAP, { count: 2, type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter });
+  readonly mapMaterial: THREE.ShaderMaterial;
+  count = 0;
+  private material: THREE.ShaderMaterial;
+  private people: { place: Float32Array; look: Float32Array; levels: THREE.InstancedBufferGeometry[] }[] = [];
+  private sortedAt = new THREE.Vector3(1e9, 0, 0);
+  private sortedDir = new THREE.Vector3();
+  private rect = new THREE.Vector4(-40, 0, 40, 80);
+  private slope = new THREE.Vector2();
+  private static shapes: THREE.BufferGeometry[][] | null = null;
+
+  constructor(shared: Uniforms) {
+    this.mapMaterial = new THREE.ShaderMaterial({ uniforms: { ...shared, uMapRect: { value: this.rect }, uMapY: { value: this.slope } }, glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VERT.replace('varying', 'out'), fragmentShader: MAP_FRAG.replace(/varying/g, 'in').replace('gl_FragColor', 'oLight').replace('layout(location = 1)', 'layout(location = 0) out highp vec4 oLight;\nlayout(location = 1)'), depthTest: false, depthWrite: false });
+    const u = { ...shared, uMapRect: { value: this.rect }, uCrowdLight: { value: this.mapTarget.textures[0] }, uCrowdDir: { value: this.mapTarget.textures[1] } };
+    this.material = new THREE.ShaderMaterial({ uniforms: u, vertexShader: VERT, fragmentShader: FRAG });
+  }
+
+  /** Fills the zones, skipping any spot for which `blocked` is true. */
+  build(zones: CrowdZone[], blocked: (x: number, z: number) => boolean) {
+    this.group.clear();
+    const shapes = (Crowd.shapes ??= CROWD_POSES.map((p) => DETAIL.map((d) => personGeometry(p, d.cell))));
+    const place: number[][] = shapes.map(() => []), look: number[][] = shapes.map(() => []);
+    this.count = 0;
+    let n = 0;
+    const b = [1e9, 1e9, -1e9, -1e9];
+    for (const z of zones) {
+      b[0] = Math.min(b[0], z.x0); b[1] = Math.min(b[1], z.z0); b[2] = Math.max(b[2], z.x1); b[3] = Math.max(b[3], z.z1);
+      let row = 0;
+      for (let pz = z.z0; pz < z.z1; pz += z.gap * 0.95, row++) for (let px = z.x0 + (row % 2) * z.gap * 0.5; px < z.x1; px += z.gap) {
+        n++;
+        // The back of the field thins out, and gaps are never regular.
+        const depth = (pz - z.z0) / Math.max(1, z.z1 - z.z0);
+        if (hash(n, 1) < (z.rake ? 0.1 : 0.04 + 0.45 * depth * depth)) continue;
+        const x = px + (hash(n, 2) - 0.5) * z.gap * 0.75, zz = pz + (hash(n, 3) - 0.5) * z.gap * (z.rake ? 0.1 : 0.75);
+        if (blocked(x, zz)) continue;
+        const r = hash(n, 4), pose = r < 0.3 ? 0 : r < 0.5 ? 1 : r < 0.64 ? 2 : r < 0.7 ? 3 : r < 0.79 ? 4 : r < 0.92 ? 5 : 6;
+        const yaw = z.face ? Math.atan2(z.face[0] - x, z.face[1] - zz) : Math.PI + Math.atan2(x * 0.45, zz + 14);
+        place[pose].push(x, z.y + (z.rake ? Math.floor(pz - z.z0) * z.rake : 0), zz, yaw + (hash(n, 5) - 0.5) * 0.6);
+        look[pose].push(hash(n, 6), 0.9 + 0.17 * hash(n, 7), hash(n, 8), hash(n, 9) ** 1.6);
+        this.count++;
+      }
+    }
+    this.rect.set(b[0] - 1, b[1] - 1, b[2] + 1, b[3] + 1);
+    this.slope.set(zones[0]?.y ?? 0, zones[0]?.rake ?? 0);
+    this.people = [];
+    place.forEach((p, i) => {
+      if (!p.length) return;
+      const make = (g: THREE.BufferGeometry) => {
+        const ig = new THREE.InstancedBufferGeometry();
+        ig.index = g.index;
+        for (const k of ['position', 'normal', 'aInfo']) ig.setAttribute(k, g.getAttribute(k));
+        for (const k of ['iPlace', 'iLook']) ig.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(p.length), 4));
+        const m = new THREE.Mesh(ig, this.material);
+        m.frustumCulled = false;
+        this.group.add(m);
+        return ig;
+      };
+      this.people.push({ place: new Float32Array(p), look: new Float32Array(look[i]), levels: shapes[i].map(make) });
+    });
+    this.sortedAt.set(1e9, 0, 0);
+  }
+
+  /** Picks a body detail by distance and drops people behind the camera. Redone when the view really changes. */
+  updateDetail(cam: THREE.PerspectiveCamera) {
+    const p0 = cam.position, d = cam.getWorldDirection(new THREE.Vector3());
+    if (this.sortedAt.distanceToSquared(p0) < 1 && this.sortedDir.dot(d) > 0.998) return;
+    this.sortedAt.copy(p0);
+    this.sortedDir.copy(d);
+    // Half the horizontal view plus a margin for what can change before the next sort.
+    const half = Math.min(3, Math.atan(Math.tan((cam.fov * Math.PI) / 360) * cam.aspect) + 0.14), steep = Math.abs(d.y) > 0.6, fl = Math.hypot(d.x, d.z) || 1;
+    for (const p of this.people) {
+      const n = p.levels.map(() => 0);
+      for (let i = 0; i < p.place.length; i += 4) {
+        const x = p.place[i] - p0.x, z = p.place[i + 2] - p0.z, dist = Math.hypot(x, z);
+        if (!steep && dist > 3 && (x * d.x + z * d.z) / (dist * fl) < Math.cos(half)) continue;
+        const lv = DETAIL.findIndex((q) => dist < q.to), g = p.levels[lv], k = n[lv]++ * 4;
+        for (let c = 0; c < 4; c++) { (g.getAttribute('iPlace').array as Float32Array)[k + c] = p.place[i + c]; (g.getAttribute('iLook').array as Float32Array)[k + c] = p.look[i + c]; }
+      }
+      p.levels.forEach((g, i) => { g.instanceCount = n[i]; g.getAttribute('iPlace').needsUpdate = true; g.getAttribute('iLook').needsUpdate = true; });
+    }
+  }
+}

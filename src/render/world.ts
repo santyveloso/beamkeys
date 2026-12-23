@@ -1,0 +1,311 @@
+/** Turns the list of stage items into instanced meshes, and moves the heads every frame. */
+import * as THREE from 'three';
+import { hash } from '../core/math';
+import type { Mixer } from '../core/mixer';
+import { paletteColor } from '../core/palettes';
+import type { Item, RGB } from '../core/types';
+import type { Venue } from '../stages';
+import { alongTruss, quatOf } from '../stages/kit';
+import { FINISH, ModelBuilder } from './builder';
+import { createLitMaterial, type Uniforms } from './lit';
+import * as M from './models';
+import { personGeometry } from './people';
+import { createScreenMaterial } from './visuals';
+
+const geo = new Map<string, THREE.BufferGeometry>();
+const shape = (key: string, make: () => THREE.BufferGeometry) => { let g = geo.get(key); if (!g) geo.set(key, (g = make())); return g; };
+
+interface HeadSlot { light: number; mount: THREE.Quaternion; inv: THREE.Quaternion; pos: THREE.Vector3; pan: number; yoke: THREE.InstancedMesh; body: THREE.InstancedMesh; slot: number }
+
+export class World {
+  /** Opaque objects; `casters` is the simple subset that throws shadows. */
+  readonly solids = new THREE.Scene();
+  readonly casters = new THREE.Group();
+  readonly screens: { item: Item; mesh: THREE.Mesh; material: THREE.ShaderMaterial }[] = [];
+  /** World position and direction of every lens, by light index (xyz each). */
+  lensPos = new Float32Array(0);
+  lensDir = new Float32Array(0);
+  private lit: THREE.ShaderMaterial;
+  private glowing: THREE.ShaderMaterial;
+  private mirror: THREE.ShaderMaterial;
+  private heads: HeadSlot[] = [];
+  private panels: { light: number; mesh: THREE.InstancedMesh; slot: number }[] = [];
+  private dynamic: THREE.InstancedMesh[] = [];
+  private dj: THREE.Mesh | null = null;
+  private djBase = new THREE.Vector3();
+  private root = new THREE.Group();
+  private strips: { mesh: THREE.InstancedMesh; at: number[] } | null = null;
+  private media = new Map<string, THREE.Texture>();
+
+  constructor(private shared: Uniforms) {
+    this.lit = createLitMaterial(shared);
+    this.glowing = createLitMaterial(shared, { emissive: true });
+    this.mirror = createLitMaterial(shared, { mirror: true });
+    this.solids.add(this.root, this.casters);
+    this.solids.matrixWorldAutoUpdate = true;
+  }
+
+  private instanced(g: THREE.BufferGeometry, n: number, mat: THREE.Material, parent: THREE.Object3D = this.root) {
+    if ((mat as THREE.ShaderMaterial).defines?.EMISSIVE !== undefined) {
+      // Each instanced mesh needs its own emission colours, so it gets a light copy of the geometry.
+      const c = new THREE.BufferGeometry();
+      for (const k of Object.keys(g.attributes)) c.setAttribute(k, g.getAttribute(k));
+      c.setAttribute('iEmit', new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
+      g = c;
+    }
+    const m = new THREE.InstancedMesh(g, mat, n);
+    m.frustumCulled = false;
+    parent.add(m);
+    return m;
+  }
+
+  build(items: readonly Item[], venue: Venue, mixer: Mixer) {
+    for (const g of [this.root, this.casters]) { g.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); }); g.clear(); }
+    this.screens.length = 0;
+    this.heads = [];
+    this.panels = [];
+    this.dynamic = [];
+    this.dj = null;
+    const mat = new THREE.Matrix4(), pos = new THREE.Vector3(), quat = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
+    const by = (k: Item['kind'], content?: string) => items.filter((i) => i.kind === k && (content === undefined || i.content === content));
+    const place = (list: Item[], g: THREE.BufferGeometry, parent: THREE.Object3D = this.root, scale?: (i: Item) => [number, number, number]) => {
+      if (!list.length) return null;
+      const m = this.instanced(g, list.length, this.lit, parent);
+      list.forEach((i, n) => m.setMatrixAt(n, mat.compose(pos.set(...i.p), quatOf(i.r, quat), scale ? new THREE.Vector3(...scale(i)) : one)));
+      return m;
+    };
+
+    // Truss: one instance per metre, following the curve.
+    const metres: THREE.Matrix4[] = [];
+    for (const t of by('truss')) {
+      const n = Math.max(1, Math.round(t.s[0] / (t.s[2] * 1.7))), w = t.s[2] / 0.5;
+      for (let i = 0; i < n; i++) { alongTruss(t, (i + 0.5) / n, pos, quat); metres.push(new THREE.Matrix4().compose(pos, quat, new THREE.Vector3((t.s[0] / n) * 1.02, w, w))); }
+    }
+    if (metres.length) { const m = this.instanced(shape('truss', () => M.trussSegment(0.5, FINISH.darkAlu)), metres.length, this.lit); metres.forEach((x, i) => m.setMatrixAt(i, x)); }
+
+    // LED tape along the inside of the main trusses: it draws the silhouette of the stage at night.
+    const tape: THREE.Matrix4[] = [], at: number[] = [];
+    for (const t of by('truss', 'led')) {
+      const n = Math.max(1, Math.round(t.s[0] / 0.5)), h = t.s[2] / 2 + 0.02;
+      for (let i = 0; i < n; i++) for (const z of [-h, h]) { alongTruss(t, (i + 0.5) / n, pos, quat); pos.add(new THREE.Vector3(0, -h, z).applyQuaternion(quat)); tape.push(new THREE.Matrix4().compose(pos, quat, new THREE.Vector3((t.s[0] / n) * 0.92, 0.035, 0.035))); at.push((i + 0.5) / n + Math.abs(t.p[0]) * 0.05); }
+    }
+    this.strips = null;
+    if (tape.length) { const m = this.instanced(shape('tape', () => M.panel({ c: 0.02, rough: 0.5, metal: 0, emit: 1 })), tape.length, this.glowing); tape.forEach((x, i) => m.setMatrixAt(i, x)); this.strips = { mesh: m, at }; }
+
+    const cube = shape('cube', () => M.panel({ c: 0.024, rough: 0.6, metal: 0 }));
+    place(by('deck'), cube, this.casters, (i) => i.s);
+    place(by('wall'), shape('concrete', () => M.panel({ c: 0.16, rough: 0.85, metal: 0 })), this.casters, (i) => i.s);
+    place(by('booth'), shape('booth', M.booth), this.casters, (i) => [i.s[0], 1, 1]);
+    place(by('screen'), shape('housing', () => M.panel({ c: 0.02, rough: 0.6, metal: 0.3 })), this.casters, (i) => [i.s[0] + 0.05, i.s[1] + 0.05, i.s[2]]);
+    for (const i of by('screen')) {
+      const material = createScreenMaterial(this.shared), mesh = new THREE.Mesh(shape('plane', () => new THREE.PlaneGeometry(1, 1)), material);
+      quatOf(i.r, mesh.quaternion);
+      mesh.position.set(...i.p).add(new THREE.Vector3(0, 0, i.s[2] / 2 + 0.03).applyQuaternion(mesh.quaternion));
+      mesh.scale.set(i.s[0], i.s[1], 1);
+      material.uniforms.uMeters.value.set(i.s[0], i.s[1]);
+      const tex = i.content?.startsWith('media:') ? this.media.get(i.content) : undefined;
+      if (tex) { material.uniforms.uMedia.value = tex; material.uniforms.uUseMedia.value = 1; }
+      this.root.add(mesh);
+      this.screens.push({ item: i, mesh, material });
+    }
+    this.mapScreens();
+
+    // Line arrays curve like a banana: every cabinet leans a little more than the one above.
+    const cabs: THREE.Matrix4[] = [];
+    for (const s of by('speaker', 'array')) {
+      const p = new THREE.Vector3(...s.p), q = quatOf(s.r).clone();
+      for (let n = 0; n < s.s[0]; n++) {
+        cabs.push(new THREE.Matrix4().compose(p, q, one));
+        p.add(new THREE.Vector3(0, -0.36, 0).applyQuaternion(q));
+        q.multiply(quat.setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.006 + n * 0.0035));
+      }
+    }
+    if (cabs.length) { const m = this.instanced(shape('cab', M.lineArrayCabinet), cabs.length, this.lit); cabs.forEach((x, i) => m.setMatrixAt(i, x)); }
+    const subs: Item[] = [];
+    for (const s of by('speaker', 'sub')) for (let n = 0; n < s.s[1]; n++) subs.push({ ...s, p: [s.p[0], s.p[1] + n * 0.63, s.p[2]] });
+    place(subs, shape('sub', M.subCabinet), this.casters);
+    const fence: Item[] = [];
+    for (const b of by('barrier')) {
+      const n = Math.max(1, Math.round(b.s[0])), q = quatOf(b.r).clone();
+      for (let i = 0; i < n; i++) { pos.set(i - (n - 1) / 2, 0, 0).applyQuaternion(q); fence.push({ ...b, p: [b.p[0] + pos.x, b.p[1] + pos.y, b.p[2] + pos.z] }); }
+    }
+    place(fence, shape('barrier', M.barrier));
+    for (const k of ['flame', 'co2', 'spark', 'confetti', 'firework'] as const) place(by(k), shape(k, () => M.sfxMachine(k)));
+
+    this.buildLights(mixer);
+    const b = by('booth')[0];
+    if (b) {
+      this.dj = new THREE.Mesh(shape('dj', djGeometry), this.lit);
+      this.djBase.set(0, -0.02, -0.72).applyQuaternion(quatOf(b.r, quat)).add(pos.set(...b.p));
+      this.dj.quaternion.copy(quat);
+      this.casters.add(this.dj);
+    }
+    this.buildVenue(venue);
+  }
+
+  private buildLights(mixer: Mixer) {
+    const n = mixer.items.length, m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
+    this.lensPos = new Float32Array(n * 3);
+    this.lensDir = new Float32Array(n * 3);
+    for (const wash of [false, true]) {
+      const list = mixer.items.map((it, light) => ({ it, light })).filter(({ it }) => (wash ? it.kind === 'wash' : it.kind === 'beam' || it.kind === 'spot'));
+      if (!list.length) continue;
+      const base = this.instanced(shape('base', M.headBase), list.length, this.lit), yoke = this.instanced(shape('yoke', M.headYoke), list.length, this.lit);
+      const body = this.instanced(shape(wash ? 'wash' : 'head', () => M.headBody(wash)), list.length, this.glowing);
+      this.dynamic.push(yoke, body);
+      list.forEach(({ it, light }, slot) => {
+        const mount = quatOf(it.r).clone(), pos = new THREE.Vector3(...it.p);
+        base.setMatrixAt(slot, m.compose(pos, mount, one));
+        this.heads.push({ light, mount, inv: mount.clone().invert(), pos, pan: 0, yoke, body, slot });
+      });
+    }
+    for (const [kind, make] of [['strobe', M.strobe], ['blinder', M.blinder], ['laser', M.laserBox]] as const) {
+      const list = mixer.items.map((it, light) => ({ it, light })).filter(({ it }) => it.kind === kind);
+      if (!list.length) continue;
+      const mesh = this.instanced(shape(kind, make), list.length, this.glowing);
+      this.dynamic.push(mesh);
+      list.forEach(({ it, light }, slot) => {
+        const aim = it.aim ?? [0, 0];
+        q.setFromEuler(new THREE.Euler((-aim[1] * Math.PI) / 180, (aim[0] * Math.PI) / 180, 0, 'YXZ'));
+        q.premultiply(quatOf(it.r));
+        mesh.setMatrixAt(slot, m.compose(p.set(...it.p), q, one));
+        const d = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+        this.lensPos.set([it.p[0] + d.x * 0.1, it.p[1] + d.y * 0.1, it.p[2] + d.z * 0.1], light * 3);
+        this.lensDir.set([d.x, d.y, d.z], light * 3);
+        this.panels.push({ light, mesh, slot });
+      });
+    }
+  }
+
+  /** Ground, sky line and rooms: everything that belongs to the place, not to the show. */
+  private buildVenue(v: Venue) {
+    const flat = (x0: number, z0: number, x1: number, z1: number, y: number, c: number | [number, number, number], rough: number, mat: THREE.Material) => {
+      const g = new ModelBuilder().add(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, y, (z0 + z1) / 2), { c, rough, metal: 0 }).build();
+      const m = new THREE.Mesh(g, mat);
+      this.root.add(m);
+    };
+    const [x0, z0, x1, z1] = v.mirror.rect;
+    flat(x0, z0, x1, z1, v.mirror.y + 0.004, 0.018, 0.42, this.mirror);
+    if (v.ground === 'field') flat(-240, -160, 240, 200, 0, [0.028, 0.032, 0.017], 0.95, this.lit);
+    else if (v.mirror.y > 0) flat(-60, -40, 60, 90, 0, 0.05, 0.55, this.lit);
+    const b = new ModelBuilder();
+    const r = v.room;
+    if (!r) {
+      // Distant tree line and two delay towers in the field.
+      for (let i = 0; i < 90; i++) {
+        const a = -0.35 + (i / 89) * (Math.PI + 0.7), R = 120 + hash(i, 1) * 18, h = 7 + hash(i, 2) * 9;
+        b.add(new THREE.IcosahedronGeometry(1, 1), { c: [0.008, 0.013, 0.008], rough: 1, metal: 0 }, [Math.cos(a) * R, h * 0.4, 14 - Math.sin(a) * R], [0, hash(i, 3) * 6, 0], [6 + hash(i, 4) * 6, h, 6]);
+      }
+      for (const s of [-1, 1]) {
+        for (const dx of [-1, 1]) for (const dz of [-1, 1]) b.tube([s * 23 + dx, 0, 33 + dz], [s * 23 + dx, 10, 33 + dz], 0.05, FINISH.alu);
+        for (let y = 1; y < 10; y += 2) for (const d of [-1, 1]) b.tube([s * 23 - 1, y, 33 + d], [s * 23 + 1, y + 2, 33 + d], 0.03, FINISH.alu).tube([s * 23 + d, y, 32], [s * 23 + d, y + 2, 34], 0.03, FINISH.alu);
+        for (let n = 0; n < 8; n++) b.box(1.3, 0.34, 0.55, FINISH.black, [s * 23, 9.6 - n * 0.36, 34.4], [0.02 * n, 0, 0]);
+      }
+    } else if (r.style === 'arena') {
+      const seat = { c: 0.045, rough: 0.8, metal: 0 } as const, wall = { c: 0.05, rough: 0.9, metal: 0 } as const;
+      b.add(new THREE.BoxGeometry(2 * r.half, 0.4, r.front - r.back), wall, [0, r.height + 0.2, (r.front + r.back) / 2]);
+      for (const s of [-1, 1]) {
+        b.add(new THREE.BoxGeometry(0.4, r.height, r.front - r.back), wall, [s * r.half, r.height / 2, (r.front + r.back) / 2]);
+        for (let i = 0; i < 20; i++) b.add(new THREE.BoxGeometry(0.82, 2.1 + i * 0.5, 52), seat, [s * (19.9 + i * 0.82), (2.1 + i * 0.5) / 2, 20.5]);
+        b.add(new THREE.BoxGeometry(0.25, 1.05, 52), wall, [s * 19.35, 2.6, 20.5]);
+      }
+      for (let i = 0; i < 18; i++) b.add(new THREE.BoxGeometry(68, 2.1 + i * 0.5, 0.95), seat, [0, (2.1 + i * 0.5) / 2, 48.8 + i * 0.95]);
+      b.add(new THREE.BoxGeometry(2 * r.half, r.height, 0.4), wall, [0, r.height / 2, r.back]).add(new THREE.BoxGeometry(2 * r.half, r.height, 0.4), wall, [0, r.height / 2, r.front]);
+      for (let z = r.back + 4; z < r.front; z += 7) {
+        b.box(2 * r.half, 0.35, 0.3, FINISH.darkAlu, [0, r.height - 0.4, z]).box(2 * r.half, 0.3, 0.3, FINISH.darkAlu, [0, r.height - 2.2, z]);
+        for (let x = -r.half + 2; x < r.half; x += 4) b.tube([x, r.height - 2.2, z], [x + 2, r.height - 0.4, z], 0.07, FINISH.darkAlu).tube([x + 2, r.height - 0.4, z], [x + 4, r.height - 2.2, z], 0.07, FINISH.darkAlu);
+      }
+    } else {
+      const con = { c: 0.13, rough: 0.82, metal: 0 } as const, L = r.front - r.back, mid = (r.front + r.back) / 2;
+      b.add(new THREE.BoxGeometry(2 * r.half, 0.3, L), con, [0, r.height + 0.15, mid]);
+      for (const s of [-1, 1]) {
+        b.add(new THREE.BoxGeometry(0.3, r.height, L), con, [s * r.half, r.height / 2, mid]);
+        for (let z = r.back + 4; z < r.front; z += 6) b.box(0.55, r.height, 0.55, con, [s * (r.half - 1.4), r.height / 2, z], undefined, 0.03);
+        b.tube([s * (r.half - 0.7), r.height - 0.6, r.back], [s * (r.half - 0.7), r.height - 0.6, r.front], 0.3, FINISH.alu, 18);
+        for (let z = r.back + 1; z < r.front; z += 1.5) b.add(new THREE.TorusGeometry(0.31, 0.02, 5, 18), FINISH.alu, [s * (r.half - 0.7), r.height - 0.6, z]);
+        b.tube([s * 2.3, r.height - 0.12, r.back], [s * 2.3, r.height - 0.12, r.front], 0.04, FINISH.darkAlu, 8);
+      }
+      for (let z = r.back + 4; z < r.front; z += 6) b.box(2 * r.half, 0.42, 0.45, con, [0, r.height - 0.21, z], undefined, 0.03);
+      b.add(new THREE.BoxGeometry(2 * r.half, r.height, 0.3), con, [0, r.height / 2, r.back]).add(new THREE.BoxGeometry(2 * r.half, r.height, 0.3), con, [0, r.height / 2, r.front]);
+    }
+    const shell = new THREE.Mesh(b.build(), this.lit);
+    shell.frustumCulled = false;
+    this.root.add(shell);
+  }
+
+  setMedia(key: string, tex: THREE.Texture) { this.media.get(key)?.dispose(); this.media.set(key, tex); }
+
+  /** Cuts one continuous picture across all "show" screens, by their real positions. */
+  private mapScreens() {
+    const show = this.screens.filter((s) => s.item.group === 'screens');
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const { item: i } of show) { x0 = Math.min(x0, i.p[0] - i.s[0] / 2); x1 = Math.max(x1, i.p[0] + i.s[0] / 2); y0 = Math.min(y0, i.p[1] - i.s[1] / 2); y1 = Math.max(y1, i.p[1] + i.s[1] / 2); }
+    const w = Math.max(x1 - x0, (y1 - y0) * 2, 1), h = w / 2, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    for (const s of this.screens) {
+      const i = s.item, r = s.material.uniforms.uRect.value as THREE.Vector4;
+      if (i.group === 'screens') r.set((i.p[0] - i.s[0] / 2 - cx) / w + 0.5, (i.p[1] - i.s[1] / 2 - cy) / h + 0.5, (i.p[0] + i.s[0] / 2 - cx) / w + 0.5, (i.p[1] + i.s[1] / 2 - cy) / h + 0.5);
+      else { const a = i.s[0] / i.s[1], vh = Math.min(1, 2 / a), vw = Math.min(1, a / 2); r.set(0.5 - vw / 2, 0.5 - vh / 2, 0.5 + vw / 2, 0.5 + vh / 2); }
+    }
+  }
+
+  /** Strips breathe at rest and carry a wave of light along the ribs on every beat. */
+  private updateStrips(mixer: Mixer, beat: number, ambience: number) {
+    if (!this.strips) return;
+    const a = this.strips.mesh.geometry.getAttribute('iEmit') as THREE.InstancedBufferAttribute, c: RGB = [0, 0, 0];
+    this.strips.at.forEach((t, i) => {
+      const x = t * 0.8 - beat * 0.5, w = Math.exp(-(1 - (x - Math.floor(x))) * 5), l = mixer.gate * (0.1 + 0.16 * mixer.energy + 1.5 * mixer.energy * w);
+      paletteColor(ambience, t * 0.3 + beat * 0.02, c);
+      a.setXYZ(i, c[0] * l, c[1] * l, c[2] * l);
+    });
+    a.needsUpdate = true;
+  }
+
+  update(mixer: Mixer, beat: number, ambience: number) {
+    this.updateStrips(mixer, beat, ambience);
+    const d = new THREE.Vector3(), q = new THREE.Quaternion(), qt = new THREE.Quaternion(), m = new THREE.Matrix4(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+    const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
+    for (const h of this.heads) {
+      const i = h.light, cp = Math.cos(mixer.pitch[i]);
+      d.set(Math.sin(mixer.yaw[i]) * cp, Math.sin(mixer.pitch[i]), Math.cos(mixer.yaw[i]) * cp);
+      this.lensDir.set([d.x, d.y, d.z], i * 3);
+      // Motor angles: pan around the mount, tilt from straight down. Of the two solutions, take the nearer pan.
+      d.applyQuaternion(h.inv);
+      let tilt = Math.acos(Math.min(1, Math.max(-1, -d.y))), pan = Math.atan2(d.x, d.z);
+      const turn = (a: number) => a - Math.round((a - h.pan) / (2 * Math.PI)) * 2 * Math.PI;
+      pan = turn(pan);
+      const other = turn(pan + Math.PI);
+      if (Math.abs(other - h.pan) < Math.abs(pan - h.pan)) { pan = other; tilt = -tilt; }
+      h.pan = pan;
+      q.setFromAxisAngle(Y, pan).premultiply(h.mount);
+      h.yoke.setMatrixAt(h.slot, m.compose(h.pos, q, one));
+      p.set(0, -M.HEAD_DROP, 0).applyQuaternion(h.mount).add(h.pos);
+      q.multiply(qt.setFromAxisAngle(X, Math.PI / 2 - tilt));
+      h.body.setMatrixAt(h.slot, m.compose(p, q, one));
+      const o = i * 3;
+      this.lensPos[o] = p.x + this.lensDir[o] * M.LENS_AHEAD; this.lensPos[o + 1] = p.y + this.lensDir[o + 1] * M.LENS_AHEAD; this.lensPos[o + 2] = p.z + this.lensDir[o + 2] * M.LENS_AHEAD;
+      this.emit(h.body, h.slot, mixer, i, 9);
+    }
+    for (const s of this.panels) this.emit(s.mesh, s.slot, mixer, s.light, 11);
+    for (const m2 of this.dynamic) { m2.instanceMatrix.needsUpdate = true; const e = m2.geometry.getAttribute('iEmit'); if (e) e.needsUpdate = true; }
+    if (this.dj) {
+      const b = Math.abs(Math.sin(Math.PI * beat));
+      this.dj.position.copy(this.djBase).add(p.set(Math.sin(beat * 0.8) * 0.05, -b * 0.035 * (0.4 + mixer.energy), 0));
+      this.dj.rotation.x = 0.06 + b * 0.05 * mixer.energy;
+    }
+  }
+  private emit(mesh: THREE.InstancedMesh, slot: number, mixer: Mixer, i: number, gain: number) {
+    const a = mesh.geometry.getAttribute('iEmit') as THREE.InstancedBufferAttribute, l = mixer.level[i] ** 2 * gain;
+    a.setXYZ(slot, mixer.color[i * 3] * l + 0.004, mixer.color[i * 3 + 1] * l + 0.004, mixer.color[i * 3 + 2] * l + 0.004);
+  }
+}
+
+/** The DJ uses the crowd's body generator with the ordinary surface material. */
+function djGeometry() {
+  const g = personGeometry('dj', 0.03).toNonIndexed(), n = g.getAttribute('position').count, info = g.getAttribute('aInfo');
+  const albedo = new Float32Array(n * 3), surface = new Float32Array(n * 3), tone = [[0.3, 0.17, 0.11], [0.02, 0.02, 0.022], [0.015, 0.015, 0.02], [0.02, 0.013, 0.01], [0, 0, 0]];
+  for (let i = 0; i < n; i++) { albedo.set(tone[Math.round(info.getX(i))], i * 3); surface.set([0.75, 0, 0], i * 3); }
+  g.setAttribute('aAlbedo', new THREE.BufferAttribute(albedo, 3));
+  g.setAttribute('aSurface', new THREE.BufferAttribute(surface, 3));
+  g.deleteAttribute('aInfo');
+  return g;
+}

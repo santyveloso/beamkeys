@@ -1,0 +1,29 @@
+// Usage: node tools/shots.mjs out-prefix '[{"stage":"festival","cam":"crowd","keys":["KeyQ"],"t":3,"name":"tornado"}]' [w] [h]
+import { createServer } from 'vite';
+import { launch } from './browser.mjs';
+const [prefix, json, w = '1920', h = '1080'] = process.argv.slice(2);
+const server = await createServer({ server: { port: 5198, host: '127.0.0.1' }, logLevel: 'error' });
+await server.listen();
+const browser = await launch(['--hide-scrollbars']);
+try {
+  const page = await browser.newPage();
+  await page.setViewport({ width: +w, height: +h });
+  const seen = new Set();
+  page.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 1500)));
+  page.on('console', (m) => { const t = m.text(); if (['error', 'warn'].includes(m.type()) && !seen.has(t)) { seen.add(t); console.log(m.type(), t.slice(0, 1800)); } });
+  let stage = '';
+  for (const s of JSON.parse(json)) {
+    if (s.stage !== stage || s.fresh) { stage = s.stage; await page.goto(`http://127.0.0.1:5198/lab.html?stage=${stage}&w=${w}&h=${h}${s.slice ? '&slice' : ''}`); await page.waitForFunction('window.lab', { timeout: 60000 }); }
+    const info = await page.evaluate((s) => {
+      const { lab } = window; lab.show.allUp(); lab.cam(s.cam ?? 'crowd'); if (s.amb !== undefined) lab.show.ambience = s.amb;
+      if (s.pos) { lab.show.engine.rig.manual = true; const c = lab.show.engine.rig.camera; c.position.set(...s.pos); c.fov = s.fov ?? 40; c.lookAt(...s.look); c.updateProjectionMatrix(); } else lab.show.engine.rig.manual = false;
+      lab.run(1.2); lab.keys(s.keys ?? []); lab.run(s.t ?? 2); lab.finish();
+      const e = lab.show.engine; return { calls: e.renderer.info.render.calls, tris: e.renderer.info.render.triangles, crowd: e.crowd.count, lights: lab.show.mixer.lights.length, overflow: e.field.overflow };
+    }, s);
+    // The buffer is read in the same task as the draw, so it is never blank.
+    const data = await page.evaluate(() => { window.lab.run(1 / 60); return document.getElementById('c').toDataURL('image/png'); });
+    const { writeFileSync } = await import('node:fs');
+    writeFileSync(`${prefix}${s.name}.png`, Buffer.from(data.split(',')[1], 'base64'));
+    console.log(s.name, JSON.stringify(info));
+  }
+} finally { await browser.close(); await server.close(); }

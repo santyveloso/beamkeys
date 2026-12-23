@@ -1,0 +1,115 @@
+/** GLSL shared by every material: the light list, the light grid, screens as area lights and noise. */
+export const MAX_LIGHTS = 254;
+export const MAX_POINTS = 24;
+export const MAX_SCREENS = 12;
+/** Light grid: cells across X and Z, height slabs, and lights per cell (4 per texel). */
+export const GRID = 48;
+export const SLABS = 8;
+export const CELL_TEXELS = 8;
+
+export const LIGHTS_GLSL = /* glsl */ `
+precision highp sampler3D;
+uniform sampler2D uLights;      // 4 texels per light
+uniform sampler2D uGrid;        // light indices per cell, 255 = end
+uniform vec4 uGridBounds;       // min x, min z, cells per metre x, z
+uniform float uSlabHeight;
+uniform vec4 uPoint[${MAX_POINTS}];     // position, soft radius
+uniform vec3 uPointColor[${MAX_POINTS}];
+uniform int uPointCount;
+uniform vec4 uScreenPos[${MAX_SCREENS}];    // centre, area
+uniform vec4 uScreenDir[${MAX_SCREENS}];    // normal, brightness
+uniform vec4 uScreenUv[${MAX_SCREENS}];     // centre u, v
+uniform int uScreenCount;
+uniform sampler2D uVisual;
+uniform sampler3D uNoise;
+uniform float uTime;
+uniform vec3 uAmbient;          // light bounced around the stage by the whole rig
+uniform vec4 uStageBox;         // centre x, z, radius of the lit area, floor height
+
+/** Light pattern across the beam. q = squared radius, 0 at the axis and 1 at the edge. */
+float beamProfile(float q, float soft) {
+  return mix(smoothstep(1.0, 0.5, q), (1.0 - q) * (1.0 - q), soft);
+}
+/** Gobo wheels: 1 spokes, 2 dots, 3 breakup. */
+float goboMask(int g, vec2 p, float a) {
+  if (g == 0) return 1.0;
+  float r = length(p), t = atan(p.y, p.x) + a;
+  if (g == 1) return 1.35 * smoothstep(-0.12, 0.12, cos(t * 5.0) - 0.15);
+  if (g == 2) {
+    float ring = floor(r * 3.0), n = 1.0 + ring * 6.0;
+    vec2 c = vec2(fract(t / 6.2832 * n) - 0.5, fract(r * 3.0) - 0.5);
+    return 1.7 * smoothstep(0.42, 0.3, length(c * vec2(ring < 0.5 ? 0.3 : 1.0, 1.0)));
+  }
+  return 1.5 * smoothstep(-0.1, 0.35, sin(t * 3.0 + r * 7.0) * cos(t * 2.0 - r * 4.0 + 1.0));
+}
+void beamFrame(vec3 d, out vec3 u, out vec3 v) {
+  u = normalize(cross(abs(d.y) < 0.95 ? vec3(0, 1, 0) : vec3(1, 0, 0), d));
+  v = cross(d, u);
+}
+/** Light arriving at P from spotlight i. Returns false when P is outside its cone. */
+bool spotAt(int i, vec3 P, out vec3 L, out vec3 E) {
+  vec4 a = texelFetch(uLights, ivec2(0, i), 0), b = texelFetch(uLights, ivec2(1, i), 0);
+  vec3 d = P - a.xyz;
+  float z = dot(d, b.xyz);
+  if (z < 0.0 || z > b.w) return false;
+  vec4 c = texelFetch(uLights, ivec2(2, i), 0);
+  float zz = z + c.w, R = zz * a.w;
+  vec3 off = d - b.xyz * z;
+  float q = dot(off, off) / (R * R);
+  if (q >= 1.0) return false;
+  vec4 e = texelFetch(uLights, ivec2(3, i), 0);
+  float w = beamProfile(q, e.x);
+  if (e.y > 0.5) { vec3 u, v; beamFrame(b.xyz, u, v); w *= goboMask(int(e.y + 0.5), vec2(dot(off, u), dot(off, v)) / R, e.z); }
+  L = -normalize(d);
+  E = c.rgb * w / (zz * zz);
+  return true;
+}
+/** First texel of the light list for the cell that contains P. */
+ivec2 gridCell(vec3 P) {
+  ivec2 c = ivec2(clamp((P.xz - uGridBounds.xy) * uGridBounds.zw, vec2(0), vec2(${GRID - 1}.0)));
+  int s = int(clamp(P.y / uSlabHeight, 0.0, ${SLABS - 1}.0));
+  return ivec2(c.x * ${CELL_TEXELS}, c.y + s * ${GRID});
+}
+#define FOR_LIGHTS(P, BODY) { ivec2 cell_ = gridCell(P); for (int t_ = 0; t_ < ${CELL_TEXELS}; t_++) { \
+  vec4 ids_ = texelFetch(uGrid, cell_ + ivec2(t_, 0), 0) * 255.0 + 0.5; bool end_ = false; \
+  for (int k_ = 0; k_ < 4; k_++) { int li = int(ids_[k_]); if (li >= 255) { end_ = true; break; } BODY } \
+  if (end_) break; } }
+
+vec3 pointAt(int i, vec3 P, out vec3 L) {
+  vec3 d = uPoint[i].xyz - P;
+  float d2 = dot(d, d);
+  L = d / sqrt(d2 + 1e-4);
+  return uPointColor[i] / (d2 + uPoint[i].w * uPoint[i].w);
+}
+vec3 screenAt(int i, vec3 P, out vec3 L) {
+  vec3 d = uScreenPos[i].xyz - P;
+  float d2 = dot(d, d);
+  L = d / sqrt(d2 + 1e-4);
+  float facing = max(dot(uScreenDir[i].xyz, -L), 0.0);
+  return textureLod(uVisual, uScreenUv[i].xy, 6.0).rgb * uScreenDir[i].w * uScreenPos[i].w * facing / (d2 * 3.14 + uScreenPos[i].w);
+}
+/** Ambient bounce fades with distance from the stage. */
+vec3 ambientAt(vec3 P) {
+  vec2 d = (P.xz - uStageBox.xy) / uStageBox.z;
+  return uAmbient / (1.0 + 2.5 * dot(d, d));
+}
+`;
+
+export const AGX_GLSL = /* glsl */ `
+/** AgX tone curve (Troy Sobotka), minimal fit by Benjamin Wrensch (MIT). Bright colours roll off to white like film. */
+vec3 agx(vec3 c) {
+  const mat3 A = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051, 0.0784335999999992, 0.878468636469772, 0.0784336, 0.0792237451477643, 0.0791661274605434, 0.879142973793104);
+  const mat3 B = mat3(1.19687900512017, -0.0528968517574562, -0.0529716355144438, -0.0980208811401368, 1.15190312990417, -0.0980434501171241, -0.0990297440797205, -0.0989611768448433, 1.15107367264116);
+  vec3 x = clamp((log2(max(A * c, 1e-10)) + 12.47393) / 16.5, 0.0, 1.0), x2 = x * x, x4 = x2 * x2;
+  x = 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
+  // Look: deeper blacks and richer colour than the neutral base.
+  x = pow(max(x, 0.0), vec3(1.32));
+  float l = dot(x, vec3(0.2126, 0.7152, 0.0722));
+  return clamp(B * (l + (x - l) * 1.42), 0.0, 1.0);
+}
+`;
+
+export const FULLSCREEN_VERT = /* glsl */ `
+varying vec2 vUv;
+void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
+`;

@@ -1,0 +1,32 @@
+/** Test bench without UI: scripts drive it to take screenshots, videos and timings. Not part of the build. */
+import { defaultKeyMap } from './core/keymap';
+import type { StageId } from './core/types';
+import { Show } from './show';
+import { VENUES, type CameraId } from './stages';
+import { StageKit } from './stages/kit';
+
+const canvas = document.getElementById('c') as HTMLCanvasElement;
+const q = new URLSearchParams(location.search), id = (q.get('stage') ?? 'festival') as StageId;
+const W = Number(q.get('w') ?? 1920), H = Number(q.get('h') ?? 1080);
+canvas.width = W; canvas.height = H;
+/** Twelve projectors on one truss and nothing else: the smallest scene that has to look right. */
+function slice() {
+  const k = new StageKit(), t = k.truss('ribs', [-9, 11, -4], [9, 11, -4], { bend: 30, width: 0.6, led: true });
+  k.add('deck', 'deck', [0, 1.1, -6], { s: [22, 2.2, 9] });
+  k.add('booth', 'booth', [0, 2.2, -7]);
+  k.hang('beam', 'ribs', t, 12, (p) => [p.x * 2, -8]);
+  k.mirror((s) => { k.add('strobe', 'strobes', [s * 4, 10.2, -4]); k.add('laser', 'lasers', [s * 7, 2.5, -8], { aim: [0, 22] }); });
+  return { id: 'festival' as const, items: k.items };
+}
+const show = new Show(canvas, { version: 1, stage: q.has('slice') ? slice() : VENUES[id].build(), keys: defaultKeyMap(), takes: [], bpm: 126 });
+show.engine.setSize(W, H, 1, 1e9);
+show.engine.rig.cut((q.get('cam') ?? 'crowd') as CameraId);
+const api = {
+  show,
+  /** Advances the show with a fixed step, like a renderer, so results never depend on machine speed. */
+  run(seconds: number, dt = 1 / 60) { for (let t = 0; t < seconds - 1e-6; t += dt) show.frame(dt); },
+  keys(down: string[], up: string[] = []) { up.forEach((c) => show.up(c)); down.forEach((c) => show.down(c)); },
+  cam(c: CameraId) { show.engine.rig.cut(c); },
+  finish() { const gl = show.engine.renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); },
+};
+(window as unknown as { lab: typeof api }).lab = api;

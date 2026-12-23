@@ -1,0 +1,102 @@
+/** Everything after the 3D passes: volume upsample, bloom, automatic exposure and the film finish. */
+import * as THREE from 'three';
+import { AGX_GLSL, FULLSCREEN_VERT } from './glsl';
+
+const HDR = { type: THREE.HalfFloatType, depthBuffer: false } as const;
+const LEVELS = 7;
+const pass = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>, blend = false) =>
+  new THREE.ShaderMaterial({ vertexShader: FULLSCREEN_VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false, ...(blend ? { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor } : {}) });
+
+export class Post {
+  private quad: THREE.Mesh;
+  private scene = new THREE.Scene();
+  private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private mips: THREE.WebGLRenderTarget[] = [];
+  private exposure = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { ...HDR, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }));
+  private flip = 0;
+  readonly upsample = pass(/* glsl */ `
+    varying vec2 vUv; uniform sampler2D uVolume, uDepth, uBlur; uniform vec2 uVolumeSize; uniform vec2 uNearFar; uniform vec3 uFogColor; uniform float uTime, uFog;
+    float lin(float d) { return uNearFar.x * uNearFar.y / (uNearFar.y - d * (uNearFar.y - uNearFar.x)); }
+    void main() {
+      // Bilateral: a half-resolution sample only counts if it lies at a similar depth.
+      float z = lin(texture2D(uDepth, vUv).r);
+      vec2 st = vUv * uVolumeSize - 0.5, b = floor(st), f = st - b; vec4 sum = vec4(0.0); float tot = 0.0;
+      for (int k = 0; k < 4; k++) {
+        vec2 o = vec2(float(k & 1), float(k >> 1)), uv = (b + o + 0.5) / uVolumeSize;
+        float w = mix(1.0 - f.x, f.x, o.x) * mix(1.0 - f.y, f.y, o.y) / (0.02 + abs(lin(texture2D(uDepth, uv).r) - z) / z) + 1e-5;
+        sum += texture2D(uVolume, uv) * w; tot += w;
+      }
+      vec4 v = sum / tot; float fog = 1.0 - exp(-z * uFog);
+      // alpha multiplies the scene behind; rgb is added on top.
+      gl_FragColor = vec4(v.rgb + uFogColor * fog, (1.0 - v.a) * (1.0 - fog * 0.8));
+    }`, { uVolume: { value: null }, uDepth: { value: null }, uBlur: { value: null }, uVolumeSize: { value: new THREE.Vector2() }, uNearFar: { value: new THREE.Vector2() }, uFogColor: { value: new THREE.Vector3() }, uTime: { value: 0 }, uFog: { value: 0.006 } });
+  private down = pass(/* glsl */ `
+    varying vec2 vUv; uniform sampler2D uSrc; uniform vec2 uTexel; uniform float uFirst;
+    vec3 s(vec2 o) { vec3 c = min(texture2D(uSrc, vUv + o * uTexel).rgb, vec3(60.0)); return uFirst > 0.5 ? c / (1.0 + max(c.r, max(c.g, c.b)) * 0.12) : c; }
+    void main() {
+      vec3 a = s(vec2(0)) * 0.125 + (s(vec2(-1, -1)) + s(vec2(1, -1)) + s(vec2(-1, 1)) + s(vec2(1, 1))) * 0.125;
+      a += (s(vec2(-2, 0)) + s(vec2(2, 0)) + s(vec2(0, -2)) + s(vec2(0, 2))) * 0.0625 + (s(vec2(-2, -2)) + s(vec2(2, -2)) + s(vec2(-2, 2)) + s(vec2(2, 2))) * 0.03125;
+      gl_FragColor = vec4(max(a, 0.0), 1.0);
+    }`, { uSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 0 } });
+  private up = pass(/* glsl */ `
+    varying vec2 vUv; uniform sampler2D uSrc; uniform vec2 uTexel; uniform float uGain;
+    vec3 s(float x, float y) { return texture2D(uSrc, vUv + vec2(x, y) * uTexel).rgb; }
+    void main() { gl_FragColor = vec4((s(0., 0.) * 4. + (s(-1., 0.) + s(1., 0.) + s(0., -1.) + s(0., 1.)) * 2. + s(-1., -1.) + s(1., -1.) + s(-1., 1.) + s(1., 1.)) / 16.0 * uGain, 0.0); }`,
+    { uSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uGain: { value: 1 } }, true);
+  private meter = pass(/* glsl */ `
+    uniform sampler2D uSrc, uPrev; uniform float uDt, uReset;
+    void main() {
+      float l = 0.0, m = 0.0; for (int y = 0; y < 6; y++) for (int x = 0; x < 6; x++) { float v = dot(texture2D(uSrc, (vec2(x, y) + 0.5) / 6.0).rgb, vec3(0.2126, 0.7152, 0.0722)); l += log2(v + 0.004); m = max(m, v); }
+      float want = clamp(0.2 / (exp2(l / 36.0) + 0.05 + 0.03 * m), 0.42, 1.7), was = texture2D(uPrev, vec2(0.5)).r;
+      // Like a camera operator: closes fast when it gets bright, opens slowly in the dark.
+      float k = 1.0 - exp(-uDt * (want < was ? 9.0 : 1.6)); gl_FragColor = vec4(uReset > 0.5 ? want : mix(was, want, k));
+    }`, { uSrc: { value: null }, uPrev: { value: null }, uDt: { value: 0.016 }, uReset: { value: 1 } });
+  readonly final = pass(/* glsl */ `
+    ${AGX_GLSL}
+    varying vec2 vUv; uniform sampler2D uScene, uBloom, uWide, uExposure; uniform vec2 uSize; uniform float uTime, uSelect;
+    float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+    void main() {
+      vec2 c = vUv - 0.5; float r2 = dot(c * vec2(1.0, 0.75), c * vec2(1.0, 0.75));
+      // A trace of lateral colour fringing towards the corners.
+      vec2 ca = c * r2 * 0.0045;
+      vec3 col = vec3(texture2D(uScene, vUv + ca).r, texture2D(uScene, vUv).g, texture2D(uScene, vUv - ca).b);
+      col = min(col, vec3(80.0)) + texture2D(uBloom, vUv).rgb * 0.055 + texture2D(uWide, vUv).rgb * 0.05;
+      col *= texture2D(uExposure, vec2(0.5)).r * (1.0 - 0.9 * r2);
+      col = agx(col);
+      float l = dot(col, vec3(0.333)), g = h(gl_FragCoord.xy + fract(uTime * 7.13) * 511.0) - 0.5;
+      gl_FragColor = vec4(col + g * (0.028 * (1.0 - l) + 0.008), 1.0);
+    }`, { uScene: { value: null }, uBloom: { value: null }, uWide: { value: null }, uExposure: { value: null }, uSize: { value: new THREE.Vector2() }, uTime: { value: 0 }, uSelect: { value: 0 } });
+
+  constructor(private r: THREE.WebGLRenderer) {
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+    this.quad.frustumCulled = false;
+    this.scene.add(this.quad);
+  }
+  resize(w: number, h: number) {
+    this.mips.forEach((m) => m.dispose());
+    this.mips = Array.from({ length: LEVELS }, (_, i) => new THREE.WebGLRenderTarget(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1)), HDR));
+    this.final.uniforms.uSize.value.set(w, h);
+    this.meter.uniforms.uReset.value = 1;
+  }
+  draw(material: THREE.Material, target: THREE.WebGLRenderTarget | null) {
+    this.quad.material = material;
+    this.r.setRenderTarget(target);
+    this.r.render(this.scene, this.cam);
+  }
+  resetExposure() { this.meter.uniforms.uReset.value = 1; }
+
+  finish(scene: THREE.WebGLRenderTarget, dt: number, output: THREE.WebGLRenderTarget | null = null) {
+    const d = this.down.uniforms, u = this.up.uniforms;
+    let src = scene;
+    this.mips.forEach((m, i) => { d.uSrc.value = src.texture; d.uTexel.value.set(1 / src.width, 1 / src.height); d.uFirst.value = i === 0 ? 1 : 0; this.draw(this.down, m); src = m; });
+    const e = this.meter.uniforms;
+    e.uSrc.value = this.mips[LEVELS - 1].texture; e.uPrev.value = this.exposure[this.flip].texture; e.uDt.value = dt;
+    this.flip ^= 1;
+    this.draw(this.meter, this.exposure[this.flip]);
+    e.uReset.value = 0;
+    for (let i = LEVELS - 1; i > 0; i--) { const s = this.mips[i]; u.uSrc.value = s.texture; u.uTexel.value.set(1 / s.width, 1 / s.height); u.uGain.value = 0.85; this.draw(this.up, this.mips[i - 1]); }
+    const f = this.final.uniforms;
+    f.uScene.value = scene.texture; f.uBloom.value = this.mips[0].texture; f.uWide.value = this.mips[3].texture; f.uExposure.value = this.exposure[this.flip].texture;
+    this.draw(this.final, output);
+  }
+}

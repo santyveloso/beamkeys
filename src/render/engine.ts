@@ -1,0 +1,432 @@
+/** Owns the WebGL context and the frame: which passes run, in what order, with what light. */
+import * as THREE from 'three';
+import { TAU, clamp, hexToLinear, lerp } from '../core/math';
+import type { Mixer } from '../core/mixer';
+import { AMBIENCES, paletteColor } from '../core/palettes';
+import type { Item, RGB, StageId } from '../core/types';
+import type { Voice } from '../core/voices';
+import { VENUES, type Venue } from '../stages';
+import { quatOf } from '../stages/kit';
+import { createBeams } from './beams';
+import { CameraRig } from './camera';
+import { Colliders } from './collide';
+import { Crowd } from './crowd';
+import { FULLSCREEN_VERT, MAX_LIGHTS, MAX_POINTS, MAX_SCREENS } from './glsl';
+import { LightField, SLAB_HEIGHT } from './lightField';
+import type { Uniforms } from './lit';
+import { createNoiseVolume } from './noise';
+import { Particles, type PointLight } from './particles';
+import { Post } from './post';
+import { type Instances, createFlares, createLasers, createVeils } from './sprites';
+import { Visuals } from './visuals';
+import { World } from './world';
+
+/** Optics per fixture: tangent of the half angle, lens radius, power, edge softness, throw. */
+const OPTICS = {
+  beam: { k: 0.0115, lens: 0.125, power: 11000, soft: 0.1, reach: 95 },
+  spot: { k: 0.085, lens: 0.125, power: 1500, soft: 0.05, reach: 60 },
+  wash: { k: 0.21, lens: 0.17, power: 520, soft: 0.85, reach: 45 },
+} as const;
+const SHADOW_SIZE = 2048;
+
+export interface FrameInput { dt: number; time: number; beat: number; mixer: Mixer; voices: readonly Voice[]; ambience: number; speed: number; intensity: number }
+
+export class Engine {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly rig = new CameraRig();
+  readonly world: World;
+  readonly crowd: Crowd;
+  readonly particles: Particles;
+  readonly colliders = new Colliders();
+  readonly field = new LightField();
+  venue: Venue = VENUES.festival;
+  /** Editor helpers drawn over the finished scene. */
+  readonly overlay = new THREE.Scene();
+  width = 0;
+  height = 0;
+  private items: readonly Item[] = [];
+  private post: Post;
+  private visuals: Visuals;
+  private shared: Uniforms;
+  private hdr!: THREE.WebGLRenderTarget;
+  private volume!: THREE.WebGLRenderTarget;
+  private combined!: THREE.WebGLRenderTarget;
+  private reflection!: THREE.WebGLRenderTarget;
+  private shadow = new THREE.WebGLRenderTarget(SHADOW_SIZE, SHADOW_SIZE, { depthTexture: new THREE.DepthTexture(SHADOW_SIZE, SHADOW_SIZE, THREE.UnsignedIntType), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  private shadowMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
+  private shadowCam = new THREE.PerspectiveCamera(30, 1, 0.5, 60);
+  private shadowLights: number[] = [];
+  private beams: THREE.Mesh;
+  private volumeScene = new THREE.Scene();
+  private sprites = new THREE.Scene();
+  private flares: Instances;
+  private lasers: Instances;
+  private veils: Instances;
+  private sky: THREE.Mesh;
+  private mirrorCam = new THREE.PerspectiveCamera();
+  private points: PointLight[] = [];
+  private pointPos = new Float32Array(MAX_POINTS * 4).fill(1);
+  private pointCol = new Float32Array(MAX_POINTS * 3);
+  private lengths = new Float32Array(MAX_LIGHTS);
+  private lastAim = new Float32Array(MAX_LIGHTS * 2).fill(99);
+  private gobos = new Float32Array(MAX_LIGHTS);
+  private laserLight = 0;
+  private rgb: RGB = [0, 0, 0];
+
+  constructor(canvas: HTMLCanvasElement) {
+    const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, depth: false, powerPreference: 'high-performance' }));
+    r.outputColorSpace = THREE.LinearSRGBColorSpace;
+    r.toneMapping = THREE.NoToneMapping;
+    r.autoClear = false;
+    r.info.autoReset = false;
+    const noise = createNoiseVolume(), u = (value: unknown) => ({ value });
+    this.shared = {
+      uLights: u(this.field.texture), uGrid: u(this.field.grid), uGridBounds: u(this.field.bounds), uSlabHeight: u(SLAB_HEIGHT),
+      uPoint: u(this.pointPos), uPointColor: u(this.pointCol), uPointCount: u(0),
+      uScreenPos: u(vec4s(MAX_SCREENS)), uScreenDir: u(vec4s(MAX_SCREENS)), uScreenUv: u(vec4s(MAX_SCREENS)), uScreenCount: u(0), uScreenLevel: u(1),
+      uVisual: u(null), uNoise: u(noise), uTime: u(0), uBeat: u(0), uEnergy: u(0), uAmbient: u(new THREE.Vector3()), uStageBox: u(new THREE.Vector4(0, 0, 30, 0)),
+      uClipY: u(-100), uReflection: u(null), uReflectMatrix: u(new THREE.Matrix4()), uWet: u(1), uShadow: u(this.shadow.depthTexture), uShadowMatrix: u([0, 1, 2, 3].map(() => new THREE.Matrix4())),
+      uDepth: u(null), uVolumeSize: u(new THREE.Vector2()), uInvViewProj: u(new THREE.Matrix4()), uHaze: u(0.05), uUseDepth: u(1), uPixel: u(0.001), uFogColor: u(new THREE.Vector3()),
+    };
+    this.visuals = new Visuals(noise, this.shared.uTime);
+    this.shared.uVisual.value = this.visuals.target.texture;
+    this.post = new Post(r);
+    this.world = new World(this.shared);
+    this.crowd = new Crowd(this.shared);
+    this.world.solids.add(this.crowd.group);
+    this.particles = new Particles(this.shared);
+    this.world.solids.add(this.particles.paperDraw.mesh);
+    this.beams = createBeams(this.shared);
+    this.volumeScene.add(this.beams, this.particles.puffDraw.mesh);
+    this.beams.renderOrder = 0;
+    this.particles.puffDraw.mesh.renderOrder = 1;
+    this.flares = createFlares(this.shared);
+    this.lasers = createLasers(this.shared);
+    this.veils = createVeils(this.shared);
+    this.sprites.add(this.flares.mesh, this.lasers.mesh, this.veils.mesh, this.particles.streakDraw.mesh);
+    this.sky = createSky(this.shared);
+    this.world.solids.add(this.sky);
+  }
+
+  setSize(cssW: number, cssH: number, dpr: number, maxPixels = 2560 * 1440) {
+    const k = Math.min(dpr, Math.sqrt(maxPixels / Math.max(1, cssW * cssH))), w = Math.max(2, Math.round(cssW * k)), h = Math.max(2, Math.round(cssH * k));
+    if (w === this.width && h === this.height) return;
+    this.width = w;
+    this.height = h;
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(w, h, false);
+    for (const t of [this.hdr, this.volume, this.combined, this.reflection]) { t?.depthTexture?.dispose(); t?.dispose(); }
+    const hw = Math.ceil(w / 2), hh = Math.ceil(h / 2);
+    this.hdr = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) });
+    this.volume = new THREE.WebGLRenderTarget(hw, hh, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.combined = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.reflection = new THREE.WebGLRenderTarget(Math.ceil(w / 3), Math.ceil(h / 3), { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    this.shared.uReflection.value = this.reflection.texture;
+    this.shared.uDepth.value = this.hdr.depthTexture;
+    this.shared.uVolumeSize.value.set(hw, hh);
+    this.post.resize(w, h);
+    this.rig.camera.aspect = w / h;
+    this.rig.camera.updateProjectionMatrix();
+  }
+
+  /** Rebuilds the scene from the item list. Called on stage changes and after edits. */
+  setStage(id: StageId, items: readonly Item[], mixer: Mixer) {
+    const v = (this.venue = VENUES[id]);
+    this.items = items;
+    mixer.setRig(items, v.rig);
+    this.world.build(items, v, mixer);
+    this.colliders.build(items, v);
+    this.field.setBounds(...v.bounds);
+    this.crowd.build(v.crowd, (x, z) => this.colliders.insideDeck(items, x, z, 0.75));
+    this.particles.setItems(items, (i) => { const d = new THREE.Vector3(0, 1, 0).applyQuaternion(quatOf(i.r)); return [d.x, d.y, d.z]; });
+    this.lastAim.fill(99);
+    this.shared.uStageBox.value.set(v.rig.cx, v.rig.cz + (v.room ? 8 : 4), v.room?.style === 'club' ? 12 : 26, v.mirror.y);
+    this.shared.uWet.value = v.mirror.wet;
+    this.shared.uHaze.value = v.haze;
+    this.post.upsample.uniforms.uFog.value = v.fog;
+    this.sky.visible = !v.room;
+    this.shadowLights = [];
+    const spots = mixer.items.map((it, i) => ({ it, i })).filter(({ it }) => it.kind === 'spot');
+    for (let k = 0; k < 4 && spots.length >= 4; k++) this.shadowLights.push(spots[Math.floor(((k + 0.5) / 4) * spots.length)].i);
+    mixer.items.forEach((it, i) => (this.gobos[i] = it.kind === 'spot' ? 1 + (i % 3) : 0));
+    const sc = this.world.screens.slice(0, MAX_SCREENS), up = this.shared;
+    up.uScreenCount.value = sc.length;
+    sc.forEach(({ item: s, mesh, material }, i) => {
+      const n = new THREE.Vector3(0, 0, 1).applyQuaternion(mesh.quaternion), r = material.uniforms.uRect.value as THREE.Vector4;
+      up.uScreenPos.value[i].set(...s.p, s.s[0] * s.s[1]);
+      up.uScreenDir.value[i].set(n.x, n.y, n.z, 1);
+      up.uScreenUv.value[i].set((r.x + r.z) / 2, (r.y + r.w) / 2, 0, 0);
+    });
+  }
+  resetView() { this.post.resetExposure(); }
+
+  render(f: FrameInput, output: THREE.WebGLRenderTarget | null = null) {
+    const r = this.renderer, s = this.shared, cam = this.rig.camera, { mixer } = f, amb = AMBIENCES[f.ambience];
+    r.info.reset();
+    s.uTime.value = f.time;
+    s.uBeat.value = f.beat;
+    s.uEnergy.value = mixer.energy;
+    this.rig.update(f.dt, f.time, this.venue, mixer.total);
+    cam.updateMatrixWorld();
+    this.world.update(mixer, f.beat, f.ambience);
+    const gate = mixer.gate, fire = (kind: string, i: number) => {
+      let l = 0;
+      for (const v of f.voices) if (v.anim.sfx === kind && v.env > 0) {
+        const it = this.sfxItems[i];
+        if (v.layer.groups.length && it && !v.layer.groups.includes(it.group)) continue;
+        l = Math.max(l, v.env * Math.min(1.5, v.layer.size));
+      }
+      return mixer.gate === 0 ? 0 : l;
+    };
+    this.particles.update(f.dt, this.venue.mirror.y, (e, i) => fire(e.kind, i), (i) => hexToLinear(amb.colors[i % amb.colors.length]));
+    this.particles.upload(cam.position);
+    this.updateLights(f);
+    this.updateLasers(f, gate);
+
+    // Screens stay on at rest and step back a little while the rig is working.
+    const v = this.visuals.material.uniforms, lvl = gate * f.intensity * lerp(1, 0.55, mixer.total);
+    s.uScreenLevel.value = 0.95 * lvl;
+    v.uBeat.value = f.beat; v.uEnergy.value = mixer.energy; v.uVisualId.value = amb.visual; v.uPaletteCount.value = amb.colors.length;
+    amb.colors.forEach((c, i) => (v.uPalette.value[i] as THREE.Vector3).set(...hexToLinear(c)));
+    for (let i = 0; i < s.uScreenCount.value; i++) s.uScreenDir.value[i].w = s.uScreenLevel.value * 1.5;
+    this.post.draw(this.visuals.material, this.visuals.target);
+    if (this.crowd.count) this.post.draw(this.crowd.mapMaterial, this.crowd.mapTarget);
+    this.crowd.updateDetail(cam);
+    this.renderShadows(mixer);
+
+    s.uPixel.value = (2 * Math.tan((cam.fov * Math.PI) / 360)) / this.height;
+    this.renderReflection(cam);
+
+    s.uClipY.value = -100;
+    r.setRenderTarget(this.hdr);
+    r.setClearColor(0x000000, 1);
+    r.clear(true, true, false);
+    r.render(this.world.solids, cam);
+
+    s.uUseDepth.value = 1;
+    (s.uInvViewProj.value as THREE.Matrix4).copy(cam.projectionMatrix).multiply(cam.matrixWorldInverse).invert();
+    r.setRenderTarget(this.volume);
+    r.setClearColor(0x000000, 0);
+    r.clear(true, false, false);
+    r.render(this.volumeScene, cam);
+
+    // Lasers, sparks and lens flares need the scene's depth, so they go into the same target.
+    r.setRenderTarget(this.hdr);
+    r.render(this.sprites, cam);
+    const up = this.post.upsample.uniforms;
+    up.uVolume.value = this.volume.texture; up.uDepth.value = this.hdr.depthTexture;
+    up.uVolumeSize.value.set(this.volume.width, this.volume.height); up.uNearFar.value.set(cam.near, cam.far); up.uFogColor.value.copy(s.uFogColor.value);
+    this.combine();
+    this.post.final.uniforms.uTime.value = f.time;
+    this.post.finish(this.combined, f.dt, output);
+    if (this.overlay.children.length) { r.setRenderTarget(output); r.render(this.overlay, cam); }
+  }
+
+  private combineMat = new THREE.ShaderMaterial({ vertexShader: FULLSCREEN_VERT, fragmentShader: 'varying vec2 vUv; uniform sampler2D uScene; void main() { gl_FragColor = vec4(texture2D(uScene, vUv).rgb, 1.0); }', uniforms: { uScene: { value: null } }, depthTest: false, depthWrite: false });
+  private combine() {
+    // scene × (1 − smoke) + volume, using fixed-function blending so no extra copy is needed.
+    this.combineMat.uniforms.uScene.value = this.hdr.texture;
+    this.post.draw(this.combineMat, this.combined);
+    const m = this.post.upsample;
+    m.transparent = true; m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.SrcAlphaFactor;
+    this.post.draw(m, this.combined);
+  }
+
+  private get sfxItems() { return (this._sfx.src === this.items ? this._sfx : (this._sfx = { src: this.items, list: this.items.filter((i) => ['flame', 'co2', 'spark', 'confetti', 'firework'].includes(i.kind)) })).list; }
+  private _sfx: { src: readonly Item[] | null; list: Item[] } = { src: null, list: [] };
+
+  private updateLights({ mixer, time }: FrameInput) {
+    const w = this.world, F = this.field;
+    let n = 0, ar = 0, ag = 0, ab = 0, fl = 0;
+    const fa = this.flares.arrays, zones = new Map<string, PointLight & { n: number }>();
+    for (let i = 0; i < mixer.lights.length; i++) {
+      const l = mixer.lights[i], lv = mixer.level[i], p = lv * lv, o = i * 3, r = mixer.color[o], g = mixer.color[o + 1], b = mixer.color[o + 2];
+      const x = w.lensPos[o], y = w.lensPos[o + 1], z = w.lensPos[o + 2], dx = w.lensDir[o], dy = w.lensDir[o + 1], dz = w.lensDir[o + 2];
+      if (l.kind === 'laser') continue;
+      if (fl < this.flares.capacity) {
+        const wide = l.kind === 'strobe' || l.kind === 'blinder', gain = p * (wide ? 5 : l.kind === 'wash' ? 2.2 : 3.4);
+        fa.iPos.set([x, y, z, wide ? 1.15 : l.kind === 'wash' ? 0.55 : 0.6], fl * 4);
+        fa.iDir.set([dx, dy, dz, wide ? 1.2 : l.kind === 'wash' ? 3 : 10], fl * 4);
+        fa.iColor.set([r * gain, g * gain, b * gain], fl * 3);
+        fl++;
+      }
+      if (l.kind === 'strobe' || l.kind === 'blinder') {
+        // Panels light everything around them; close neighbours are merged into one source.
+        if (p < 0.004) continue;
+        const key = `${Math.round(x / 7)}:${Math.round(y / 7)}`, q = p * (l.kind === 'strobe' ? 95 : 150), c = zones.get(key);
+        if (c) { c.n++; c.x += x + dx * 0.6; c.y += y + dy * 0.6; c.z += z + dz * 0.6; c.r += r * q; c.g += g * q; c.b += b * q; }
+        else zones.set(key, { n: 1, x: x + dx * 0.6, y: y + dy * 0.6, z: z + dz * 0.6, radius: 1.5, r: r * q, g: g * q, b: b * q });
+        ar += r * p * 3; ag += g * p * 3; ab += b * p * 3;
+        continue;
+      }
+      ar += r * p; ag += g * p; ab += b * p;
+      if (n >= MAX_LIGHTS) continue;
+      const opt = OPTICS[l.kind], k = opt.k * mixer.zoom[i], power = opt.power * p / Math.max(1, mixer.zoom[i] ** 1.3);
+      // The landing point is only searched again when the head has moved.
+      if (Math.abs(this.lastAim[i * 2] - mixer.yaw[i]) + Math.abs(this.lastAim[i * 2 + 1] - mixer.pitch[i]) > 0.002) {
+        this.lastAim[i * 2] = mixer.yaw[i]; this.lastAim[i * 2 + 1] = mixer.pitch[i];
+        this.lengths[i] = this.colliders.cast(x, y, z, dx, dy, dz, opt.reach);
+      }
+      F.set(n++, x, y, z, dx, dy, dz, k, opt.lens / k, this.lengths[i], r * power, g * power, b * power, opt.soft, this.gobos[i], time * 0.5 * (i % 2 ? 1 : -1), this.shadowLights.indexOf(i));
+    }
+    F.build(n);
+    this.flares.count = fl;
+    this.flares.commit();
+    const pts = this.points;
+    pts.length = 0;
+    this.particles.collectLights(pts, 14, time);
+    for (const z of zones.values()) if (pts.length < MAX_POINTS) pts.push({ ...z, x: z.x / z.n, y: z.y / z.n, z: z.z / z.n });
+    pts.forEach((q, i) => { this.pointPos.set([q.x, q.y, q.z, q.radius], i * 4); this.pointCol.set([q.r, q.g, q.b], i * 3); });
+    this.shared.uPointCount.value = pts.length;
+    // Bounce: a small share of all the light comes back from floor, smoke and structure.
+    const m = Math.max(1, mixer.lights.length), club = this.venue.room?.style === 'club' ? 1.6 : 1, a = this.shared.uAmbient.value as THREE.Vector3, k = 0.2 * club;
+    let fire = 0;
+    for (const q of pts) fire += (q.r + q.g + q.b) * 0.00004;
+    paletteColor(0, 0, this.rgb);
+    a.set((ar / m) * k + 0.006 + fire * 1.6, (ag / m) * k + 0.0065 + fire * 0.8 + this.laserLight, (ab / m) * k + 0.009 + fire * 0.4);
+    (this.shared.uFogColor.value as THREE.Vector3).copy(a).multiplyScalar(this.venue.room ? 0.34 : 0.16);
+    mixer.extraLight = this.particles.glow();
+  }
+
+  private updateLasers({ voices, mixer, time, beat, ambience, speed, intensity }: FrameInput, gate: number) {
+    const L = this.lasers, V = this.veils, up = new THREE.Vector3(), right = new THREE.Vector3(), d = new THREE.Vector3(), prev = new THREE.Vector3(), first = new THREE.Vector3();
+    L.count = V.count = 0;
+    this.laserLight = 0;
+    for (const v of voices) {
+      if (!v.anim.laser || v.env <= 0.001) continue;
+      const c = v.layer.color ? hexToLinear(v.layer.color) : laserColor(ambience), g = v.env * gate * intensity, tunnel = v.anim.laser === 'tunnel';
+      const cyc = Math.max(0, beat - v.startBeat) * v.anim.rate * v.layer.speed * speed;
+      this.laserLight += 0.012 * g * c[1];
+      mixer.lights.forEach((l, i) => {
+        if (l.kind !== 'laser' || (v.layer.groups.length && !v.layer.groups.includes(l.group))) return;
+        const o = i * 3, x = this.world.lensPos[o], y = this.world.lensPos[o + 1], z = this.world.lensPos[o + 2];
+        d.set(this.world.lensDir[o], this.world.lensDir[o + 1], this.world.lensDir[o + 2]);
+        const tiltBase = Math.asin(clamp(d.y, -1, 1)), yaw = Math.atan2(d.x, d.z), n = tunnel ? 22 : 15;
+        const spread = (tunnel ? 0.3 + 0.09 * Math.sin(TAU * cyc * 0.5) : 0.72 * (0.72 + 0.28 * Math.cos(TAU * cyc * 0.5))) * v.layer.size;
+        const tilt = tiltBase + (tunnel ? 0 : 0.2 * Math.sin(TAU * cyc + l.s * 1.5)), roll = tunnel ? TAU * cyc * 0.5 * (l.s < 0 ? -1 : 1) : 0.22 * Math.sin(TAU * cyc * 0.25) * Math.sign(l.s || 1);
+        const cx = Math.sin(yaw) * Math.cos(tilt), cy = Math.sin(tilt), cz = Math.cos(yaw) * Math.cos(tilt);
+        right.set(cz, 0, -cx).normalize();
+        up.set(cx, cy, cz).cross(right);
+        for (let j = 0; j <= n; j++) {
+          const a = tunnel ? (j / n) * TAU + roll : (j / n - 0.5) * 2 * spread, s1 = tunnel ? Math.sin(spread) * Math.cos(a) : Math.sin(a) * Math.cos(roll), s2 = tunnel ? Math.sin(spread) * Math.sin(a) : Math.sin(a) * Math.sin(roll), f = tunnel ? Math.cos(spread) : Math.cos(a);
+          d.set(cx * f + right.x * s1 + up.x * s2, cy * f + right.y * s1 + up.y * s2, cz * f + right.z * s1 + up.z * s2);
+          const max = this.venue.room?.style === 'club' ? 40 : 85, len = this.colliders.cast(x, y, z, d.x, d.y, d.z, max);
+          if (!(tunnel && j === n) && L.count < L.capacity) {
+            L.arrays.iFrom.set([x, y, z], L.count * 3);
+            L.arrays.iTo.set([x + d.x * len, y + d.y * len, z + d.z * len], L.count * 3);
+            const b = 2.6 * g;
+            L.arrays.iColor.set([c[0] * b, c[1] * b, c[2] * b], L.count++ * 3);
+          }
+          d.multiplyScalar(Math.min(len, 60));
+          if (j > 0 && V.count < V.capacity) {
+            V.arrays.iFrom.set([x, y, z], V.count * 3);
+            V.arrays.iA.set([prev.x, prev.y, prev.z], V.count * 3);
+            V.arrays.iB.set([d.x, d.y, d.z], V.count * 3);
+            const b = 0.2 * g;
+            V.arrays.iColor.set([c[0] * b, c[1] * b, c[2] * b], V.count++ * 3);
+          } else if (j === 0) first.copy(d);
+          prev.copy(d);
+        }
+        if (this.flares.count < this.flares.capacity) {
+          const k = this.flares.count++, fa = this.flares.arrays;
+          fa.iPos.set([x, y, z, 0.7], k * 4); fa.iDir.set([this.world.lensDir[o], this.world.lensDir[o + 1], this.world.lensDir[o + 2], 1.5], k * 4); fa.iColor.set([c[0] * 3 * g, c[1] * 3 * g, c[2] * 3 * g], k * 3);
+        }
+      });
+    }
+    void time;
+    L.commit();
+    V.commit();
+    this.flares.commit();
+  }
+
+  private renderShadows(mixer: Mixer) {
+    const r = this.renderer, w = this.world, cam = this.shadowCam, half = SHADOW_SIZE / 2;
+    if (!this.shadowLights.length || this.shadowLights.every((i) => mixer.level[i] < 0.02)) return;
+    const solids = w.solids, hidden = solids.children.filter((c) => c !== w.casters && c.visible);
+    hidden.forEach((c) => (c.visible = false));
+    solids.overrideMaterial = this.shadowMat;
+    r.setRenderTarget(this.shadow);
+    this.shadow.scissorTest = false;
+    this.shadow.viewport.set(0, 0, SHADOW_SIZE, SHADOW_SIZE);
+    r.setRenderTarget(this.shadow);
+    r.clear(true, true, false);
+    this.shadowLights.forEach((i, slot) => {
+      const o = i * 3;
+      cam.position.set(w.lensPos[o], w.lensPos[o + 1], w.lensPos[o + 2]);
+      cam.up.set(Math.abs(w.lensDir[o + 1]) > 0.95 ? 1 : 0, Math.abs(w.lensDir[o + 1]) > 0.95 ? 0 : 1, 0);
+      cam.lookAt(w.lensPos[o] + w.lensDir[o], w.lensPos[o + 1] + w.lensDir[o + 1], w.lensPos[o + 2] + w.lensDir[o + 2]);
+      cam.fov = (Math.atan(OPTICS.spot.k * mixer.zoom[i]) * 2 * 180) / Math.PI + 3;
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld();
+      (this.shared.uShadowMatrix.value[slot] as THREE.Matrix4).multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      this.shadow.viewport.set((slot & 1) * half, (slot >> 1) * half, half, half);
+      r.setRenderTarget(this.shadow);
+      r.render(solids, cam);
+    });
+    solids.overrideMaterial = null;
+    hidden.forEach((c) => (c.visible = true));
+  }
+
+  private renderReflection(cam: THREE.PerspectiveCamera) {
+    const y = this.venue.mirror.y, m = this.mirrorCam, s = this.shared, r = this.renderer;
+    if (cam.position.y <= y + 0.05) return;
+    const look = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
+    m.position.set(cam.position.x, 2 * y - cam.position.y, cam.position.z);
+    m.up.set(up.x, -up.y, up.z);
+    m.lookAt(m.position.x + look.x, m.position.y - look.y, m.position.z + look.z);
+    m.projectionMatrix.copy(cam.projectionMatrix);
+    m.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
+    m.updateMatrixWorld();
+    (s.uReflectMatrix.value as THREE.Matrix4).multiplyMatrices(m.projectionMatrix, m.matrixWorldInverse);
+    s.uClipY.value = y + 0.02;
+    s.uUseDepth.value = 0;
+    const keep = s.uReflection.value;
+    s.uReflection.value = this.visuals.target.texture; // never sample the target being drawn
+    r.setRenderTarget(this.reflection);
+    r.setClearColor(0x000000, 1);
+    r.clear(true, true, false);
+    // People and confetti are not worth a second pass in a blurred floor, except in the club.
+    const crowd = this.crowd.group.visible;
+    this.crowd.group.visible = this.venue.id === 'club';
+    this.particles.paperDraw.mesh.visible = false;
+    r.render(this.world.solids, m);
+    r.render(this.volumeScene, m);
+    r.render(this.sprites, m);
+    this.crowd.group.visible = crowd;
+    this.particles.paperDraw.mesh.visible = this.particles.paperDraw.count > 0;
+    s.uReflection.value = keep;
+  }
+  dispose() { this.renderer.dispose(); }
+}
+
+const vec4s = (n: number) => Array.from({ length: n }, () => new THREE.Vector4(0, 0, 1, 1));
+
+/** Laser diodes are pure colours: the most saturated tone of the ambience, pushed to full. */
+function laserColor(ambience: number): RGB {
+  let best: RGB = [0.05, 1, 0.12], score = -1;
+  for (const h of AMBIENCES[ambience].colors) {
+    const c = hexToLinear(h), max = Math.max(...c), s = (max - Math.min(...c)) / max;
+    if (s > score) { score = s; best = [c[0] / max, c[1] / max, c[2] / max]; }
+  }
+  return score > 0.35 ? best : [0.05, 1, 0.12];
+}
+
+function createSky(shared: Uniforms) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(300, 24, 12), new THREE.ShaderMaterial({
+    uniforms: shared, side: THREE.BackSide, depthWrite: false,
+    vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.0); }',
+    fragmentShader: /* glsl */ `
+      varying vec3 vD; uniform vec3 uAmbient;
+      float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      void main() {
+        vec3 d = normalize(vD); float y = max(d.y, 0.0);
+        vec3 c = mix(vec3(0.0042, 0.0045, 0.0075), vec3(0.0007, 0.0009, 0.0018), smoothstep(0.0, 0.45, y)) + uAmbient * 0.1 * exp(-y * 7.0);
+        vec2 g = vec2(atan(d.x, d.z) * 90.0, d.y * 110.0), i = floor(g); float s = h(i);
+        c += step(0.988, s) * smoothstep(0.35, 0.0, length(fract(g) - 0.5)) * 0.07 * h(i + 3.0) * smoothstep(0.12, 0.4, y);
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  }));
+  m.frustumCulled = false;
+  m.renderOrder = -1;
+  return m;
+}

@@ -1,0 +1,28 @@
+// Fixed heavy scene, measured by GPU-complete time. Usage: node tools/perf.mjs [stage] [w] [h] [label]
+import { createServer } from 'vite';
+import { launch } from './browser.mjs';
+const [stage = 'festival', w = '2560', h = '1440', cam = 'crowd'] = process.argv.slice(2);
+const server = await createServer({ server: { port: 5197, host: '127.0.0.1' }, logLevel: 'error' });
+await server.listen();
+const browser = await launch();
+try {
+  const page = await browser.newPage();
+  page.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 800)));
+  await page.goto(`http://127.0.0.1:5197/lab.html?stage=${stage}&w=${w}&h=${h}&cam=${cam}`);
+  await page.waitForFunction('window.lab', { timeout: 60000 });
+  console.log(JSON.stringify(await page.evaluate(async () => {
+    const { lab } = window, e = lab.show.engine, dt = 1 / 60;
+    // Six keys: tornado, fan, chase, laser tunnel, flames, CO2.
+    lab.keys(['KeyQ', 'KeyY', 'KeyD', 'KeyX', 'KeyC', 'KeyV']);
+    lab.run(3); lab.finish();
+    const ms = [], cpu = [];
+    for (let i = 0; i < 240; i++) {
+      const t = performance.now(); lab.show.frame(dt); const c = performance.now(); lab.finish();
+      ms.push(performance.now() - t); cpu.push(c - t);
+      if (i % 30 === 0) await new Promise((r) => setTimeout(r));
+    }
+    const q = (a, p) => +[...a].sort((x, y) => x - y)[Math.floor(a.length * p)].toFixed(2);
+    const gl = e.renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info');
+    return { stage: lab.show.doc.stage.id, size: `${e.width}x${e.height}`, frameMedian: q(ms, 0.5), frameP95: q(ms, 0.95), cpuMedian: q(cpu, 0.5), cpuP95: q(cpu, 0.95), calls: e.renderer.info.render.calls, triangles: e.renderer.info.render.triangles, gpu: gl.getParameter(x.UNMASKED_RENDERER_WEBGL) };
+  })));
+} finally { await browser.close(); await server.close(); }

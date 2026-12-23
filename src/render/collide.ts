@@ -1,0 +1,73 @@
+import * as THREE from 'three';
+import type { Item } from '../core/types';
+import { quatOf } from '../stages/kit';
+import type { Venue } from '../stages';
+
+interface Box { c: THREE.Vector3; inv: THREE.Quaternion; h: THREE.Vector3 }
+
+/** Size and centre offset of an item's bounding box, in its own space. Shared by beams and the editor. */
+export function itemBox(i: Item): { size: [number, number, number]; offset: [number, number, number] } {
+  switch (i.kind) {
+    case 'deck': case 'wall': case 'screen': return { size: [i.s[0], i.s[1], Math.max(0.12, i.s[2])], offset: [0, 0, 0] };
+    case 'truss': {
+      const bend = (i.s[1] * Math.PI) / 180, R = bend ? i.s[0] / bend : 0, sag = bend ? R * (1 - Math.cos(bend / 2)) : 0;
+      return { size: [bend ? 2 * R * Math.sin(bend / 2) : i.s[0], i.s[2] + sag, i.s[2]], offset: [0, -sag / 2, 0] };
+    }
+    case 'speaker': return i.content === 'sub' ? { size: [1.2, 0.62 * i.s[1], 0.9], offset: [0, 0.31 * i.s[1], -0.45] } : { size: [1.35, 0.36 * i.s[0], 1.4], offset: [0, -0.18 * i.s[0], -0.3] };
+    case 'booth': return { size: [4.6 * i.s[0], 1.5, 1.05], offset: [0, 0.75, 0] };
+    case 'barrier': return { size: [i.s[0], 1.2, 0.9], offset: [0, 0.6, -0.1] };
+    case 'strobe': return { size: [0.86, 0.4, 0.3], offset: [0, 0, 0] };
+    case 'blinder': return { size: [0.5, 1, 0.25], offset: [0, 0, 0] };
+    case 'laser': return { size: [0.4, 0.3, 0.6], offset: [0, 0.05, -0.15] };
+    case 'beam': case 'spot': case 'wash': return { size: [0.56, 0.85, 0.56], offset: [0, -0.42, 0] };
+    default: return { size: [0.6, 0.8, 0.6], offset: [0, 0.4, 0] };
+  }
+}
+
+/** Finds where beams land, so light stops at decks, screens, walls and the crowd. */
+export class Colliders {
+  private boxes: Box[] = [];
+  private venue!: Venue;
+  private o = new THREE.Vector3();
+  private d = new THREE.Vector3();
+
+  build(items: readonly Item[], venue: Venue) {
+    this.venue = venue;
+    this.boxes = items.filter((i) => ['deck', 'screen', 'wall', 'booth'].includes(i.kind)).map((i) => {
+      const b = itemBox(i), q = quatOf(i.r);
+      return { c: new THREE.Vector3(...b.offset).applyQuaternion(q).add(new THREE.Vector3(...i.p)), inv: q.clone().invert(), h: new THREE.Vector3(...b.size).multiplyScalar(0.5) };
+    });
+  }
+  insideDeck(items: readonly Item[], x: number, z: number, margin: number) {
+    return items.some((i) => (i.kind === 'deck' || (i.kind === 'speaker' && i.content === 'sub') || i.kind === 'truss' && i.p[1] - i.s[0] / 2 < 1 && i.group === 'towers') && Math.abs(x - i.p[0]) < (i.kind === 'deck' ? i.s[0] / 2 : 0.7) + margin && Math.abs(z - i.p[2]) < (i.kind === 'deck' ? i.s[2] / 2 : 0.7) + margin);
+  }
+  cast(x: number, y: number, z: number, dx: number, dy: number, dz: number, max: number): number {
+    let best = max;
+    if (dy < -1e-4) {
+      best = Math.min(best, -y / dy);
+      for (const c of this.venue.crowd) {
+        // The audience is a soft layer at head height.
+        const t = (c.y + 1.55 - y) / dy, px = x + dx * t, pz = z + dz * t;
+        if (!c.rake && t > 0 && t < best && px > c.x0 && px < c.x1 && pz > c.z0 && pz < c.z1) best = t + 0.7;
+      }
+    }
+    const r = this.venue.room;
+    if (r) {
+      if (dy > 1e-4) best = Math.min(best, (r.height - y) / dy);
+      if (Math.abs(dx) > 1e-4) best = Math.min(best, ((dx > 0 ? r.half : -r.half) - x) / dx);
+      if (Math.abs(dz) > 1e-4) best = Math.min(best, ((dz > 0 ? r.front : r.back) - z) / dz);
+    }
+    for (const b of this.boxes) {
+      const o = this.o.set(x, y, z).sub(b.c).applyQuaternion(b.inv), d = this.d.set(dx, dy, dz).applyQuaternion(b.inv);
+      let t0 = 0, t1 = best;
+      for (const a of ['x', 'y', 'z'] as const) {
+        if (Math.abs(d[a]) < 1e-6) { if (Math.abs(o[a]) > b.h[a]) t0 = 1e9; continue; }
+        const p = (-b.h[a] - o[a]) / d[a], q = (b.h[a] - o[a]) / d[a];
+        t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q));
+      }
+      // Ignore the box the light is standing in or bolted to.
+      if (t0 < t1 && t0 > 0.35) best = Math.min(best, t0 + 0.25);
+    }
+    return Math.max(0.5, best);
+  }
+}
