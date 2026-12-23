@@ -209,7 +209,7 @@ export class World {
         for (let n = 0; n < 8; n++) b.box(1.3, 0.34, 0.55, FINISH.black, [s * 23, 9.6 - n * 0.36, 34.4], [0.02 * n, 0, 0]);
       }
     } else if (r.style === 'arena') {
-      const seat = { c: 0.045, rough: 0.8, metal: 0 } as const, wall = { c: 0.05, rough: 0.9, metal: 0 } as const;
+      const seat = { c: 0.022, rough: 0.8, metal: 0 } as const, wall = { c: 0.024, rough: 0.9, metal: 0 } as const;
       b.add(new THREE.BoxGeometry(2 * r.half, 0.4, r.front - r.back), wall, [0, r.height + 0.2, (r.front + r.back) / 2]);
       for (const s of [-1, 1]) {
         b.add(new THREE.BoxGeometry(0.4, r.height, r.front - r.back), wall, [s * r.half, r.height / 2, (r.front + r.back) / 2]);
@@ -223,7 +223,7 @@ export class World {
         for (let x = -r.half + 2; x < r.half; x += 4) b.tube([x, r.height - 2.2, z], [x + 2, r.height - 0.4, z], 0.07, FINISH.darkAlu).tube([x + 2, r.height - 0.4, z], [x + 4, r.height - 2.2, z], 0.07, FINISH.darkAlu);
       }
     } else {
-      const con = { c: 0.13, rough: 0.82, metal: 0 } as const, L = r.front - r.back, mid = (r.front + r.back) / 2;
+      const con = { c: 0.085, rough: 0.82, metal: 0 } as const, L = r.front - r.back, mid = (r.front + r.back) / 2;
       b.add(new THREE.BoxGeometry(2 * r.half, 0.3, L), con, [0, r.height + 0.15, mid]);
       for (const s of [-1, 1]) {
         b.add(new THREE.BoxGeometry(0.3, r.height, L), con, [s * r.half, r.height / 2, mid]);

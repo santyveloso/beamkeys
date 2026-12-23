@@ -66,6 +66,7 @@ export class Controller {
     }
     if (s.camera !== p.camera && s.mode === 'play') show.engine.rig.go(s.camera);
     if (s.mode !== p.mode || s.tab !== p.tab) {
+      if (s.mixHint) setUi({ mixHint: false });
       this.stopOpening();
       this.editor.setActive(s.mode === 'edit' && s.tab === 'stage');
       if (!(s.mode === 'edit' && s.tab === 'stage')) show.engine.rig.go(s.camera);
@@ -101,8 +102,11 @@ export class Controller {
 
   // ---- Keys ----
   press(code: string, latch = false) {
+    if (ui().opening) setUi({ mixHint: true });
     this.stopOpening();
-    return this.show.down(code, latch);
+    const v = this.show.down(code, latch);
+    if (ui().mixHint && new Set(this.show.voices.voices.filter((x) => !x.releasing && x.source === 'live').map((x) => x.code)).size > 1) setUi({ mixHint: false });
+    return v;
   }
   release(code: string) { this.show.up(code); }
 

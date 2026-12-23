@@ -28,7 +28,10 @@ export class Post {
         float w = mix(1.0 - f.x, f.x, o.x) * mix(1.0 - f.y, f.y, o.y) / (0.02 + abs(lin(texture2D(uDepth, uv).r) - z) / z) + 1e-5;
         sum += texture2D(uVolume, uv) * w; tot += w;
       }
-      vec4 v = sum / tot; float fog = 1.0 - exp(-z * uFog);
+      vec4 v = sum / tot;
+      // Where many beams cross, light rolls off like film instead of clipping to a white sheet.
+      float peak = max(v.r, max(v.g, v.b)), over = max(peak - 0.5, 0.0); v.rgb *= (min(peak, 0.5) + over / (1.0 + over * 0.42)) / max(peak, 1e-4);
+      float fog = 1.0 - exp(-z * uFog);
       gl_FragColor = vec4(texture2D(uScene, vUv).rgb * (1.0 - v.a) * (1.0 - fog * 0.8) + v.rgb + uFogColor * fog, 1.0);
     }`, { uVolume: { value: null }, uDepth: { value: null }, uScene: { value: null }, uVolumeSize: { value: new THREE.Vector2() }, uNearFar: { value: new THREE.Vector2() }, uFogColor: { value: new THREE.Vector3() }, uTime: { value: 0 }, uFog: { value: 0.006 } });
   private down = pass(/* glsl */ `

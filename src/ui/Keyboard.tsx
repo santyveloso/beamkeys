@@ -77,7 +77,7 @@ export function Keyboard() {
   return (
     <section className="deck" aria-label="Keyboard">
       {mode === 'play' && <Loops />}
-      <div className="row digits">
+      <div className="row digits"><i className="rowname">{t('ambiences')}</i>
         {AMBIENCE_KEYS.map((code, i) => (
           <button key={code} className={`amb${ambience === i ? ' on' : ''}`} tabIndex={-1} aria-pressed={ambience === i} onPointerDown={() => ctl.press(code)} style={{ '--g': `linear-gradient(90deg, ${AMBIENCES[i].colors.slice(0, 6).join(', ')})` } as React.CSSProperties}>
             <b>{letterOf(code)}</b><span>{AMBIENCES[i][lang]}</span>
@@ -85,7 +85,7 @@ export function Keyboard() {
         ))}
         {mode === 'play' && <Key code={BLACKOUT_KEY} cap="⌫" label={t('blackout')} />}
       </div>
-      {KEY_ROWS.map((row, r) => <div key={r} className={`row r${r}`}>{row.map((c) => <Key key={c} code={c} cap={letters[c] ?? letterOf(c)} label={label(c)} />)}</div>)}
+      {KEY_ROWS.map((row, r) => <div key={r} className={`row r${r}`}><i className="rowname">{t((['movement', 'light', 'effects'] as const)[r])}</i>{row.map((c) => <Key key={c} code={c} cap={letters[c] ?? letterOf(c)} label={label(c)} />)}</div>)}
       {mode === 'play' && (
         <div className="row last">
           <span className="hold">{t('hold')}<br />{t('shiftHint')}</span>

@@ -23,15 +23,11 @@ void main() {
   vec2 p = (vUv - 0.5) * vec2(2.0, 1.0);
   float t = uTime, kick = exp(-fract(uBeat) * 3.5), bar = uBeat * 0.25;
   vec3 c = vec3(0.0);
-  if (uVisualId == 0) { // ice: cracked plates drifting apart
-    vec2 g = p * 9.0 + vec2(t * 0.06, 0.0), i = floor(g), f = fract(g);
-    float a = 9.0, b = 9.0, id = 0.0;
-    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-      vec2 o = vec2(x, y), r = o + 0.5 + 0.42 * sin(t * 0.25 + 6.28 * h2(i + o)) - f; float d = dot(r, r);
-      if (d < a) { b = a; a = d; id = h1(dot(i + o, vec2(7.0, 113.0))); } else b = min(b, d);
-    }
-    float e = sqrt(b) - sqrt(a);
-    c = pal(id) * (0.012 + 0.3 * pow(id, 7.0) + 0.5 * step(0.9, h1(id * 7.0 + floor(uBeat))) * exp(-fract(uBeat) * 2.5)) + uPalette[0] * (smoothstep(0.05, 0.0, e) + 0.25 * smoothstep(0.35, 0.0, e) * n3(p * 0.8, t * 0.05)) * (0.6 + kick);
+  if (uVisualId == 0) { // ice: cracks of light racing through black ice
+    vec2 q = p * 1.1 + 0.12 * (vec2(n3(p * 0.9, t * 0.02), n3(p.yx * 0.9 + 0.4, t * 0.02)) - 0.5);
+    float r1 = abs(n3(q * 0.8, 0.2 + t * 0.012) - 0.5), r2 = abs(n3(q * 1.3 + 0.3, 0.7 + t * 0.02) - 0.5);
+    float run = smoothstep(0.35, 0.0, abs(fract(length(p - vec2(0.0, -0.4)) * 0.55 - uBeat * 0.25) - 0.5)), core = smoothstep(0.011, 0.0, r1), glow = smoothstep(0.09, 0.0, r1);
+    c = uPalette[0] * core * (0.35 + 1.5 * run) + uPalette[2] * glow * glow * (0.12 + 0.7 * run) + uPalette[1] * smoothstep(0.012, 0.0, r2) * run * 0.6;
   } else if (uVisualId == 1) { // fire: rolling flames
     float y = vUv.y, w = n3(vec2(p.x * 0.7, y * 0.5 - t * 0.22), t * 0.05), v = n3(vec2(p.x * 1.6 + w * 0.4, y * 0.9 - t * 0.5), t * 0.09);
     float f = smoothstep(0.32, 0.78, v + 0.32 - y * 0.55);
@@ -45,10 +41,11 @@ void main() {
     float x = p.x * 26.0, id = floor(x), s = 0.15 + 0.5 * h1(id), y = fract(vUv.y * (0.5 + h1(id + 3.0)) + t * s + h1(id + 9.0));
     float d = smoothstep(0.5, 0.0, abs(fract(x) - 0.5)) * pow(y, 5.0);
     c = pal(h1(id)) * d * 1.8 + uPalette[1] * 0.05 * (1.0 + sin(p.x * 3.0 + t));
-  } else if (uVisualId == 4) { // rainbow: bars that jump with the beat
-    float id = floor(vUv.x * 24.0), hgt = 0.18 + 0.75 * pow(h1(id + floor(uBeat * 2.0) * 7.0), 1.6) * (0.35 + 0.65 * exp(-fract(uBeat * 2.0) * 2.0));
-    vec2 f = fract(vec2(vUv.x * 24.0, vUv.y * 26.0));
-    c = pal(id / 24.0 + t * 0.03) * step(abs(p.y) * 2.0, hgt) * step(0.14, f.x) * step(0.22, f.y) * 1.3;
+  } else if (uVisualId == 4) { // rainbow: ribbons of colour folding over each other
+    for (int i = 0; i < 6; i++) {
+      float k = float(i), y = 0.34 * sin(p.x * (1.6 + 0.35 * k) + t * (0.5 + 0.07 * k) + k * 1.7) * cos(p.x * 0.7 - t * 0.21 + k), w = 0.012 + 0.05 * (0.5 + 0.5 * sin(p.x * 2.3 + k * 2.0 + t * 0.6)), d = abs(p.y - y);
+      c += uPalette[i % uPaletteCount] * (smoothstep(w, w * 0.4, d) * (0.55 + 0.7 * kick) + 0.05 * exp(-d * 9.0));
+    }
   } else if (uVisualId == 5) { // ocean: caustics
     vec2 q = p * 2.4; float v = 0.0;
     for (int i = 0; i < 4; i++) { q += 0.32 * sin(q.yx * 2.1 + t * (0.5 + 0.12 * float(i)) + float(i)); v += 1.0 / (0.06 + abs(sin(q.x + q.y))); }

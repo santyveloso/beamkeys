@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ANIMATIONS, ANIM_BY_ID } from '../core/animations';
 import { defaultKeyMap, defaultLayer } from '../core/keymap';
 import type { Layer } from '../core/types';
 import { isFixture, isSfx } from '../core/types';
+import { groupName } from '../i18n';
 import { setBinding, useUi } from '../store';
 import { useController, useWords } from './context';
 
@@ -31,7 +32,7 @@ function LayerEditor({ code, index, layer, only }: { code: string; index: number
       <Slider label={t('speed')} value={layer.speed} min={0.25} max={4} step={0.05} unit="×" onChange={(speed) => set({ speed }, 'speed')} />
       <Slider label={t('size')} value={layer.size} min={0.2} max={2} step={0.05} unit="×" onChange={(size) => set({ size }, 'size')} />
       <div className="field"><span>{t('color')}</span><div className="chips"><button aria-pressed={!layer.color} onClick={() => set({ color: null }, 'color')}>{t('followAmb')}</button><label className={`swatch${layer.color ? ' on' : ''}`} style={{ background: layer.color ?? undefined }}><input type="color" aria-label={t('fixed')} value={layer.color ?? '#ff3b6b'} onChange={(e) => set({ color: e.target.value }, 'color')} />{!layer.color && t('fixed')}</label></div></div>
-      {groups.length > 1 && <div className="field"><span>{t('where')}</span><div className="chips"><button aria-pressed={!layer.groups.length} onClick={() => set({ groups: [] }, 'groups')}>{t('all')}</button>{groups.map((g) => <button key={g} aria-pressed={layer.groups.includes(g)} onClick={() => set({ groups: layer.groups.includes(g) ? layer.groups.filter((x) => x !== g) : [...layer.groups, g] }, `groups${g}`)}>{g}</button>)}</div></div>}
+      {groups.length > 1 && <div className="field"><span>{t('where')}</span><div className="chips"><button aria-pressed={!layer.groups.length} onClick={() => set({ groups: [] }, 'groups')}>{t('all')}</button>{groups.map((g) => <button key={g} aria-pressed={layer.groups.includes(g)} onClick={() => set({ groups: layer.groups.includes(g) ? layer.groups.filter((x) => x !== g) : [...layer.groups, g] }, `groups${g}`)}>{groupName(lang, g)}</button>)}</div></div>}
       <button className="quiet" aria-expanded={more} onClick={() => setMore(!more)}>{t(more ? 'less' : 'more')}</button>
       {more && <><Slider label={t('attack')} value={layer.attack} min={0} max={3} step={0.01} unit=" s" onChange={(attack) => set({ attack }, 'attack')} /><Slider label={t('release')} value={layer.release} min={0.05} max={5} step={0.05} unit=" s" onChange={(release) => set({ release }, 'release')} /></>}
     </article>
@@ -39,11 +40,14 @@ function LayerEditor({ code, index, layer, only }: { code: string; index: number
 }
 
 export function KeyPanel() {
-  const ctl = useController(), { t } = useWords(), code = useUi((s) => s.editKey), binding = useUi((s) => s.doc.keys[s.editKey]), [adding, setAdding] = useState(false), layers = binding?.layers ?? [];
+  const ctl = useController(), { t } = useWords(), code = useUi((s) => s.editKey), binding = useUi((s) => s.doc.keys[s.editKey]), [adding, setAdding] = useState(false), [playing, setPlaying] = useState(false), layers = binding?.layers ?? [];
+  // The preview keeps running while you change sliders, and stops when you pick another key.
+  useEffect(() => { if (!playing) return; ctl.show.down(code, false, 'preview'); return () => ctl.show.up(code, 'preview'); }, [ctl, code, playing]);
+  useEffect(() => setPlaying(false), [code]);
   return (
     <div className="scroll">
       <p className="tip">{t('pickKey')} {t('swapHint')}</p>
-      <div className="head big"><h2>{code.replace('Key', '')}</h2><button className="main" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); ctl.press(code); }} onPointerUp={() => ctl.release(code)} onPointerCancel={() => ctl.release(code)}>{t('preview')}</button></div>
+      <div className="head big"><h2>{code.replace('Key', '')}</h2><button className="main" aria-pressed={playing} onClick={() => setPlaying(!playing)}>{t(playing ? 'stopPreview' : 'preview')}</button></div>
       {!layers.length && <p className="tip">{t('nothing')}</p>}
       {layers.map((l, i) => <LayerEditor key={`${code}${i}${l.anim}`} code={code} index={i} layer={l} only={false} />)}
       {adding ? <AnimPicker onPick={(id) => { setBinding(`${code} add ${Date.now()}`, code, (b) => ({ layers: [...b.layers, defaultLayer(id)] })); setAdding(false); }} /> : layers.length < 8 && <button onClick={() => setAdding(true)}>{t('addAnim')}</button>}

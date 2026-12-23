@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import type { Item, ItemKind } from '../core/types';
 import { isFixture, isSfx } from '../core/types';
 import { applyWithSymmetry } from '../editor/symmetry';
+import { groupName } from '../i18n';
 import { LIBRARY, newId } from '../editor/library';
 import { putMedia } from '../persist';
 import { setItems, setUi, ui, useUi } from '../store';
@@ -24,7 +25,7 @@ function Num({ label, value, step = 0.25, onChange }: { label: string; value: nu
 }
 
 function Properties({ list }: { list: Item[] }) {
-  const ctl = useController(), { t } = useWords(), file = useRef<HTMLInputElement>(null), it = list[list.length - 1], one = list.length === 1, same = list.every((i) => i.kind === it.kind);
+  const ctl = useController(), { t, lang } = useWords(), file = useRef<HTMLInputElement>(null), it = list[list.length - 1], one = list.length === 1, same = list.every((i) => i.kind === it.kind);
   const items = useUi((s) => s.doc.stage.items), groups = [...new Set(items.filter((i) => i.kind === it.kind).map((i) => i.group))];
   const change = (label: string, f: (i: Item) => Item) => { const s = ui(); setItems(`prop ${label}`, (l) => applyWithSymmetry(l, s.selection, s.symmetry, f)); };
   const vec = (key: 'p' | 'r' | 's', n: number, v: number) => change(`${key}${n}`, (i) => { const x = [...i[key]] as Item['p']; x[n] = v; return { ...i, [key]: x }; });
@@ -39,7 +40,7 @@ function Properties({ list }: { list: Item[] }) {
       {same && isFixture(it.kind) && it.kind !== 'laser' && it.kind !== 'blinder' && <div className="field"><span>{t('color')}</span><div className="chips"><button aria-pressed={!it.color} onClick={() => change('color', (i) => { const { color: _, ...rest } = i; void _; return rest; })}>{t('followAmb')}</button><label className={`swatch${it.color ? ' on' : ''}`} style={{ background: it.color }}><input type="color" aria-label={t('fixed')} value={it.color ?? '#ffffff'} onChange={(e) => change('color', (i) => ({ ...i, color: e.target.value }))} />{!it.color && t('fixed')}</label></div></div>}
       {same && it.kind === 'screen' && <div className="field"><span>{t('content')}</span><div className="chips"><button aria-pressed={!it.content?.startsWith('media:')} onClick={() => change('content', (i) => ({ ...i, content: 'show' }))}>{t('followShow')}</button><button aria-pressed={!!it.content?.startsWith('media:')} onClick={() => file.current?.click()}>{t('ownMedia')}</button></div>
         <input ref={file} type="file" accept="image/*,video/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; const key = `media:${newId('file')}`; try { await putMedia(key, f); change('content', (i) => ({ ...i, content: key })); } catch { setUi({ notice: 'saveFail' }); } }} /></div>}
-      {same && (isFixture(it.kind) || isSfx(it.kind)) && <label className="field"><span>{t('group')}</span><select value={it.group} onChange={(e) => change('group', (i) => ({ ...i, group: e.target.value }))}>{groups.map((g) => <option key={g}>{g}</option>)}</select></label>}
+      {same && (isFixture(it.kind) || isSfx(it.kind)) && <label className="field"><span>{t('group')}</span><select value={it.group} onChange={(e) => change('group', (i) => ({ ...i, group: e.target.value }))}>{groups.map((g) => <option key={g} value={g}>{groupName(lang, g)}</option>)}</select></label>}
       {one && <details><summary>{t('more')}</summary><div className="field"><span>{t('rotation')}</span><div className="nums">{['X', 'Y', 'Z'].map((a, n) => <Num key={a} label={a} step={5} value={it.r[n]} onChange={(v) => vec('r', n, v)} />)}</div></div></details>}
     </>
   );

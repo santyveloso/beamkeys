@@ -79,7 +79,7 @@ export function TopBar() {
       <span className="space" />
       {!(mode === 'edit' && tab === 'stage') && <Segmented label={t('camera')} value={camera} onChange={(c) => ctl.setCamera(c)} options={CAMERAS.map((c) => [c, t(c)])} />}
       <span className="bpm"><input type="number" aria-label="BPM" min={60} max={200} value={bpm} onChange={(e) => { const v = Number(e.target.value); if (v >= 60) setBpm(v); }} /><i>BPM</i><button onPointerDown={tap}>{t('tap')}</button></span>
-      <button aria-pressed={sound} onClick={() => setUi({ sound: !sound, ...(sound ? { metronome: false } : {}) })}>{t(sound ? 'soundOff' : 'sound')}</button>
+      <button title={t('soundWhat')} aria-pressed={sound} onClick={() => setUi({ sound: !sound, ...(sound ? { metronome: false } : {}) })}>{t(sound ? 'soundOff' : 'sound')}</button>
       <button className="more-button" aria-expanded={more} onClick={() => setMore(!more)}>{t('more')}</button>
       {more && <More close={() => setMore(false)} />}
     </header>

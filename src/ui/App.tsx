@@ -11,7 +11,7 @@ import { TopBar } from './TopBar';
 
 export function App() {
   const canvas = useRef<HTMLCanvasElement>(null), [ctl, setCtl] = useState<Controller | null>(null), [broken, setBroken] = useState(false);
-  const { mode, tab, lang, keyboard, notice, opening } = useUi(), t = tr(lang);
+  const { mode, tab, lang, keyboard, notice, opening, mixHint } = useUi(), t = tr(lang);
   useEffect(() => {
     let c: Controller;
     try { c = new Controller(canvas.current!); } catch (e) { console.error(e); setBroken(true); return; }
@@ -39,7 +39,7 @@ export function App() {
             </div>
             {tab === 'keys' ? <KeyPanel /> : <StagePanel />}
           </aside>}
-          {opening && <p className="hint">{t('opening')}</p>}
+          {(opening || mixHint) && <p className="hint">{t(opening ? 'opening' : 'mix')}</p>}
           {(mode === 'play' ? keyboard : tab === 'keys') && <Keyboard />}
           {notice && <p className="notice" role="status">{notice === 'saved' ? t('saved') : t(notice as 'badFile')}</p>}
         </AppContext.Provider>

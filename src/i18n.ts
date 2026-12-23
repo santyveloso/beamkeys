@@ -1,11 +1,11 @@
 /** English first, European Portuguese as an option. */
 export type Lang = 'en' | 'pt';
 const T = {
-  play: ['Play', 'Tocar'], edit: ['Edit', 'Editar'], hold: ['Hold a key. Mix several.', 'Mantém uma tecla. Mistura várias.'],
+  play: ['Play', 'Tocar'], edit: ['Edit', 'Editar'], hold: ['Hold keys together: try W + D + C', 'Junta teclas: experimenta W + D + C'], mix: ['Now hold W + D + C together', 'Agora mantém W + D + C ao mesmo tempo'],
   opening: ['Press any key to take over', 'Carrega numa tecla para assumires o controlo'],
   shiftHint: ['Shift + key keeps it on', 'Shift + tecla deixa-a ligada'], ambiences: ['Ambience', 'Ambiente'], movement: ['Movement', 'Movimento'], light: ['Light', 'Luz'], effects: ['Effects', 'Efeitos'],
   speed: ['Speed', 'Velocidade'], intensity: ['Intensity', 'Intensidade'], tap: ['Tap', 'Marcar'], record: ['Record', 'Gravar'], stopRec: ['Close loop', 'Fechar loop'], loop: ['Loop', 'Loop'], mute: ['Mute', 'Silenciar'], unmute: ['Unmute', 'Ativar'], remove: ['Delete', 'Apagar'],
-  sound: ['Turn sound on', 'Ligar som'], soundOff: ['Turn sound off', 'Desligar som'], metronome: ['Metronome', 'Metrónomo'], quantize: ['Snap to', 'Acertar com'], off: ['Off', 'Não'], beat: ['Beat', 'Batida'], bar: ['Bar', 'Compasso'],
+  sound: ['Turn sound on', 'Ligar som'], soundWhat: ['Synthesised flames, CO₂ and fireworks. No music.', 'Chamas, CO₂ e fogo de artifício sintetizados. Sem música.'], soundOff: ['Turn sound off', 'Desligar som'], metronome: ['Metronome', 'Metrónomo'], quantize: ['Snap to', 'Acertar com'], off: ['Off', 'Não'], beat: ['Beat', 'Batida'], bar: ['Bar', 'Compasso'],
   camera: ['Camera', 'Câmara'], crowd: ['Crowd', 'Público'], wide: ['Wide', 'Geral'], drone: ['Drone', 'Drone'], stage: ['Stage', 'Palco'], venue: ['Venue', 'Local'], more: ['More', 'Mais'], less: ['Less', 'Menos'], close: ['Close', 'Fechar'],
   fullscreen: ['Fullscreen', 'Ecrã inteiro'], hideKeys: ['Hide keyboard', 'Esconder teclado'], showKeys: ['Show keyboard', 'Mostrar teclado'], language: ['Português', 'English'], demo: ['Play the opening show', 'Ver o espetáculo de abertura'],
   fullStrobe: ['Full-speed strobe', 'Strobe sem limite'], strobeTitle: ['Flashing lights can cause seizures', 'Luzes a piscar podem causar convulsões'],
@@ -13,7 +13,7 @@ const T = {
   strobeKeep: ['Keep the limit', 'Manter o limite'], strobeOff: ['Turn the limit off', 'Desligar o limite'],
   drop: ['DROP', 'DROP'], blackout: ['Blackout', 'Blackout'],
   keysTab: ['Keys', 'Teclas'], stageTab: ['Stage', 'Palco'], pickKey: ['Click a key to change what it plays.', 'Clica numa tecla para mudar o que toca.'], swapHint: ['Drag a key onto another to swap them.', 'Arrasta uma tecla para outra para as trocar.'],
-  addAnim: ['Add animation', 'Juntar animação'], nothing: ['This key plays nothing yet.', 'Esta tecla ainda não toca nada.'], preview: ['Hold to preview', 'Mantém para ver'], where: ['Lights', 'Luzes'], all: ['All', 'Todas'], size: ['Size', 'Tamanho'], color: ['Colour', 'Cor'], followAmb: ['Ambience', 'Ambiente'], fixed: ['Fixed', 'Fixa'], attack: ['Attack', 'Entrada'], release: ['Release', 'Saída'], animation: ['Animation', 'Animação'], resetKey: ['Reset key', 'Repor tecla'],
+  addAnim: ['Add animation', 'Juntar animação'], nothing: ['This key plays nothing yet.', 'Esta tecla ainda não toca nada.'], preview: ['Preview', 'Ver'], stopPreview: ['Stop', 'Parar'], where: ['Lights', 'Luzes'], all: ['All', 'Todas'], size: ['Size', 'Tamanho'], color: ['Colour', 'Cor'], followAmb: ['Ambience', 'Ambiente'], fixed: ['Fixed', 'Fixa'], attack: ['Attack', 'Entrada'], release: ['Release', 'Saída'], animation: ['Animation', 'Animação'], resetKey: ['Reset key', 'Repor tecla'],
   library: ['Library', 'Biblioteca'], dragIn: ['Drag onto the stage, or click to add.', 'Arrasta para o palco ou clica para juntar.'], move: ['Move', 'Mover'], rotate: ['Rotate', 'Rodar'], duplicate: ['Duplicate', 'Duplicar'], symmetry: ['Mirror edits', 'Editar em espelho'], snap: ['Snap', 'Encaixar'], selected: ['selected', 'selecionados'],
   selectHint: ['Click anything on the stage. Drag empty space to orbit, scroll to zoom.', 'Clica em qualquer coisa no palco. Arrasta no vazio para rodar a vista, scroll para aproximar.'],
   position: ['Position', 'Posição'], rotation: ['Rotation', 'Rotação'], length: ['Length', 'Comprimento'], bend: ['Curve', 'Curva'], width: ['Width', 'Largura'], height: ['Height', 'Altura'], depth: ['Depth', 'Profundidade'], aim: ['Aim', 'Pontaria'], pan: ['Pan', 'Pan'], tilt: ['Tilt', 'Tilt'], group: ['Group', 'Grupo'], content: ['Content', 'Conteúdo'], followShow: ['Follow ambience', 'Seguir ambiente'], ownMedia: ['Use image or video…', 'Usar imagem ou vídeo…'], removeMedia: ['Back to coded visuals', 'Voltar aos visuais'], cabinets: ['Cabinets', 'Caixas'],
@@ -22,5 +22,11 @@ const T = {
   tooMany: ['Light limit reached (254).', 'Limite de luzes atingido (254).'],
   beam: ['Beam', 'Beam'], spot: ['Spot', 'Spot'], wash: ['Wash', 'Wash'], strobe: ['Strobe', 'Strobe'], blinder: ['Blinder', 'Blinder'], laser: ['Laser', 'Laser'], flame: ['Flame', 'Chama'], co2: ['CO₂', 'CO₂'], spark: ['Sparks', 'Faíscas'], confetti: ['Confetti', 'Confetti'], firework: ['Fireworks', 'Fogo de artifício'], truss: ['Truss', 'Treliça'], screen: ['LED screen', 'Ecrã LED'], deck: ['Deck', 'Estrado'], speaker: ['Speakers', 'Colunas'], barrier: ['Barrier', 'Barreira'], booth: ['DJ booth', 'Cabine DJ'], wall: ['Wall', 'Parede'], leg: ['Leg', 'Perna'],
 } as const satisfies Record<string, readonly [string, string]>;
+const GROUPS: Record<string, readonly [string, string]> = {
+  ribs: ['Arches', 'Arcos'], wings: ['Side wings', 'Asas laterais'], floor: ['Floor', 'Chão'], riser: ['Risers', 'Estrados altos'], ceiling: ['Ceiling', 'Teto'], side: ['Sides', 'Lados'], spots: ['Spots', 'Spots'], washes: ['Washes', 'Washes'], strobes: ['Strobes', 'Strobes'], blinders: ['Blinders', 'Blinders'], lasers: ['Lasers', 'Lasers'],
+  'towers-light': ['Towers', 'Torres'], 'bstage-light': ['B-stage', 'Palco B'], flames: ['Flames', 'Chamas'], co2: ['CO₂', 'CO₂'], sparks: ['Sparks', 'Faíscas'], confetti: ['Confetti', 'Confetti'], fireworks: ['Fireworks', 'Fogo de artifício'], beams: ['Added beams', 'Beams novos'],
+};
+/** Group ids are part of the file format; people see a proper name. */
+export const groupName = (lang: Lang, id: string) => GROUPS[id]?.[lang === 'en' ? 0 : 1] ?? id.charAt(0).toUpperCase() + id.slice(1).replace(/-/g, ' ');
 export type Word = keyof typeof T;
 export const tr = (lang: Lang) => (k: Word) => T[k][lang === 'en' ? 0 : 1];

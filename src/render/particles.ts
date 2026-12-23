@@ -25,6 +25,8 @@ function puffMaterial(shared: Uniforms) {
           FOR_LIGHTS(iPos.xyz, if (spotAt(li, iPos.xyz, vec3(0.0), L, E, shadow)) vL += E * 0.5;)
           for (int i = 0; i < uPointCount; i++) vL += pointAt(i, vW, L) * 0.6;
           for (int i = 0; i < uScreenCount; i++) vL += screenAt(i, vW, vec3(0.0), L) * 0.8;
+          // Dense vapour scatters light many times, so it saturates softly instead of burning out.
+          vL *= 2.4 / (2.4 + max(vL.r, max(vL.g, vL.b)));
         }
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); vZ = distance(cameraPosition, vW);
       }`,
@@ -41,15 +43,16 @@ function puffMaterial(shared: Uniforms) {
           // Sampled in the air, not on the sprite, so neighbouring sprites melt into one body of flame.
           vec3 q = vW * vec3(0.3, 0.15, 0.3) - vec3(0.0, uTime * 1.7, 0.0);
           float n = texture(uNoise, q).r, m = texture(uNoise, q * 2.7 + n * 0.4).g;
-          float body = (1.0 - r2) * 1.05 - (0.3 + 1.1 * age) * (1.55 - 1.35 * n - 0.75 * m);
+          float body = (1.0 - r2) * 1.05 - (0.3 + 1.1 * age) * (1.75 - 1.5 * n - 0.85 * m);
           float a = smoothstep(0.0, 0.75, body) * soft, heat = clamp(body * 1.5 + 0.55 - age * 0.85, 0.0, 1.0);
           vec3 c = mix(vec3(0.9, 0.05, 0.004), vec3(1.0, 0.3, 0.035), smoothstep(0.0, 0.4, heat));
           c = mix(c, vec3(1.0, 0.72, 0.32), smoothstep(0.45, 1.0, heat));
           gl_FragColor = vec4(c * a * (0.3 + 4.4 * heat * heat) * (1.0 - age * 0.55), a * 0.3);
         } else {
-          float n = texture(uNoise, vec3(vP * 0.26 + vI.y * 5.0, vI.y + age * 0.25)).r, m = texture(uNoise, vec3(vP * 0.6 + vI.y * 3.0, age * 0.4)).g;
-          float a = smoothstep(0.1, 0.7, (1.0 - r2) * (0.35 + 0.9 * n + 0.35 * m) - 0.12) * (1.0 - age) * (1.0 - age) * smoothstep(0.0, 0.04, age) * soft * 0.42;
-          gl_FragColor = vec4(vL * 0.5 * (0.6 + 0.8 * m) * a, a);
+          vec3 q = vW * 0.16 - vec3(0.0, uTime * 0.9, 0.0);
+          float n = texture(uNoise, q).r, m = texture(uNoise, q * 1.9 + n * 0.35).g;
+          float a = smoothstep(0.05, 0.6, (1.0 - r2) * (0.1 + 1.0 * n + 0.8 * m) - 0.34) * (1.0 - age) * (1.0 - age) * smoothstep(0.0, 0.04, age) * soft * 0.42;
+          gl_FragColor = vec4(vL * (0.2 + 1.0 * m * m + 0.45 * n) * (0.75 + 0.25 * vP.y) * a, a);
         }
       }`,
   });
@@ -246,7 +249,7 @@ export class Particles {
     ord.sort((a, b) => b.d - a.d);
     for (let k = 0; k < p.n; k++) {
       const o = ord[k].i * 16, a = p.f[o + 8] / p.f[o + 9], fire = p.f[o + 11] > 0.5;
-      const size = fire ? p.f[o + 3] * (0.8 + 4.4 * Math.pow(a, 0.7)) : p.f[o + 3] * (1 + 8.5 * Math.sqrt(a));
+      const size = fire ? p.f[o + 3] * (0.8 + 3.1 * Math.pow(a, 0.75)) : p.f[o + 3] * (1 + 8.5 * Math.sqrt(a));
       pd.arrays.iPos.set([p.f[o], p.f[o + 1], p.f[o + 2], size], k * 4);
       pd.arrays.iInfo.set([a, p.f[o + 10], p.f[o + 11], fire ? 1.75 - 0.6 * a : 1], k * 4);
     }

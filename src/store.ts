@@ -19,6 +19,8 @@ export interface UiState {
   fullStrobe: boolean;
   recording: boolean;
   opening: boolean;
+  /** Shown once, after the first key press, until two keys have been held together. */
+  mixHint: boolean;
   /** Mirrors of show state that the UI draws. */
   ambience: number;
   speed: number;
@@ -35,7 +37,7 @@ export interface UiState {
 const lang = ((): Lang => { try { return localStorage.getItem('beamkeys.lang') === 'pt' ? 'pt' : 'en'; } catch { return 'en'; } })();
 
 export const useUi = create<UiState>(() => ({
-  doc: loadLocal() ?? newDoc(), mode: 'play', tab: 'keys', lang, camera: 'crowd', keyboard: true, sound: false, metronome: false, quantize: 'off', fullStrobe: false, recording: false, opening: true,
+  doc: loadLocal() ?? newDoc(), mode: 'play', tab: 'keys', lang, camera: 'crowd', keyboard: true, sound: false, metronome: false, quantize: 'off', fullStrobe: false, recording: false, opening: true, mixHint: false,
   ambience: 0, speed: 1, intensity: 1, editKey: 'KeyQ', selection: [], symmetry: true, snap: true, gizmo: 'move', notice: null, past: [], future: [],
 }));
 export const ui = useUi.getState;

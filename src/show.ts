@@ -75,7 +75,7 @@ export class Show {
     if (Math.floor(this.clock.beat) !== Math.floor(from)) this.onBeat?.(Math.floor(this.clock.beat));
     if (this.playing) this.loops.advance(this.doc.takes, from, this.clock.beat, (t: Take, e) => (e.down ? this.down(e.code, false, `loop:${t.id}`) : this.up(e.code, `loop:${t.id}`)));
     this.voices.update(dt, this.clock.beat, this.speed);
-    this.mixer.update({ dt, time: this.time, beat: this.clock.beat, bpm: this.doc.bpm, voices: this.voices.voices, ambience: this.ambience, speed: this.speed, intensity: this.intensity * (1 - 0.8 * this.engine.workLight), blackout: this.isBlackout, safeStrobe: this.safeStrobe });
+    this.mixer.update({ dt, time: this.time, beat: this.clock.beat, bpm: this.doc.bpm, voices: this.voices.voices, ambience: this.ambience, speed: this.speed, intensity: this.intensity * (1 - 0.9 * this.engine.workLight), blackout: this.isBlackout, safeStrobe: this.safeStrobe });
     this.engine.render({ dt, time: this.time, beat: this.clock.beat, mixer: this.mixer, voices: this.voices.voices, ambience: this.ambience, intensity: this.intensity }, output);
   }
 }

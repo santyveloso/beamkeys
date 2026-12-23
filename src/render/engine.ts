@@ -25,7 +25,7 @@ import { World } from './world';
 const OPTICS = {
   beam: { k: 0.0115, lens: 0.125, power: 11000, soft: 0.1, reach: 95 },
   spot: { k: 0.085, lens: 0.125, power: 1500, soft: 0.05, reach: 60 },
-  wash: { k: 0.21, lens: 0.17, power: 330, soft: 0.85, reach: 45 },
+  wash: { k: 0.21, lens: 0.17, power: 235, soft: 0.85, reach: 45 },
 } as const;
 const SHADOW_SIZE = 2048;
 
@@ -281,12 +281,12 @@ export class Engine {
     pts.forEach((q, i) => { this.pointPos.set([q.x, q.y, q.z, q.radius], i * 4); this.pointCol.set([q.r, q.g, q.b], i * 3); });
     this.shared.uPointCount.value = pts.length;
     // Bounce: a small share of all the light comes back from floor, smoke and structure.
-    const m = Math.max(1, mixer.lights.length), club = this.venue.room?.style === 'club' ? 1.6 : 1, a = this.shared.uAmbient.value as THREE.Vector3, k = 0.2 * club;
+    const m = Math.max(1, mixer.lights.length), club = this.venue.room?.style === 'club' ? 0.8 : 1, a = this.shared.uAmbient.value as THREE.Vector3, k = 0.2 * club;
     let fr = 0, fg = 0, fb = 0;
     for (const q of pts) { fr += q.r * 0.00009; fg += q.g * 0.00009; fb += q.b * 0.00009; }
     a.set((ar / m) * k + 0.006 + fr, (ag / m) * k + 0.0065 + fg + this.laserLight, (ab / m) * k + 0.009 + fb);
-    a.addScalar(this.workLight * 0.09);
-    (this.shared.uFogColor.value as THREE.Vector3).copy(a).multiplyScalar(this.venue.room ? 0.26 : 0.07);
+    a.addScalar(this.workLight * 0.2);
+    (this.shared.uFogColor.value as THREE.Vector3).copy(a).multiplyScalar(this.venue.room ? 0.15 : 0.07);
     mixer.extraLight = this.particles.glow();
   }
 
