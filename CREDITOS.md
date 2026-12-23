@@ -8,7 +8,7 @@
 | Vite, Vitest | https://vite.dev, https://vitest.dev | MIT |
 | TypeScript, puppeteer-core (só desenvolvimento) | https://www.typescriptlang.org, https://pptr.dev | Apache-2.0 |
 | Archivo (`@fontsource-variable/archivo`) | https://github.com/Omnibus-Type/Archivo | OFL-1.1 |
-| Curva de cor AgX (aproximação polinomial em GLSL) | Benjamin Wrensch, https://iolite-engine.com/blog_posts/minimal_agx_implementation | MIT, segundo o aviso (© 2024 Missing Deadlines, Benjamin Wrensch) reproduzido em https://gist.github.com/Sam-Izdat/c1f7ea42a778a10754f1aa167ebf7f35. A página original não abriu para confirmar |
+| Curva de cor AgX (aproximação polinomial em GLSL) | Benjamin Wrensch, https://iolite-engine.com/blog_posts/minimal_agx_implementation | MIT, segundo o aviso (© 2024 Missing Deadlines, Benjamin Wrensch) reproduzido em https://gist.github.com/Sam-Izdat/c1f7ea42a778a10754f1aa167ebf7f35. A página original não abriu para confirmar. O aviso segue com a app em `public/licenses.txt` |
 | Efeitos de som sintetizados | Adaptados do projeto anterior `LightRig`, do mesmo autor | Próprio |
 | Imagens de conceito | Geradas com o Gemini 4 Neon para orientar o estilo; não entram na app | Uso interno |
 | Fotografias de palcos | Dadas como inspiração; ficam fora do git e não entram na app | Dos respetivos autores |

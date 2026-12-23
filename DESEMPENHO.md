@@ -24,11 +24,58 @@ Apple M5 (8 núcleos de GPU), 16 GB, Chrome com GPU real, qualidade alta, 2560×
 | Clube | 119,3 | 8,3 ms | 8,6 ms | 16,9 ms | 0% | 120 |
 | Café (a pé) | 119,3 | 8,3 ms | 8,4 ms | 16,7 ms | 0% | 99,3 |
 
-**A média fica acima de 60 FPS em todos os palcos: a mais baixa é 70, no Pêndulo.** Não é um mínimo absoluto: até 3,6% das imagens demoram mais do que 17,5 ms e a pior demorou 25,1 ms. Os 120 FPS estáveis não foram atingidos, só o Clube e o Café andam lá perto.
+**Nesta corrida, a média ficou acima de 60 FPS em todos os palcos: a mais baixa foi 70, no Pêndulo.** Não é um mínimo absoluto: até 3,6% das imagens demoram mais do que 17,5 ms e a pior demorou 25,1 ms. Os 120 FPS estáveis não foram atingidos, só o Clube e o Café andam lá perto.
 
 Os números variam muito entre corridas (o Pêndulo fez 108 e 70), conforme o calor do Mac e o que está aberto. O MacBook Air não tem ventoinha. Com partilha de ecrã no Discord, os mesmos palcos caíram para 39 a 84 FPS. Fora do teste, a app baixa a resolução sozinha quando não aguenta.
 
 Em corridas anteriores apareceram soluços isolados de 117 a 326 ms (Festival, Arena, Colmeia, Pêndulo). Não se repetiram nesta e a causa não está provada.
+
+## Os 60 FPS são estáveis?
+15 segundos seguidos por palco, 2560×1440, seis teclas, resolução fixa. "Pior segundo" é o menor número de imagens em qualquer segundo; a 60 Hz, 59 é o normal deste contador. Nesta sessão o ecrã alternou entre 60 e 120 Hz; o valor da coluna é o que se deduz da mediana.
+
+Corrida com os 14 palcos:
+
+| Palco | Ecrã | FPS médios | Pior segundo | Imagens com mais de 25,5 ms | Pior imagem | Nota |
+|---|---|---|---|---|---|---|
+| Pêndulo | 60 Hz | 60 | 59 | 0 de 900 | 17,7 ms | |
+| Arena | 60 Hz | 58,5 | 52 | 23 de 877 | 34,2 ms | |
+| 8 Ball | 60 Hz | 60 | 59 | 0 de 900 | 17,7 ms | |
+| Laço | 60 Hz | 57,7 | 49 | 34 de 866 | 34,3 ms | |
+| Colmeia | 60 Hz | 60 | 59 | 0 de 899 | 17,7 ms | |
+| Armazém | 60 Hz | 58,2 | 49 | 27 de 872 | 34,2 ms | |
+| Cave | 120 Hz | 98,5 | 42 | 8 de 1476 | 286,4 ms | |
+| Estilhaços | 120 Hz | 120 | 119 | 0 de 1799 | 9,4 ms | |
+| Festival | 120 Hz | 94,4 | 84 | 0 de 1417 | 17,5 ms | |
+| Paperbark | 120 Hz | 89,3 | 80 | 0 de 1340 | 17,6 ms | |
+| Vime | 120 Hz | 97,7 | 94 | 1 de 1466 | 33,3 ms | |
+| Hélice | 120 Hz | 93 | 79 | 0 de 1397 | 17,6 ms | |
+| O Poço | 120 Hz | 91,4 | 78 | 0 de 1370 | 17,6 ms | |
+| Clube | 120 Hz | 118,1 | 102 | 0 de 1771 | 17,6 ms | |
+
+Repetições a 120 Hz dos que falharam:
+
+| Palco | Ecrã | FPS médios | Pior segundo | Imagens com mais de 25,5 ms | Pior imagem | Nota |
+|---|---|---|---|---|---|---|
+| Arena | 120 Hz | 82,2 | 55 | 1 de 1234 | 325 ms | |
+| Laço | 120 Hz | 91,9 | 89 | 0 de 1378 | 17,6 ms | |
+| Armazém | 120 Hz | 119,5 | 113 | 0 de 1793 | 16,8 ms | |
+| Cave | 120 Hz | 110,1 | 92 | 0 de 1651 | 17,7 ms | |
+| Armazém | 120 Hz | 117,1 | 103 | 0 de 1756 | 17,5 ms | |
+| Laço | 120 Hz | 84,4 | 43 | 2 de 1266 | 458,3 ms | inválida, teclas soltas a meio |
+| Arena | 120 Hz | 108,7 | 91 | 0 de 1631 | 25 ms | inválida, teclas soltas a meio |
+| Cave | 120 Hz | 91,2 | 84 | 0 de 1368 | 17,6 ms | inválida, teclas soltas a meio |
+
+Modo normal da app, em que ela escolhe a resolução:
+
+| Palco | Ecrã | FPS médios | Pior segundo | Imagens com mais de 25,5 ms | Pior imagem | Nota |
+|---|---|---|---|---|---|---|
+| Arena | 120 Hz | 60,1 | 38 | 12 de 899 | 49,9 ms | |
+| Laço | 120 Hz | 71,9 | 62 | 0 de 1079 | 25 ms | |
+| Armazém | 120 Hz | 98 | 82 | 0 de 1469 | 16,8 ms | |
+
+**Conclusão: 60 FPS estáveis não estão provados em todos os palcos.** Dez dos 14 aguentaram os 15 segundos com zero ou uma imagem atrasada. A Arena, o Laço, o Armazém e a Cave falharam pelo menos uma vez: de 8 a 34 imagens atrasadas. Na repetição válida, o Laço, o Armazém e a Cave não atrasaram nenhuma; a Arena teve um soluço de 325 ms. No modo normal a Arena também quebrou no início (38 imagens no pior segundo).
+
+O custo de desenhar cada imagem, medido à parte, foi 14,3 ms na Arena, 10,8 no Laço e 8,4 no Armazém, com 16,7 ms disponíveis a 60 FPS. A Arena tem pouca folga. Outras apps usavam entre 13 e 31% da placa gráfica durante as medições. Podem explicar parte das falhas, mas isso não está provado.
 
 ## Tecido
 Passo da simulação no processador, mediana: 8 Ball 1,6 ms (9 618 pontos), Paperbark 1,0 ms (7 462), Vime 0,2 ms (1 092).
