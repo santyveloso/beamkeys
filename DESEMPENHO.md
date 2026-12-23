@@ -26,7 +26,7 @@ Apple M5 (8 núcleos de GPU), 16 GB, Chrome com GPU real, qualidade alta, 2560×
 
 **Nesta corrida, a média ficou acima de 60 FPS em todos os palcos: a mais baixa foi 70, no Pêndulo.** Não é um mínimo absoluto: até 3,6% das imagens demoram mais do que 17,5 ms e a pior demorou 25,1 ms. Os 120 FPS estáveis não foram atingidos, só o Clube e o Café andam lá perto.
 
-Os números variam muito entre corridas (o Pêndulo fez 108 e 70), conforme o calor do Mac e o que está aberto. O MacBook Air não tem ventoinha. Com partilha de ecrã no Discord, os mesmos palcos caíram para 39 a 84 FPS. Fora do teste, a app baixa a resolução sozinha quando não aguenta.
+Os números variam muito entre corridas (o Pêndulo fez 108 e 70), conforme o calor do Mac e o que está aberto. O MacBook Air não tem ventoinha. Com partilha de ecrã noutra app, os mesmos palcos caíram para 39 a 84 FPS. Fora do teste, a app baixa a resolução sozinha quando não aguenta.
 
 Em corridas anteriores apareceram soluços isolados de 117 a 326 ms (Festival, Arena, Colmeia, Pêndulo). Não se repetiram nesta e a causa não está provada.
 
@@ -84,7 +84,7 @@ Depois destas corridas cortei trabalho que não se vê: vértices repetidos nos 
 
 A app também passou a reagir mais depressa. Se 12 das últimas 60 imagens atrasam, desenha com menos 20% dos pixels, e volta a subir quando fica calmo (`src/core/quality.ts`). Ignora soluços isolados.
 
-Uma corrida dos 14 palcos feita com o League of Legends a abrir (outras apps com 42 a 55% da placa gráfica) deu 46 a 118 FPS e não conta como prova.
+Uma corrida dos 14 palcos feita com um jogo a abrir (outras apps com 42 a 55% da placa gráfica) deu 46 a 118 FPS e não conta como prova.
 
 ## Depois do alívio
 23 de dezembro de 2026, 23h, ecrã a 120 Hz, resolução fixa, 15 segundos por palco, os 14 seguidos:
@@ -106,7 +106,7 @@ Uma corrida dos 14 palcos feita com o League of Legends a abrir (outras apps com
 | O Poço | 47,9 | 33 | 34 de 718 | 41,8 ms | |
 | Clube | 69,4 | 48 | 14 de 1041 | 317,6 ms | teclas soltas a meio |
 
-Os nove primeiros não atrasaram nenhuma imagem. Os últimos cinco quebraram; no fim da corrida o Discord estava a 154% do processador. Repetidos um a um, com pausas:
+Os nove primeiros não atrasaram nenhuma imagem. Os últimos cinco quebraram; no fim da corrida outra app estava a 154% do processador. Repetidos um a um, com pausas:
 
 | Palco | FPS médios | Pior segundo | Imagens com mais de 25,5 ms | Pior imagem | Nota |
 |---|---|---|---|---|---|
@@ -117,7 +117,7 @@ Os nove primeiros não atrasaram nenhuma imagem. Os últimos cinco quebraram; no
 | Clube | 119,4 | 110 | 0 de 1791 | 16,7 ms | |
 | 8 Ball | 71,7 | 55 | 2 de 1075 | 41,6 ms | |
 
-**Conclusão: cada um dos 14 palcos tem uma corrida de 15 segundos, já depois do alívio, com zero ou uma imagem atrasada.** Isto não prova 60 FPS numa sessão longa: não se sabe se a quebra da corrida seguida veio do Discord ou do calor, e o teste de três minutos não chegou ao fim. O 8 Ball é o que tem menos folga (na repetição atrasou duas).
+**Conclusão: cada um dos 14 palcos tem uma corrida de 15 segundos, já depois do alívio, com zero ou uma imagem atrasada.** Isto não prova 60 FPS numa sessão longa: não se sabe se a quebra da corrida seguida veio dessa app ou do calor, e o teste de três minutos não chegou ao fim. O 8 Ball é o que tem menos folga (na repetição atrasou duas).
 
 O controlo de resolução foi corrigido depois de descer sem necessidade ao trocar de palco. A correção passa nos testes unitários, mas ainda não foi medida na app.
 
