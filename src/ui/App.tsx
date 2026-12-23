@@ -17,7 +17,7 @@ export function App() {
     try { c = new Controller(canvas.current!); } catch (e) { console.error(e); setBroken(true); return; }
     setCtl(c);
     // Hook for tools/e2e.mjs; only present when the address ends in ?test.
-    if (location.search === '?test') (window as unknown as Record<string, unknown>).beamkeysTest = { ctl: c, store: useUi.getState, exportFile };
+    if (location.search === '?test') (window as unknown as Record<string, unknown>).beamkeysTest = { ctl: c, store: useUi.getState, exportFile, select: (id: string) => setUi({ selection: [id] }) };
     return () => c.dispose();
   }, []);
   useEffect(() => startAutosave(() => setUi({ notice: 'saveFail' })), []);
