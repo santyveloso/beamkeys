@@ -19,7 +19,7 @@ try {
   await page.goto('http://127.0.0.1:5190/?test'); await page.waitForSelector('.key'); await wait(800);
   const hz = await page.evaluate(() => new Promise((done) => { const t = []; const f = (x) => { t.push(x); if (t.length < 40) requestAnimationFrame(f); else { const d = t.slice(1).map((v, i) => v - t[i]).sort((a, b) => a - b); done(1000 / d[5]); } }; requestAnimationFrame(f); }));
   console.log('screen refresh about', hz.toFixed(0), 'Hz');
-  for (const stage of ['festival', 'arena', 'club']) {
+  for (const stage of (process.argv[5] ?? 'festival,arena,club,loops,lattice').split(',')) {
     await page.select('.top select', stage); await wait(700);
     await page.evaluate(() => { const c = window.beamkeysTest.ctl; c.adapt = () => {}; c.pixels = innerWidth * innerHeight; c.resize(); });
     const r = await page.evaluate((s) => new Promise((done) => {
