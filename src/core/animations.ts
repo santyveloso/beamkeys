@@ -33,6 +33,8 @@ export interface RigInfo {
   floor: number;
   /** Half the width of the rig. */
   halfWidth: number;
+  /** How bright the heads stay when nothing is held, 0..1. Venues whose resting shape is the show use more. */
+  rest?: number;
 }
 
 export interface MoveOut {

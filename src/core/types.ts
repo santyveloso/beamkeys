@@ -32,7 +32,7 @@ export interface Item {
   color?: string;
 }
 
-export type StageId = 'festival' | 'arena' | 'club';
+export type StageId = 'festival' | 'arena' | 'club' | 'loops' | 'lattice';
 
 export interface Stage {
   id: StageId;

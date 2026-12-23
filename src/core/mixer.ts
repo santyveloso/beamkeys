@@ -139,8 +139,8 @@ export class Mixer {
       }
       if (head) {
         // At rest the rig glows softly and drifts, so the stage never looks switched off.
-        level = Math.max(level, (l.kind === 'wash' ? 0.2 : 0.2) * (1 - busy));
-        const drift = 0.05 * (1 - busy);
+        level = Math.max(level, (l.kind === 'wash' ? 0.2 : (this.rig.rest ?? 0.2)) * (1 - busy));
+        const drift = (this.rig.rest ? 0.012 : 0.05) * (1 - busy);
         dYaw += drift * Math.sin(q.time * 0.31 + l.s * 4);
         dPitch += drift * Math.sin(q.time * 0.23 + l.gi);
         this.steer(i, clamp(l.homeYaw + dYaw, -MAX_YAW, MAX_YAW), clamp(l.homePitch + dPitch, MAX_PITCH_DOWN, MAX_PITCH_UP), dt);

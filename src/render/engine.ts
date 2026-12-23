@@ -281,7 +281,7 @@ export class Engine {
     pts.forEach((q, i) => { this.pointPos.set([q.x, q.y, q.z, q.radius], i * 4); this.pointCol.set([q.r, q.g, q.b], i * 3); });
     this.shared.uPointCount.value = pts.length;
     // Bounce: a small share of all the light comes back from floor, smoke and structure.
-    const m = Math.max(1, mixer.lights.length), club = this.venue.room?.style === 'club' ? 0.8 : 1, a = this.shared.uAmbient.value as THREE.Vector3, k = 0.2 * club;
+    const m = Math.max(1, mixer.lights.length), club = this.venue.room?.style === 'club' ? 0.8 : this.venue.room?.style === 'hall' ? 2.4 : 1, a = this.shared.uAmbient.value as THREE.Vector3, k = 0.2 * club;
     let fr = 0, fg = 0, fb = 0;
     for (const q of pts) { fr += q.r * 0.00009; fg += q.g * 0.00009; fb += q.b * 0.00009; }
     a.set((ar / m) * k + 0.006 + fr, (ag / m) * k + 0.0065 + fg + this.laserLight, (ab / m) * k + 0.009 + fb);
@@ -392,7 +392,7 @@ export class Engine {
     const crowd = this.crowd.group.visible;
     this.crowd.group.visible = this.venue.id === 'club';
     this.particles.paperDraw.mesh.visible = false;
-    const shell = this.world.shell, room = this.venue.room?.style !== 'arena';
+    const shell = this.world.shell, room = !['arena', 'hall'].includes(this.venue.room?.style ?? '');
     if (shell) shell.visible = room;
     r.render(this.everything, m);
     if (shell) shell.visible = true;

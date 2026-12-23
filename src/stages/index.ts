@@ -4,6 +4,8 @@ import type { CrowdZone } from '../render/crowd';
 import { arena } from './arena';
 import { club } from './club';
 import { festival } from './festival';
+import { lattice } from './lattice';
+import { loops } from './loops';
 
 export type CameraId = 'crowd' | 'wide' | 'drone' | 'stage';
 export interface CameraShot { pos: [number, number, number]; look: [number, number, number]; fov: number }
@@ -20,11 +22,11 @@ export interface Venue {
   mirror: { y: number; rect: [number, number, number, number]; wet: number };
   ground: 'field' | 'floor';
   /** Indoor shell, metres: half width, height, back z, front z. */
-  room: { half: number; height: number; back: number; front: number; style: 'arena' | 'club' } | null;
+  room: { half: number; height: number; back: number; front: number; style: 'arena' | 'club' | 'hall' } | null;
   haze: number;
   fog: number;
   bounds: [number, number, number, number];
   build(): Stage;
 }
-export const VENUES: Record<StageId, Venue> = { festival, arena, club };
-export const STAGE_IDS: StageId[] = ['festival', 'arena', 'club'];
+export const VENUES: Record<StageId, Venue> = { festival, arena, club, loops, lattice };
+export const STAGE_IDS: StageId[] = ['festival', 'arena', 'club', 'loops', 'lattice'];

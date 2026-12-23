@@ -37,7 +37,7 @@ export class World {
   private dj: THREE.Mesh | null = null;
   private djBase = new THREE.Vector3();
   private root = new THREE.Group();
-  private strips: { mesh: THREE.InstancedMesh; at: number[] } | null = null;
+  private strips: { mesh: THREE.InstancedMesh; at: number[]; gain: number[] } | null = null;
   private media = new Map<string, THREE.Texture>();
 
   constructor(private shared: Uniforms) {
@@ -82,23 +82,28 @@ export class World {
     // Truss: one instance per metre, following the curve.
     const metres: THREE.Matrix4[] = [];
     for (const t of by('truss')) {
+      if (t.content === 'ribbon') continue;
       const n = Math.max(1, Math.round(t.s[0] / (t.s[2] * 1.7))), w = t.s[2] / 0.5;
       for (let i = 0; i < n; i++) { alongTruss(t, (i + 0.5) / n, pos, quat); metres.push(new THREE.Matrix4().compose(pos, quat, new THREE.Vector3((t.s[0] / n) * 1.02, w, w))); }
     }
     if (metres.length) { const m = this.instanced(shape('truss', () => M.trussSegment(0.5, FINISH.darkAlu)), metres.length, this.matte); metres.forEach((x, i) => m.setMatrixAt(i, x)); }
 
     // LED tape along the inside of the main trusses: it draws the silhouette of the stage at night.
-    const tape: THREE.Matrix4[] = [], at: number[] = [];
+    const tape: THREE.Matrix4[] = [], at: number[] = [], gain: number[] = [];
     for (const t of by('truss', 'led')) {
       const n = Math.max(1, Math.round(t.s[0] / 0.5)), h = t.s[2] / 2 + 0.02;
       for (let i = 0; i < n; i++) for (const z of [-h, h]) { alongTruss(t, (i + 0.5) / n, pos, quat); pos.add(new THREE.Vector3(0, -h, z).applyQuaternion(quat)); tape.push(new THREE.Matrix4().compose(pos, quat, new THREE.Vector3((t.s[0] / n) * 0.92, 0.035, 0.035))); at.push((i + 0.5) / n + Math.abs(t.p[0]) * 0.05); }
     }
+    while (gain.length < tape.length) gain.push(1);
+    this.ribbons(by('truss', 'ribbon'), tape, at, gain);
+    for (const w of by('wall', 'grid')) latticeLines(w, tape, at, gain);
     this.strips = null;
-    if (tape.length) { const m = this.instanced(shape('tape', () => M.panel({ c: 0.02, rough: 0.5, metal: 0, emit: 1 })), tape.length, this.glowing); tape.forEach((x, i) => m.setMatrixAt(i, x)); this.strips = { mesh: m, at }; }
+    if (tape.length) { const m = this.instanced(shape('tape', () => M.panel({ c: 0.02, rough: 0.5, metal: 0, emit: 1 })), tape.length, this.glowing); tape.forEach((x, i) => m.setMatrixAt(i, x)); this.strips = { mesh: m, at, gain }; }
 
     const cube = shape('cube', () => M.panel({ c: 0.024, rough: 0.6, metal: 0 }));
     place(by('deck'), cube, this.casters, (i) => i.s);
-    place(by('wall'), shape('concrete', () => M.panel({ c: 0.16, rough: 0.85, metal: 0 })), this.casters, (i) => i.s);
+    place(by('wall', 'grid'), cube, this.casters, (i) => i.s);
+    place(by('wall').filter((i) => i.content !== 'grid'), shape('concrete', () => M.panel({ c: 0.16, rough: 0.85, metal: 0 })), this.casters, (i) => i.s);
     place(by('booth'), shape('booth', M.booth), this.casters, (i) => [i.s[0], 1, 1]);
     place(by('screen'), shape('housing', () => M.panel({ c: 0.02, rough: 0.6, metal: 0.3 })), this.casters, (i) => [i.s[0] + 0.05, i.s[1] + 0.05, i.s[2]]);
     for (const i of by('screen')) {
@@ -149,6 +154,23 @@ export class World {
       this.casters.add(this.dj);
     }
     this.buildVenue(venue);
+  }
+
+  /** Black band with a line of light along both edges. */
+  private ribbons(list: Item[], tape: THREE.Matrix4[], at: number[], gain: number[]) {
+    const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), band: THREE.Matrix4[] = [];
+    list.forEach((t, k) => {
+      const n = Math.max(2, Math.round(t.s[0] / 0.35)), len = (t.s[0] / n) * 1.06, h = t.s[2] / 2;
+      for (let i = 0; i < n; i++) {
+        alongTruss(t, (i + 0.5) / n, pos, quat);
+        band.push(new THREE.Matrix4().compose(pos, quat, new THREE.Vector3(len, 0.12, t.s[2])));
+        for (const z of [-h, h]) for (const y of [-0.075, 0.075]) {
+          const p = new THREE.Vector3(0, y, z * 0.86).applyQuaternion(quat).add(pos);
+          tape.push(new THREE.Matrix4().compose(p, quat, new THREE.Vector3(len, 0.03, 0.055))); at.push((k + i / n) * 0.09); gain.push(4);
+        }
+      }
+    });
+    if (band.length) { const m = this.instanced(shape('cube', () => M.panel({ c: 0.024, rough: 0.6, metal: 0 })), band.length, this.lit); band.forEach((x, i) => m.setMatrixAt(i, x)); }
   }
 
   private buildLights(mixer: Mixer) {
@@ -210,6 +232,19 @@ export class World {
         for (let y = 1; y < 10; y += 2) for (const d of [-1, 1]) b.tube([s * 23 - 1, y, 33 + d], [s * 23 + 1, y + 2, 33 + d], 0.03, FINISH.alu).tube([s * 23 + d, y, 32], [s * 23 + d, y + 2, 34], 0.03, FINISH.alu);
         for (let n = 0; n < 8; n++) b.box(1.3, 0.34, 0.55, FINISH.black, [s * 23, 9.6 - n * 0.36, 34.4], [0.02 * n, 0, 0]);
       }
+    } else if (r.style === 'hall') {
+      const wall = { c: 0.03, rough: 0.9, metal: 0 } as const, L = r.front - r.back, mid = (r.front + r.back) / 2, big = r.height > 14, gap = big ? 6 : 4.8;
+      b.add(new THREE.BoxGeometry(2 * r.half, 0.4, L), wall, [0, r.height + 0.2, mid]);
+      for (const s of [-1, 1]) {
+        b.add(new THREE.BoxGeometry(0.4, r.height, L), wall, [s * r.half, r.height / 2, mid]);
+        for (let z = r.back + gap / 2; z < r.front; z += gap) b.box(0.3, r.height, 0.36, FINISH.darkAlu, [s * (r.half - 0.36), r.height / 2, z]);
+      }
+      for (const z of [r.back, r.front]) b.add(new THREE.BoxGeometry(2 * r.half, r.height, 0.4), wall, [0, r.height / 2, z]);
+      const deep = big ? 1.7 : 0.5;
+      for (let z = r.back + gap / 2; z < r.front; z += gap) {
+        b.box(2 * r.half, 0.24, 0.26, FINISH.darkAlu, [0, r.height - 0.14, z]).box(2 * r.half, 0.2, 0.26, FINISH.darkAlu, [0, r.height - deep, z]);
+        if (big) for (let x = -r.half + 1; x < r.half - 2; x += 3.4) b.tube([x, r.height - deep, z], [x + 1.7, r.height - 0.2, z], 0.06, FINISH.darkAlu).tube([x + 1.7, r.height - 0.2, z], [x + 3.4, r.height - deep, z], 0.06, FINISH.darkAlu);
+      }
     } else if (r.style === 'arena') {
       const seat = { c: 0.022, rough: 0.8, metal: 0 } as const, wall = { c: 0.024, rough: 0.9, metal: 0 } as const;
       b.add(new THREE.BoxGeometry(2 * r.half, 0.4, r.front - r.back), wall, [0, r.height + 0.2, (r.front + r.back) / 2]);
@@ -265,7 +300,7 @@ export class World {
     if (!this.strips) return;
     const a = this.strips.mesh.geometry.getAttribute('iEmit') as THREE.InstancedBufferAttribute, c: RGB = [0, 0, 0];
     this.strips.at.forEach((t, i) => {
-      const x = t * 0.8 - beat * 0.5, w = Math.exp(-(1 - (x - Math.floor(x))) * 5), l = mixer.gate * (0.1 + 0.16 * mixer.energy + 1.5 * mixer.energy * w);
+      const x = t * 0.8 - beat * 0.5, w = Math.exp(-(1 - (x - Math.floor(x))) * 5), l = mixer.gate * (0.1 + 0.16 * mixer.energy + 1.5 * mixer.energy * w) * this.strips!.gain[i];
       paletteColor(ambience, t * 0.3 + beat * 0.02, c);
       a.setXYZ(i, c[0] * l, c[1] * l, c[2] * l);
     });
@@ -320,4 +355,34 @@ function djGeometry() {
   g.setAttribute('aSurface', new THREE.BufferAttribute(surface, 3));
   g.deleteAttribute('aInfo');
   return g;
+}
+
+/** Lines of light over a block: a diamond lattice drawn with short dashes, a dot in every cell, and bright corners. */
+function latticeLines(w: Item, tape: THREE.Matrix4[], at: number[], gain: number[]) {
+  const CELL = 1.2, q = quatOf(w.r).clone(), centre = new THREE.Vector3(...w.p), [W, H, D] = w.s;
+  const faces: { n: THREE.Vector3; u: THREE.Vector3; v: THREE.Vector3; a: number; b: number; d: number; under: boolean }[] = [
+    { n: new THREE.Vector3(0, -1, 0), u: new THREE.Vector3(1, 0, 0), v: new THREE.Vector3(0, 0, 1), a: W, b: D, d: H / 2, under: true },
+    ...[1, -1].map((s) => ({ n: new THREE.Vector3(0, 0, s), u: new THREE.Vector3(s, 0, 0), v: new THREE.Vector3(0, 1, 0), a: W, b: H, d: D / 2, under: false })),
+    ...[1, -1].map((s) => ({ n: new THREE.Vector3(s, 0, 0), u: new THREE.Vector3(0, 0, -s), v: new THREE.Vector3(0, 1, 0), a: D, b: H, d: W / 2, under: false })),
+  ];
+  for (const f of faces) {
+    const basis = new THREE.Matrix4(), put = (x: number, y: number, dx: number, dy: number, len: number, thick: number, g: number) => {
+      const dir = f.u.clone().multiplyScalar(dx).addScaledVector(f.v, dy).normalize(), side = dir.clone().cross(f.n);
+      const p = f.u.clone().multiplyScalar(x).addScaledVector(f.v, y).addScaledVector(f.n, f.d + 0.012).applyQuaternion(q).add(centre);
+      const turn = q.clone().multiply(new THREE.Quaternion().setFromRotationMatrix(basis.makeBasis(dir, f.n, side)));
+      tape.push(new THREE.Matrix4().compose(p, turn, new THREE.Vector3(len, 0.02, thick)));
+      at.push(Math.hypot(p.x, p.z + 6) * 0.11 + p.y * 0.05); gain.push(g);
+    };
+    const nx = Math.max(1, Math.round(f.a / CELL)), ny = Math.max(1, Math.round(f.b / CELL)), cx = f.a / nx, cy = f.b / ny;
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+      const x = (i + 0.5) * cx - f.a / 2, y = (j + 0.5) * cy - f.b / 2, side = Math.hypot(cx, cy) / 2;
+      for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) put(x + (sx * cx) / 4, y + (sy * cy) / 4, sx * cx, -sy * cy, side * 0.74, 0.04, 2.4);
+      put(x, y, 1, 0, 0.12, 0.12, 6);
+    }
+    // Outline, with a gap in the middle of every cell and a heavier mark at the corners.
+    for (const e of [-1, 1]) {
+      for (let i = 0; i < nx; i++) put((i + 0.5) * cx - f.a / 2, (e * f.b) / 2 - e * 0.04, 1, 0, cx * 0.78, 0.05, 4);
+      if (e > 0) for (const c of [-1, 1]) for (let j = 0; j < ny; j++) put((c * f.a) / 2 - c * 0.04, (j + 0.5) * cy - f.b / 2, 0, 1, cy * 0.78, 0.05, 4);
+    }
+  }
 }
