@@ -4,7 +4,7 @@
 
 ![Venues being played; the keys held are shown in the corner](docs/beamkeys.gif)
 
-[Watch the one-minute film (with music)](docs/beamkeys.mp4) · [Case study](CASE-STUDY.md)
+[Watch the one-minute film (with music)](https://github.com/santyveloso/beamkeys/raw/main/docs/beamkeys.mp4) · [Case study](CASE-STUDY.md)
 
 - **26 letter keys and a space bar.** Movements (tornado, wave, fan…), rhythm (strobe, chase, pulse…) and effects (lasers, flames, CO₂…). They mix the way a synth mixes voices.
 - **14 venues to play and a city to walk through.** Doors on the street lead to a festival, a café with a techno cellar, a canyon with a stage of woven cane, a stage under simulated cloth and others.
