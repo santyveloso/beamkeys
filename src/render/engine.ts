@@ -201,6 +201,13 @@ export class Engine {
     });
   }
   resetView() { this.post.resetExposure(); }
+  /** Draws another scene with the same film finish instead of the venue. */
+  renderInstead(draw: (r: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget) => void, dt: number, time: number, output: THREE.WebGLRenderTarget | null = null) {
+    this.renderer.info.reset();
+    draw(this.renderer, this.hdr);
+    this.post.final.uniforms.uTime.value = time;
+    this.post.finish(this.hdr, dt, output);
+  }
 
   render(f: FrameInput, output: THREE.WebGLRenderTarget | null = null) {
     const r = this.renderer, s = this.shared, cam = this.rig.camera, { mixer } = f, amb = AMBIENCES[f.ambience];

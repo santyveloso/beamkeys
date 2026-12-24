@@ -120,17 +120,17 @@ summary { cursor: pointer; color: var(--dim); margin-bottom: 8px; }
 .menu .note { margin: 0 0 4px; font-size: 13px; line-height: 1.4; color: var(--dim); }
 
 /* World map: a painted sheet. The show stays visible behind it. */
-.map { width: auto; max-width: none; max-height: none; padding: 0; border-radius: 6px; background: #16201b; overflow: hidden; box-shadow: 0 30px 90px rgb(0 0 0 / 0.6); }
-.map::backdrop { background: rgb(4 6 5 / 0.72); }
-.map .sheet { position: relative; width: min(96vw, calc(94dvh * 16 / 9)); aspect-ratio: 16 / 9; container-type: inline-size; user-select: none; }
-.map img { display: block; width: 100%; height: 100%; }
-.map .sheet > button:not(.close) { position: absolute; translate: -50% -50%; min-height: 0; padding: 0; border: 0; background: none; outline: none; }
-.map svg { position: absolute; inset: -4%; width: 108%; height: 108%; overflow: visible; fill: none; stroke: #f1e6d8; stroke-width: 3; stroke-linecap: round; opacity: 0; }
-.map path { stroke-dasharray: 340; stroke-dashoffset: 340; }
-.map button:hover svg, .map button:focus-visible svg { opacity: 1; }
-.map button:hover path, .map button:focus-visible path { stroke-dashoffset: 0; transition: stroke-dashoffset 0.28s ease-out; }
-.map .arrow { position: absolute; left: 50%; top: -3%; width: 2cqw; height: 2.3cqw; translate: -50% -100%; rotate: 180deg; transform-origin: 50% 100%; background: #e2562f; clip-path: polygon(50% 0, 100% 100%, 50% 74%, 0 100%); }
-.map p { position: absolute; right: 2.4%; bottom: 3%; margin: 0; font-size: max(13px, 1.15cqw); color: #cfc3b5; text-align: right; pointer-events: none; }
-.map p b { display: block; font-size: max(20px, 2.5cqw); line-height: 1.1; font-weight: 750; color: #f1e6d8; }
-.map .close { position: absolute; right: 2.2%; top: 3%; }
-@media (prefers-reduced-motion: reduce) { .map path { transition: none !important; } }
+.map { outline: none; width: 100%; height: 100%; max-width: none; max-height: none; padding: 0; border: 0; border-radius: 0; background: none; overflow: hidden; user-select: none; }
+.map::backdrop { background: none; }
+/* The map is the whole screen: the desk waits behind it. */
+.app.mapped > :not(canvas, .map, .fade, .notice) { visibility: hidden; }
+.map:not(.ready) { background: rgb(4 5 8 / 0.55); }
+.map .spot, .map .spot:hover:not(:disabled) { position: absolute; left: 0; top: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; outline: none; }
+.map .spot span { position: absolute; left: 50%; top: 100%; translate: -50% 2px; white-space: nowrap; font-size: clamp(13px, 0.95vw, 21px); line-height: 1.15; font-weight: 650; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 0.9), 0 0 14px rgb(0 0 0 / 0.75); transition: scale 0.16s ease-out; }
+.map .spot small { display: block; font-size: 0.78em; font-weight: 500; }
+.map .spot:hover span, .map .spot:focus-visible span { scale: 1.22; }
+.map .spot:focus-visible span { text-decoration: underline 2px; text-underline-offset: 4px; }
+.map .here::before { content: ''; position: absolute; left: 50%; top: 0; width: 16px; height: 13px; translate: -50% -130%; background: #fff; clip-path: polygon(0 0, 100% 0, 50% 100%); filter: drop-shadow(0 2px 5px rgb(0 0 0 / 0.8)); }
+.map.going .spot, .map.going p, .map.going .close { opacity: 0; transition: opacity 0.2s; }
+.map p { position: absolute; left: 20px; bottom: 18px; margin: 0; font-size: max(14px, 0.85vw); color: #d6d9e2; text-shadow: 0 1px 3px #000; pointer-events: none; }
+.map .close { position: absolute; right: 18px; top: 16px; }

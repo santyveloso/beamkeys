@@ -8,6 +8,7 @@ import { AMBIENCES } from './core/palettes';
 import { StageEditor } from './editor/stageEditor';
 import { getMedia } from './persist';
 import { Walker } from './explore/walker';
+import type { Atlas } from './atlas/atlas';
 import { Show } from './show';
 import { pixelsFor, savePass, type Settings } from './settings';
 import { HOUSE, VENUES } from './stages';
@@ -24,6 +25,7 @@ export class Controller {
   readonly walker: Walker;
   private from: StageId | undefined;
   private travelling = false;
+  private atlas: Promise<Atlas> | null = null;
   readonly sound = new Sound();
   /** On-screen keys register here and are lit directly, without going through React. */
   readonly keyEls = new Map<string, HTMLElement>();
@@ -97,6 +99,7 @@ export class Controller {
     }
     if (s.settings !== p.settings) this.applySettings(p.settings);
     if ((s.menu || s.map) !== (p.menu || p.map)) { this.walker.pause(s.menu || s.map); if (s.menu || s.map) show.releaseUnlatched(); }
+    if (s.map !== p.map && !s.map) this.closeMap();
     if (s.selection !== p.selection || s.gizmo !== p.gizmo || s.snap !== p.snap) this.editor.refresh();
     if (s.sound !== p.sound) { if (s.sound) this.sound.enable(); else this.sound.disable(); }
     this.sound.metronome = s.metronome;
@@ -111,6 +114,28 @@ export class Controller {
   explore() { this.stopOpening(); setUi({ mode: 'walk' }); }
   /** Go to a place chosen from a list or the map: on foot if you are walking or there is nothing to play there. */
   visit(to: StageId) { this.stopOpening(); if (VENUES[to].place || ui().mode === 'walk') { this.explore(); void this.travel(to); } else goVenue(to); }
+  /** Fetches the map the first time, then puts it in front of the venue. Null if it was closed in the meantime. */
+  async openMap(): Promise<Atlas | null> {
+    const a = await (this.atlas ??= import('./atlas/atlas').then(({ Atlas }) => Atlas.load(() => this.show.doc)).catch((e) => { this.atlas = null; throw e; }));
+    if (!ui().map) return null;
+    a.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    a.open(ui().doc.stage.id, this.show.ambience);
+    this.mapAmbience = this.show.ambience;
+    this.show.atlas = a;
+    this.show.engine.resetView();
+    this.quality.pause(2.5);
+    return a;
+  }
+  private mapAmbience = 0;
+  private closeMap() {
+    if (!this.show.atlas) return;
+    this.show.atlas = null;
+    this.show.releaseUnlatched();
+    // Colours tried on the map stay on the map.
+    this.show.ambience = this.mapAmbience;
+    this.show.engine.resetView();
+    this.quality.pause(1.5);
+  }
   /** Sit down at the light desk of this place. */
   sit() { setUi({ mode: 'play', camera: 'stage', nearDesk: false }); }
   /** Fade out, swap the place while the screen is black, fade in on the other side of the door. */
@@ -164,7 +189,9 @@ export class Controller {
     if (typing(e.target)) { if (e.code === 'Escape') (e.target as HTMLElement).blur(); return; }
     if (s.menu || s.map) {
       // Everything else belongs to the open window: Tab moves the focus, arrows move the sliders.
-      if (e.code === 'Escape' || (e.code === 'KeyM' && s.map)) { e.preventDefault(); if (!e.repeat) setUi({ menu: false, map: false }); }
+      if (e.code === 'Escape' || (e.code === 'KeyM' && s.map)) { e.preventDefault(); if (!e.repeat) setUi({ menu: false, map: false }); return; }
+      // On the map the keys play the whole world.
+      if (s.map && !e.metaKey && !e.ctrlKey && !e.altKey && (isPlayable(e.code) || AMBIENCE_KEYS.includes(e.code) || e.code === BLACKOUT_KEY)) { e.preventDefault(); if (!e.repeat) this.show.down(e.code, e.shiftKey && isPlayable(e.code)); }
       return;
     }
     if (e.metaKey || e.ctrlKey) {
