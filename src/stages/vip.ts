@@ -62,7 +62,7 @@ export function accessOf(venue: Venue, items: readonly Item[]): Access | null {
         if (i.kind === 'screen' && i.p[1] - i.s[1] / 2 > up + 2) continue;
         if (meet(need, q) || meet(land, q)) hits += big ? 100 : 6;
       }
-      for (const o of venue.solid ?? []) { const m = Math.max(o.hx, o.hz) + 0.2; if (o.top > 0.6 && meet(need, [o.x - m, o.z - m, o.x + m, o.z + m])) hits += 100; }
+      for (const o of venue.solid ?? []) { const turned = Math.abs(o.sin) > 0.01, m = Math.max(o.hx, o.hz), mx = (turned ? m : o.hx) + 0.2, mz = (turned ? m : o.hz) + 0.2; if (o.top > 0.6 && meet(need, [o.x - mx, o.z - mz, o.x + mx, o.z + mz])) hits += 100; }
       const s = -hits - Math.hypot(f.x, 0) * 0.4 - (f.dx ? 3 : 0) + f.z * 0.05;
       if (s > score) { score = s; best = f; }
     }
