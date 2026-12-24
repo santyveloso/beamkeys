@@ -19,6 +19,8 @@ Uma cidade à noite que se explora a pé, cheia de sítios de música que não s
 Só um sítio está carregado de cada vez, para manter 60 FPS. A rua é um sítio como os outros, com portas. Atravessar uma porta escurece, troca o sítio e volta a abrir.
 
 ## Sítios
+Primeiras ideias. A lista atual está em `src/stages/index.ts` e inclui também Dunas, Lago de Sal, Champagne Pool, The Wave e Pink Lagoon.
+
 | Sítio | Ideia de luz | Como se chega |
 |---|---|---|
 | Rua | Néons e montras; daqui saem as portas | só a pé |
