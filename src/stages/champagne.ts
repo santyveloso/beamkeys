@@ -109,12 +109,17 @@ const PETALS: { a: number; l: number; w: number; c: RGB; tip: RGB }[] = [
   { a: 1, l: 17.6, w: 2.64, c: [0.5, 0.95, 0.05], tip: [0.1, 1, 0.16] },
   { a: 1.5, l: 16.6, w: 2.51, c: [0.05, 0.5, 1], tip: [0.12, 0.85, 1] },
 ];
-/** Narrow at the heart, widest past the middle, pointed at the tip. */
-const PEAK = 0.725 ** 2.1 * 0.275 ** 0.8, wide = (s: number) => 0.12 * (1 - s) + (max(0, s) ** 2.1 * max(0, 1 - s) ** 0.8) / PEAK;
+/** How far the frame stands out from the edge of a petal. */
+const rimAt = (s: number) => 0.42 * (0.2 + 0.8 * smooth(0, 0.4, s)), HALF = 0.25, OPEN = 0.56;
+/** Each petal fills its share of the fan, so the frames of neighbours meet; past OPEN it closes to its own point. */
+const half = (k: number, s: number) => {
+  const u = clamp((s - OPEN) / (1 - OPEN), 0, 1);
+  return ((2 + PETALS[k].l * s) * Math.tan(HALF) - rimAt(s) / cos(HALF)) * max(0, 1 - u ** 1.9) ** 0.85;
+};
 export function petal(k: number, s: number, v: number, lift = 0): THREE.Vector3 {
-  const p = PETALS[k], a = p.a, side = v * p.w * wide(s), along = 2 + p.l * s;
-  // They lean back at the foot and curl forward to the tip, over the stage.
-  const bow = 8 * s ** 2.1 - 0.9 * sin(PI * s) + 0.55 * (abs(v) ** 2 - 0.4) * wide(s) + lift;
+  const a = PETALS[k].a, w = half(k, s), side = v * w, along = 2 + PETALS[k].l * s, q = (along - 2) / 18.4;
+  // They lean back at the foot and curl forward to the tip. The curl follows the distance from the heart, so edges that meet also line up in depth.
+  const bow = 8 * q ** 2.1 - 0.9 * sin(PI * min(1, q)) + 0.55 * (v * v - 0.4) * (w / 3) + lift;
   return HEART.clone().addScaledVector(RIGHT, sin(a) * along + cos(a) * side).addScaledVector(UP, cos(a) * along - sin(a) * side).addScaledVector(OUT, bow);
 }
 /** The desk: curved shells with a lit window in each. Centre, turn, tilt, half length and height, colour. */
@@ -166,7 +171,7 @@ const SHELL = { c: [0.4, 0.385, 0.37] as Vec3, rough: 0.38, metal: 0.25 }, BRONZ
 const arr = (p: THREE.Vector3): Vec3 => [p.x, p.y, p.z];
 /** Room between two neighbours at its tightest, seen from the front, with the metal rims counted in. */
 export function petalGap(k: number): number {
-  const flat = (i: number, v: number) => Array.from({ length: 121 }, (_, n) => { const s = n / 120, p = petal(i, s, v).sub(HEART); return { x: p.dot(RIGHT), y: p.dot(UP), rim: 0.42 * (0.2 + 0.8 * smooth(0, 0.4, s)) }; });
+  const flat = (i: number, v: number) => Array.from({ length: 121 }, (_, n) => { const s = n / 120, p = petal(i, s, v).sub(HEART); return { x: p.dot(RIGHT), y: p.dot(UP), rim: rimAt(s) }; });
   let best = 1e9; const a = flat(k, 1), b = flat(k + 1, -1);
   for (const p of a) for (const q of b) best = min(best, hypot(p.x - q.x, p.y - q.y) - p.rim - q.rim);
   return best;

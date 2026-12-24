@@ -1,8 +1,14 @@
 import { expect, it } from 'vitest';
 import { petal, petalGap } from '../src/stages/champagne';
+const LENGTHS = [16.6, 17.6, 18.8, 20, 18.8, 17.6, 16.6];
 
-it('the petals never touch: there is air between every pair of rims', () => {
-  for (let k = 0; k < 6; k++) { expect(petalGap(k)).toBeGreaterThan(0.12); expect(petalGap(k)).toBeLessThan(1.2); }
+it('neighbouring petals meet along their frames without overlapping', () => {
+  for (let k = 0; k < 6; k++) expect(Math.abs(petalGap(k))).toBeLessThan(0.03);
+  // Edge to edge, from the heart to past the middle: only the two frames lie between the films, at the same depth.
+  for (let k = 0; k < 6; k++) for (let r = 3; r <= 11; r += 1) {
+    const at = (i: number, v: number) => petal(i, (r - 2) / LENGTHS[i], v), d = at(k, 1).distanceTo(at(k + 1, -1));
+    expect(d).toBeGreaterThan(0.15); expect(d).toBeLessThan(0.87);
+  }
 });
 it('the flower is symmetric and stays above the deck', () => {
   for (let k = 0; k < 7; k++) for (let s = 0; s <= 1; s += 0.1) { const a = petal(k, s, 1), b = petal(6 - k, s, -1); expect(a.x + b.x).toBeCloseTo(0); expect(Math.min(a.y, petal(k, s, -1).y)).toBeGreaterThan(2.9); }
