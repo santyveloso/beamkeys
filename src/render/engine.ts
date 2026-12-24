@@ -27,6 +27,7 @@ import { type Instances, createFlares, createLasers, createVeils } from './sprit
 import { Visuals } from './visuals';
 import { Bounce } from './bounce';
 import { Contact } from './contact';
+import { Dust } from './dust';
 import { createReliefMaps } from './relief';
 import { World } from './world';
 
@@ -122,6 +123,7 @@ export class Engine {
   private gobos = new Float32Array(MAX_LIGHTS);
   private bounce = new Bounce();
   private contact = new Contact();
+  private dust!: Dust;
   private shadowTurn = 0;
   private laserLight = 0;
   private floorKey = '';
@@ -155,7 +157,7 @@ export class Engine {
     };
     this.visuals = new Visuals(noise, this.shared.uTime);
     this.shared.uVisual.value = this.visuals.target.texture;
-    this.post = new Post(r);
+    this.post = new Post(r); this.dust = new Dust(this.shared);
     // Drawn once empty: a shadow sampler with no picture behind it stops everything that uses it, also in the halls.
     for (const t of [this.sunMap, this.sunEdge]) { this.renderer.setRenderTarget(t); this.renderer.clear(true, true, false); }
     this.renderer.setRenderTarget(null);
@@ -207,7 +209,7 @@ export class Engine {
     this.shared.uHalfDepth.value = this.halfDepth.texture;
     this.shared.uVolumeSize.value.set(hw, hh);
     this.post.resize(w, h);
-    this.contact.resize(w, h);
+    this.contact.resize(w, h); this.dust.resize(w, h);
     this.rig.camera.aspect = w / h;
     this.rig.camera.updateProjectionMatrix();
   }
@@ -354,6 +356,7 @@ export class Engine {
     r.setClearColor(0x000000, 0);
     r.clear(true, false, false);
     r.render(this.volumeScene, cam);
+    if (this.venue.dust && this.detail.contact && (s.uSunCol.value as THREE.Vector3).x > 0.05) this.dust.render(this.venue, mixer.energy, cam, this.volume, (m, t) => this.post.draw(m, t));
 
     const up = this.post.upsample.uniforms;
     up.uContactGain.value = this.venue.bounce && this.detail.contact ? 0.95 : 0;

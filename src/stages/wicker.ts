@@ -141,7 +141,7 @@ export const wicker: Venue = {
     drone: { pos: [-5, 25, 49], look: [0.5, 5.5, -4], fov: 56 }, stage: { pos: [0.5, DECK + 2.7, -7.2], look: [0, 6.2, 10], fov: 88 },
   },
   mirror: { y: DECK, rect: [-6, -7.2, 6, -0.4], wet: 0 },
-  ground: 'field', soil: [0.38, 0.23, 0.15], room: null, sky: 'late', skyLight: [0.25, 0.2, 0.235], bounce: 1.0, floorRough: 3.65, haze: 0.017, fog: 0.0028, bounds: [-44, -40, 44, 80], walk: [-21, 3.6, 21, 60],
+  ground: 'field', soil: [0.38, 0.23, 0.15], room: null, sky: 'late', skyLight: [0.25, 0.2, 0.235], bounce: 1.0, floorRough: 3.65, haze: 0.017, dust: 0.006, fog: 0.0028, bounds: [-44, -40, 44, 80], walk: [-21, 3.6, 21, 60],
   fabric, decor,
   build() {
     const k = new StageKit();

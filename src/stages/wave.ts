@@ -179,7 +179,7 @@ export const wave: Venue = {
     drone: { pos: [0, 21, 47], look: [0, 7.5, -8], fov: 62 }, stage: { pos: [0.4, DECK + 3, -8.6], look: [0, 4.6, 14], fov: 82 },
   },
   mirror: { y: 0, rect: [-40, -36, 40, 110], wet: 0 }, dry: true,
-  ground: 'void', sky: 'desert', skyLight: [0.035, 0.04, 0.062], room: null, haze: 0.014, fog: 0.0012, bounds: [-30, -26, 30, 100], walk: [-26, 2.2, 26, 78],
+  ground: 'void', sky: 'desert', skyLight: [0.035, 0.04, 0.062], room: null, haze: 0.014, dust: 0.0042, fog: 0.0012, bounds: [-30, -26, 30, 100], walk: [-26, 2.2, 26, 78],
   scene: (shared) => canyon(shared, plan), decor, solid: [...posts, ...blocks],
   build() {
     const k = new StageKit(), aim = (p: Vec3, q: Vec3): [number, number] => { const v = new THREE.Vector3(...q).sub(new THREE.Vector3(...p)).normalize(); return [(atan2(v.x, v.z) * 180) / PI, (Math.asin(v.y) * 180) / PI]; };
