@@ -12,6 +12,7 @@
 | Efeitos de som sintetizados | Adaptados do projeto anterior `LightRig`, do mesmo autor | Próprio |
 | Imagens de conceito | Geradas com o Gemini 4 Neon para orientar o estilo; não entram na app | Uso interno |
 | Fotografias da Champagne Pool, Waiotapu | Wikimedia Commons (CC0, CC BY e CC BY-SA), vistas só para acertar cores e formas; não entram na app nem no repositório | Dos respetivos autores |
+| Fotografias de The Wave, Coyote Buttes | Wikimedia Commons (CC BY, CC BY-SA e domínio público), vistas só para acertar cores e camadas; não entram na app nem no repositório | Dos respetivos autores |
 | Fotografias de palcos | Dadas como inspiração; ficam fora do git e não entram na app | Dos respetivos autores |
 
 Os modelos 3D, texturas, visuais de ecrã, sons e a música do filme (`tools/score.mjs`) são gerados por código neste projeto.
