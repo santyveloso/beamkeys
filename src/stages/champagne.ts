@@ -25,7 +25,7 @@ const fbm = (x: number, z: number, seed = 0) => noise(x, z, seed) * 0.55 + noise
 // ---------- The land ----------
 
 interface Pool { c: [number, number, number][]; y: number; deep: number; blue: number }
-const POOLS: Pool[] = [
+export const POOLS: Pool[] = [
   { c: [[-10, 0, 9.4], [8, 2.6, 8.2], [0, -6, 11.8]], y: POOL, deep: 2.3, blue: 0 },
   { c: [[12.4, 10.6, 5.3]], y: 0.62, deep: 3, blue: 1 },
   { c: [[19.6, 2.4, 3.6]], y: 0.42, deep: 2.6, blue: 0.75 },

@@ -102,7 +102,7 @@ export class Engine {
   private lasers: Instances;
   private veils: Instances;
   private sky: THREE.Mesh;
-  private fabric: Fabric | null = null;
+  fabric: Fabric | null = null;
   private fabricOf: StageId | null = null;
   private skyOf: StageId | null = null;
   /** Seconds since you came to the coast: the sun sets while you play. */

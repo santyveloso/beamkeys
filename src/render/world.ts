@@ -387,6 +387,8 @@ export class World {
     h.lamps.forEach((l, i) => { p.copy(l).applyMatrix4(by); const s = this.stripLamps[i]; s.x = p.x; s.y = p.y; s.z = p.z; });
   }
 
+  /** Basket lanterns of the place. */
+  baskets: THREE.InstancedMesh | null = null;
   /** Pieces that may move one day: one instance each instead of one merged mesh. */
   loose: { set: Set<string>; parts: { mesh: THREE.InstancedMesh; list: Piece[] }[]; heads: { item: Item; head: HeadSlot; pos: THREE.Vector3; mount: THREE.Quaternion }[] } | null = null;
   private taped: Piece[] = [];
@@ -601,7 +603,7 @@ export class World {
       sign('EXIT', at(0, 2.62, 0.1), d.n, 0.62, 0.24, '#5dffb0', 1.6);
       this.lamps.push({ x: d.x + nx * 0.5, y: 2.5, z: d.z + nz * 0.5, radius: 0.4, r: 0.12, g: 0.6, b: 0.32 });
     }
-    if (baskets.length) this.root.add(lanterns(baskets, gains));
+    this.baskets = baskets.length ? lanterns(baskets, gains) : null; if (this.baskets) this.root.add(this.baskets);
     const shining = (list: typeof shine) => {
       if (!list.length) return null;
       const m = this.instanced(shape('tape', () => M.panel({ c: 0.02, rough: 0.5, metal: 0, emit: 1 })), list.length, this.emissiveOnly), e = m.geometry.getAttribute('iEmit') as THREE.InstancedBufferAttribute;
@@ -786,9 +788,9 @@ function balloon(label: string, r: number, color: string, gain: number, shared: 
 }
 
 /** Basket lanterns: strands wound around a sphere at random angles, seen against the bulb. */
-function lanterns(at: THREE.Vector4[], gains: number[]) {
+export function lanterns(at: THREE.Vector4[], gains: number[]) {
   const m = new THREE.ShaderMaterial({ side: THREE.FrontSide,
-    vertexShader: 'attribute float aGain; varying vec3 vO, vN, vW; varying float vG, vSeed; void main() { vec4 p = instanceMatrix * vec4(position, 1.0); vO = position; vN = position; vW = p.xyz; vG = aGain; vSeed = instanceMatrix[3].x * 1.7 + instanceMatrix[3].z; gl_Position = projectionMatrix * viewMatrix * p; }',
+    vertexShader: 'attribute float aGain, aSeed; varying vec3 vO, vN, vW; varying float vG, vSeed; void main() { vec4 p = instanceMatrix * vec4(position, 1.0); vO = position; vN = position; vW = p.xyz; vG = aGain; vSeed = aSeed; gl_Position = projectionMatrix * viewMatrix * p; }',
     fragmentShader: `varying vec3 vO, vN, vW; varying float vG, vSeed;
       vec3 rnd(float n) { return fract(sin(vec3(n, n + 1.7, n + 3.1) * vec3(43.13, 71.7, 27.9)) * 4375.5) * 2.0 - 1.0; }
       float strands(vec3 p, float px) { float s = 0.0; for (int i = 0; i < 15; i++) { vec3 r = rnd(floor(vSeed * 9.0) + float(i) * 2.3); float d = abs(dot(p, normalize(r + 1e-3)) - r.x * 0.45); s = max(s, 1.0 - smoothstep(0.045, 0.045 + px, d)); } return s; }
@@ -801,7 +803,7 @@ function lanterns(at: THREE.Vector4[], gains: number[]) {
         c = mix(c, vec3(0.5, 0.21, 0.05) * (0.25 + 0.55 * f), front * 0.9);
         gl_FragColor = vec4(c * vG * 1.25, 1.0); }` });
   const g = new THREE.SphereGeometry(1, 28, 20), mesh = new THREE.InstancedMesh(g, m, at.length), q = new THREE.Matrix4();
-  g.setAttribute('aGain', new THREE.InstancedBufferAttribute(new Float32Array(gains), 1));
+  g.setAttribute('aGain', new THREE.InstancedBufferAttribute(new Float32Array(gains), 1)); g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(at.map((v) => v.x * 1.7 + v.z)), 1));
   at.forEach((v, i) => mesh.setMatrixAt(i, q.makeScale(v.w, v.w * 0.94, v.w).setPosition(v.x, v.y, v.z)));
   mesh.frustumCulled = false; return mesh;
 }

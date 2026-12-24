@@ -1,0 +1,4 @@
+export default async (t) => {
+  const cam = { pos: [-3, 2.2, 19], look: [6, 5.6, 4], fov: 84 }, out = { pos: [-31, 16, 48], look: [0, 5, 10], fov: 52 }; await t.go('paperbark', true); await t.hour(16); await t.stand(-2, 20, 0.3, 0.2); await t.run(50, 1 / 10); await t.shot('0-day', cam); await t.shot('0b-out', out); t.ok('nothing by day', !(await t.found('paperbark')));
+  await t.hour(20.9); await t.run(39, 1 / 10); await t.shot('1', cam); await t.run(14, 1 / 20); await t.shot('2', cam); await t.shot('2-out', out); await t.run(12, 1 / 20); await t.shot('3', cam); await t.run(14, 1 / 20); await t.shot('4', cam); await t.shot('4-out', out); await t.shot('4-foot'); t.ok('it closes', await t.found('paperbark')); await t.hour(5.4); await t.run(16, 1 / 20); await t.shot('5-dawn', cam); await t.run(16, 1 / 20); await t.shot('6-open', cam);
+};

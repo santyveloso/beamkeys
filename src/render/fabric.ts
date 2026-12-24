@@ -89,6 +89,8 @@ void main() {
 
 export class Fabric {
   readonly mesh: THREE.Mesh;
+  /** Last word on where a held point is: `p` can be changed. */
+  grip: ((d: Drape, i: number, c: number, r: number, p: V3) => void) | null = null;
   readonly cloth: Cloth;
   private u: Uniforms;
   private data: Float32Array;
@@ -133,7 +135,7 @@ export class Fabric {
       this.time += step / n;
       this.plan.drapes.forEach((d, i) => {
         if (d.row === undefined) return;
-        for (let r = 0; r < d.rows; r += d.rows - 1) for (let c = 0; c < d.cols; c++) if (d.pinned(c, r)) { const p = d.at(c, r); this.cloth.hold(i, c, r, p[0], p[1] + (d.swell?.(r) ?? 1) * w.height(p[2] - cz, d.row, Math.hypot(p[0] - cx, p[2] - cz), this.time), p[2]); }
+        for (let r = 0; r < d.rows; r += d.rows - 1) for (let c = 0; c < d.cols; c++) if (d.pinned(c, r)) { const p = d.at(c, r); p[1] += (d.swell?.(r) ?? 1) * w.height(p[2] - cz, d.row, Math.hypot(p[0] - cx, p[2] - cz), this.time); this.grip?.(d, i, c, r, p); this.cloth.hold(i, c, r, p[0], p[1], p[2]); }
       });
       this.cloth.step(step / n, this.time, this.plan.wind);
     }

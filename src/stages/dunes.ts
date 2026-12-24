@@ -56,6 +56,9 @@ HIDDEN.push({ x: 0, y: 3.4, z: -13.2, channel: 0, power: 70, reach: 14 }, { x: -
   // Soft daylight that shows the clay itself.
   { x: -3, y: 10.5, z: 12, channel: 2, power: 170, reach: 48 }, { x: 5, y: 5, z: 4, channel: 2, power: 26, reach: 30 });
 
+/** Nobody stands here. The wind has drawn something in the sand. */
+export const BARE = { x: 0, z: 29.5, r: 4.6 };
+
 let hall: THREE.BufferGeometry | null = null;
 const CLAY: Vec3 = [0.58, 0.47, 0.41];
 function decor({ b, lamp }: Decor) {
@@ -83,7 +86,7 @@ export const dunes: Venue = {
   ground: 'floor', room: { half: 22, height: 15, back: -14, front: 35, style: 'vault' }, bounce: 1.15, floorRough: 6.45, haze: 0.022, fog: 0.004, bounds: [-30, -22, 30, 44], walk: [-27.5, -14, 27.5, 41],
   solid: [...ring, ...[-1, 1].flatMap((s) => [-1, 1].map((e) => ({ x: s * (16.4 + e * 1.9 * 0.829), z: 35.4 - e * 1.9 * 0.559, hx: 0.25, hz: 3.4, sin: s * 0.559, cos: 0.829, bottom: 0, top: 6 })))], decor, glow: [[1, 0.27, 0.11], [0.2, 0.14, 1]],
   sculpture: () => (hall ??= sculpt(field, [-31, -0.45, -22], [31, 22, 45], 0.32, { c: CLAY, rough: 6.82 }, HIDDEN)),
-  outside: (x, z) => Math.hypot(x / AX, (z - CZ) / AZ) > 1.17 || Math.hypot(x / 10.2, (z + 8) / 6.4) < 1,
+  outside: (x, z) => Math.hypot(x - BARE.x, z - BARE.z) < BARE.r || Math.hypot(x / AX, (z - CZ) / AZ) > 1.17 || Math.hypot(x / 10.2, (z + 8) / 6.4) < 1,
   build() {
     const k = new StageKit(), aim = (p: Vec3, q: Vec3): [number, number] => { const d = new THREE.Vector3(...q).sub(new THREE.Vector3(...p)).normalize(); return [(Math.atan2(d.x, d.z) * 180) / Math.PI, (Math.asin(d.y) * 180) / Math.PI]; };
     k.add('deck', 'deck', [0, DECK / 2, -7.4], { s: [6.6, DECK - 0.06, 3.6] });
