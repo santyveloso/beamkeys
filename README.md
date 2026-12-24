@@ -84,7 +84,7 @@ node tools/e2e.mjs
 node tools/e2e-venues.mjs
 ```
 
-82 unit tests cover mixing, key handling, recording, the flash limiter, files, collisions, winches and cloth. Six browser scripts (`tools/e2e*.mjs`) play, edit, save, import (in all 17 venues) and walk through every door. They also check that no audio is created and that the console stays clean.
+83 unit tests cover mixing, key handling, recording, the flash limiter, files, collisions, winches and cloth. Six browser scripts (`tools/e2e*.mjs`) play, edit, save, import (in all 17 venues) and walk through every door. They also check that no audio is created and that the console stays clean.
 
 ## Known limits
 

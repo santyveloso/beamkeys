@@ -98,22 +98,23 @@ function spring(x: number, z: number) {
 
 // ---------- The flower ----------
 
-const HEART = new THREE.Vector3(0, 5.2, -11.2), TILT = 0.36, RIGHT = new THREE.Vector3(1, 0, 0), UP = new THREE.Vector3(0, cos(TILT), -sin(TILT)), OUT = new THREE.Vector3(0, sin(TILT), cos(TILT));
+const HEART = new THREE.Vector3(0, 5.2, -11.2), TILT = 0.26, RIGHT = new THREE.Vector3(1, 0, 0), UP = new THREE.Vector3(0, cos(TILT), -sin(TILT)), OUT = new THREE.Vector3(0, sin(TILT), cos(TILT));
 /** From the left: angle from upright, length, half width, colours at the edge and at the tip. */
 const PETALS: { a: number; l: number; w: number; c: RGB; tip: RGB }[] = [
-  { a: -1.5, l: 20, w: 2.39, c: [0.16, 1, 0.1], tip: [0.75, 0.85, 0.06] },
-  { a: -1, l: 21, w: 2.53, c: [1, 0.16, 0.025], tip: [1, 0.34, 0.03] },
-  { a: -0.5, l: 22.4, w: 2.67, c: [1, 0.12, 0.03], tip: [1, 0.4, 0.04] },
-  { a: 0, l: 24, w: 2.76, c: [1, 0.085, 0.025], tip: [1, 0.3, 0.05] },
-  { a: 0.5, l: 22.4, w: 2.67, c: [1, 0.42, 0.03], tip: [1, 0.62, 0.06] },
-  { a: 1, l: 21, w: 2.53, c: [0.5, 0.95, 0.05], tip: [0.1, 1, 0.16] },
-  { a: 1.5, l: 20, w: 2.39, c: [0.05, 0.5, 1], tip: [0.12, 0.85, 1] },
+  { a: -1.5, l: 16.6, w: 2.51, c: [0.16, 1, 0.1], tip: [0.75, 0.85, 0.06] },
+  { a: -1, l: 17.6, w: 2.64, c: [1, 0.16, 0.025], tip: [1, 0.34, 0.03] },
+  { a: -0.5, l: 18.8, w: 2.81, c: [1, 0.12, 0.03], tip: [1, 0.4, 0.04] },
+  { a: 0, l: 20, w: 2.94, c: [1, 0.085, 0.025], tip: [1, 0.3, 0.05] },
+  { a: 0.5, l: 18.8, w: 2.81, c: [1, 0.42, 0.03], tip: [1, 0.62, 0.06] },
+  { a: 1, l: 17.6, w: 2.64, c: [0.5, 0.95, 0.05], tip: [0.1, 1, 0.16] },
+  { a: 1.5, l: 16.6, w: 2.51, c: [0.05, 0.5, 1], tip: [0.12, 0.85, 1] },
 ];
 /** Narrow at the heart, widest past the middle, pointed at the tip. */
-const PEAK = 0.63 ** 1.7 * 0.37, wide = (s: number) => 0.13 * (1 - s) + (max(0, s) ** 1.7 * max(0, 1 - s)) / PEAK;
+const PEAK = 0.725 ** 2.1 * 0.275 ** 0.8, wide = (s: number) => 0.12 * (1 - s) + (max(0, s) ** 2.1 * max(0, 1 - s) ** 0.8) / PEAK;
 export function petal(k: number, s: number, v: number, lift = 0): THREE.Vector3 {
   const p = PETALS[k], a = p.a, side = v * p.w * wide(s), along = 2 + p.l * s;
-  const bow = 3.4 * sin(PI * min(1, s * 0.92)) - 2.2 * s * s + 0.55 * (abs(v) ** 2 - 0.4) * wide(s) + lift;
+  // They lean back at the foot and curl forward to the tip, over the stage.
+  const bow = 8 * s ** 2.1 - 0.9 * sin(PI * s) + 0.55 * (abs(v) ** 2 - 0.4) * wide(s) + lift;
   return HEART.clone().addScaledVector(RIGHT, sin(a) * along + cos(a) * side).addScaledVector(UP, cos(a) * along - sin(a) * side).addScaledVector(OUT, bow);
 }
 /** The desk: curved shells with a lit window in each. Centre, turn, tilt, half length and height, colour. */
@@ -255,7 +256,7 @@ export const champagne: Venue = {
     // Lamps along the edges of the petals, looking out over the water.
     for (let i = 0; i < 7; i++) for (const v of [-1, 1]) for (const s of [0.3, 0.44, 0.58]) { if ((i === 0 && v < 0) || (i === 6 && v > 0)) continue; const p = arr(petal(i, s, v * 1.02, 0.75)); k.add('beam', 'petals', p, { r: [-20, 0, 0], aim: aim(p, [p[0] * 2.1, 2 + s * 5, 26]) }); }
     // Seven behind the flower, straight into the sky.
-    for (let i = 0; i < 7; i++) { const p = arr(petal(i, 0.8, 0, -1.3)), u = (i - 3) / 3; k.add('beam', 'crown', p, { r: FLOOR, aim: aim(p, [p[0] + u * 26, p[1] + 30 - abs(u) * 9, p[2] - 9]) }); }
+    for (let i = 0; i < 7; i++) { const p = arr(petal(i, 0.8, 0, -0.6)), u = (i - 3) / 3; k.add('beam', 'crown', p, { r: FLOOR, aim: aim(p, [p[0] + u * 26, p[1] + 30 - abs(u) * 9, p[2] - 9]) }); }
     // On the cross trusses: patterns on the deck and the springs.
     for (let i = 0; i < 7; i++) for (const v of [-0.5, 0.5]) { const p = arr(petal(i, 0.5, v, 0.72)); k.add('spot', 'trusses', p, { aim: aim(p, [p[0] * 0.75 + v * 5, 1, 4 + abs(i - 3)]) }); }
     k.mirror((s) => {
@@ -268,7 +269,7 @@ export const champagne: Venue = {
       for (const a of [0.75, 1.15]) k.add('co2', 'co2', [s * sin(a) * 9.2, DECK, SZ - 1 + cos(a) * 9.2], { r: [16, 0, s * 12] });
       for (const a of [0.5, 0.86]) k.add('spark', 'sparks', [s * sin(a) * 9.3, DECK, SZ - 1 + cos(a) * 9.3], { s: [0.9, 1, 1] });
       k.add('confetti', 'confetti', [s * 8, DECK, -1.6], { r: [30, 0, s * 10] });
-      k.add('firework', 'fireworks', [s * 15, 0, -34]);
+      k.add('firework', 'fireworks', [s * 6.4, DECK, -14.2]);
       k.add('speaker', 'pa', [s * 9.2, 10.4, -3.8], { s: [11, 1, 1], content: 'array', r: [0, s * 10, 0] });
       k.add('speaker', 'subs', [s * 7.4, DECK, -8.4], { s: [1, 2, 1], content: 'sub', r: [0, s * 14, 0] });
     });

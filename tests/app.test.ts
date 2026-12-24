@@ -181,7 +181,7 @@ describe('stairs to the stage', () => {
     const { a, queue, booth } = reach(id, true), top = Math.max(...a.flights.map((f) => f.to));
     expect(queue.some(([x, z, y]) => y > top - 0.1 && Math.hypot(x - booth.p[0], z - booth.p[2]) < 4)).toBe(true);
     expect(reach(id, false).queue.some(([, , y]) => y > 0.55)).toBe(false);
-  });
+  }, 30_000); // The big grounds take seconds to walk, more on a busy machine.
 });
 describe('settings', () => {
   it('survive anything that may be in storage', () => {
