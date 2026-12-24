@@ -11,11 +11,12 @@ import { Menu } from './Menu';
 import { KeyPanel } from './KeyPanel';
 import { StagePanel } from './StagePanel';
 import { WorldMap } from './WorldMap';
-import { TopBar } from './TopBar';
+import { Segmented, TopBar } from './TopBar';
+import { POSES } from '../core/flown';
 
 export function App() {
   const canvas = useRef<HTMLCanvasElement>(null), [ctl, setCtl] = useState<Controller | null>(null), [broken, setBroken] = useState(false);
-  const { mode, tab, lang, keyboard, notice, opening, mixHint, fade, nearDesk, near, menu, map } = useUi(), place = useUi((s) => !!VENUES[s.doc.stage.id].place), t = tr(lang);
+  const { mode, tab, lang, keyboard, notice, opening, mixHint, fade, nearDesk, near, menu, map, flown } = useUi(), place = useUi((s) => !!VENUES[s.doc.stage.id].place), hung = useUi((s) => !!VENUES[s.doc.stage.id].hung), t = tr(lang);
   useEffect(() => {
     let c: Controller;
     try { c = new Controller(canvas.current!); } catch (e) { console.error(e); setBroken(true); return; }
@@ -37,6 +38,7 @@ export function App() {
       {ctl && (
         <AppContext.Provider value={ctl}>
           <TopBar />
+          {mode === 'play' && hung && <div className="flown"><span>{t('cables')}</span><Segmented label={t('cables')} value={flown} onChange={(f) => setUi({ flown: f })} options={POSES.map((p) => [p, t(`hang_${p}`)])} /></div>}
           {mode === 'edit' && <aside className="panel">
             <div className="tabs" role="tablist">
               {(['keys', 'stage'] as const).map((x) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => setUi({ tab: x })}>{t(x === 'keys' ? 'keysTab' : 'stageTab')}</button>)}

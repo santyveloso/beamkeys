@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { TapTempo, type Quantize } from './core/clock';
 import { DROP_KEY, PLAY_KEYS, defaultKeyMap } from './core/keymap';
+import type { Pose } from './core/flown';
 import type { Item, KeyBinding, ShowDoc, StageId, Take } from './core/types';
 import type { Lang } from './i18n';
 import { loadLocal, newDoc, saveLocal } from './persist';
@@ -38,6 +39,8 @@ export interface UiState {
   ambience: number;
   speed: number;
   intensity: number;
+  /** How the hanging body of this stage is asked to hang. */
+  flown: Pose;
   editKey: string;
   selection: string[];
   symmetry: boolean;
@@ -54,7 +57,7 @@ function loadPlayable(): ShowDoc { const d = loadLocal(); return !d ? newDoc() :
 
 export const useUi = create<UiState>(() => ({
   doc: loadPlayable(), settings: loadSettings(), menu: false, map: false, fade: false, nearDesk: false, near: null, pass: hasPass(), mode: 'play', tab: 'keys', lang, camera: 'crowd', keyboard: true, sound: false, metronome: false, quantize: 'off', fullStrobe: false, recording: false, opening: true, mixHint: false,
-  ambience: 0, speed: 1, intensity: 1, editKey: 'KeyQ', selection: [], symmetry: true, snap: true, gizmo: 'move', notice: null, past: [], future: [],
+  ambience: 0, speed: 1, intensity: 1, flown: 'auto', editKey: 'KeyQ', selection: [], symmetry: true, snap: true, gizmo: 'move', notice: null, past: [], future: [],
 }));
 export const ui = useUi.getState;
 export const setUi = useUi.setState;

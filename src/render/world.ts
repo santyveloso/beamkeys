@@ -21,7 +21,8 @@ import { createScreenMaterial } from './visuals';
 const geo = new Map<string, THREE.BufferGeometry>();
 const shape = (key: string, make: () => THREE.BufferGeometry) => { let g = geo.get(key); if (!g) geo.set(key, (g = make())); return g; };
 
-interface HeadSlot { /** A reflection, not a lamp: no body. */ bare: boolean; light: number; mount: THREE.Quaternion; inv: THREE.Quaternion; pos: THREE.Vector3; pan: number; yoke: THREE.InstancedMesh; ySlot: number; body: THREE.InstancedMesh; slot: number }
+interface Hung { solid: THREE.Group; cast: THREE.Group; by: THREE.Matrix4; turn: THREE.Quaternion; cables: THREE.InstancedMesh; lamps: THREE.Vector3[] }
+interface HeadSlot { flies: boolean; /** A reflection, not a lamp: no body. */ bare: boolean; light: number; mount: THREE.Quaternion; inv: THREE.Quaternion; pos: THREE.Vector3; pan: number; yoke: THREE.InstancedMesh; ySlot: number; body: THREE.InstancedMesh; slot: number }
 
 /**
  * Mirror made of flat panels. The picture was drawn from behind the glass; each panel looks its own reflected ray up in it,
@@ -78,6 +79,9 @@ export class World {
   private glassy: THREE.ShaderMaterial | null = null;
   /** Landscape of the venue, if it draws its own. */
   scene: VenueScene | null = null;
+  /** The body that hangs from motors: what moves with it, how far it is from where it was built, and its cables. */
+  private hung: Hung | null = null;
+  private hooks: { on: THREE.Vector3; top: THREE.Vector3 }[] = [];
   /** A standing mirror, if the venue has one. */
   wall: THREE.Mesh | null = null;
   private strips: { avgAt: Float32Array; sumGain: Float32Array } | null = null;
@@ -224,7 +228,8 @@ export class World {
     const mat = new THREE.Matrix4(), pos = new THREE.Vector3(), quat = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
     this.access = accessOf(venue, items);
     items = openBarriers(items, this.access);
-    const rootLit: THREE.BufferGeometry[] = [], casterLit: THREE.BufferGeometry[] = [];
+    const rootLit: THREE.BufferGeometry[] = [], casterLit: THREE.BufferGeometry[] = [], hungLit: THREE.BufferGeometry[] = [], hungCast: THREE.BufferGeometry[] = [], flies = (i: Item) => !!venue.hung?.groups.includes(i.group);
+    const hung = (this.hung = venue.hung ? this.hang(venue.hung, rootLit, hungLit) : null);
     const by = (k: Item['kind'], content?: string) => items.filter((i) => i.kind === k && (content === undefined || i.content === content));
     const bake = (list: Item[], g: THREE.BufferGeometry, into: THREE.BufferGeometry[], scale?: (i: Item) => [number, number, number]) => {
       for (const i of list) {
@@ -249,7 +254,7 @@ export class World {
       for (let i = 0; i < n; i++) for (const z of [-h, h]) { alongTruss(t, (i + 0.5) / n, pos, quat); pos.add(new THREE.Vector3(0, -h, z).applyQuaternion(quat)); tape.push(new THREE.Matrix4().compose(pos, quat, new THREE.Vector3((t.s[0] / n) * 0.92, 0.035, 0.035))); at.push((i + 0.5) / n + Math.abs(t.p[0]) * 0.05); }
     }
     while (gain.length < tape.length) gain.push(1);
-    this.ribbons(by('truss', 'ribbon'), tape, at, gain, rootLit);
+    this.ribbons(by('truss', 'ribbon'), tape, at, gain, venue.hung ? hungLit : rootLit);
     for (const w of by('wall', 'grid')) latticeLines(w, tape, at, gain);
     for (const u of venue.tubes ?? []) { const A = new THREE.Vector3(...u.a), D = new THREE.Vector3(...u.b).sub(A), len = D.length(); tape.push(new THREE.Matrix4().compose(A.addScaledVector(D, 0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), D.divideScalar(len)), new THREE.Vector3(len, 0.075, 0.075))); at.push(u.t); gain.push(u.gain); }
     this.strips = null;
@@ -265,13 +270,15 @@ export class World {
       const m = new THREE.InstancedMesh(g, this.stripMat, tape.length);
       m.frustumCulled = false; m.matrixAutoUpdate = false;
       for (let i = 0; i < tape.length; i++) m.setMatrixAt(i, tape[i]);
-      this.root.add(m);
+      (hung?.solid ?? this.root).add(m);
       this.strips = this.groupStrips(tape, at, gain);
+      if (hung) hung.lamps = this.stripLamps.map((l) => new THREE.Vector3(l.x, l.y, l.z));
     }
 
     const cube = shape('cube', () => M.panel({ c: 0.024, rough: 0.6, metal: 0 }));
     const deck = shape('deck', () => M.panel({ c: 0.046, rough: 5.46, metal: 0.14 }));
-    bake(by('deck'), deck, casterLit, (i) => i.s);
+    bake(by('deck').filter((i) => !flies(i)), deck, casterLit, (i) => i.s);
+    bake(by('deck').filter(flies), deck, hungCast, (i) => i.s);
     bake(by('wall', 'grid'), cube, casterLit, (i) => i.s);
     bake(by('wall').filter((i) => i.content !== 'grid'), shape('concrete', () => M.panel({ c: 0.16, rough: 6.85, metal: 0 })), casterLit, (i) => i.s);
     bake(by('booth'), shape('booth', M.booth), casterLit, (i) => [i.s[0], 1, 1]);
@@ -315,7 +322,7 @@ export class World {
     bake(fence, shape('barrier', M.barrier), rootLit);
     for (const k of ['flame', 'co2', 'spark', 'confetti', 'firework'] as const) bake(by(k), shape(k, () => M.sfxMachine(k)), rootLit);
 
-    this.buildLights(mixer, rootLit);
+    this.buildLights(mixer, rootLit, hungLit, flies);
     const mergeInto = (parts: THREE.BufferGeometry[], parent: THREE.Object3D) => {
       if (!parts.length) return;
       if (PIECES.apart) { for (const p of parts) { const m = new THREE.InstancedMesh(p.userData.g, this.lit, 1); m.setMatrixAt(0, p.userData.m); parent.add(m); } return; }
@@ -327,6 +334,7 @@ export class World {
     };
     mergeInto(rootLit, this.root);
     mergeInto(casterLit, this.casters);
+    if (hung) { mergeInto(hungLit, hung.solid); mergeInto(hungCast, hung.cast); this.fly(hung.by, hung.turn); }
     const b = by('booth')[0];
     if (b) {
       this.dj = new THREE.Mesh(shape('dj', djGeometry), this.lit);
@@ -335,6 +343,30 @@ export class World {
       this.casters.add(this.dj);
     }
     this.buildVenue(venue);
+  }
+
+  private hang(h: NonNullable<Venue['hung']>, rootLit: THREE.BufferGeometry[], hungLit: THREE.BufferGeometry[]): Hung {
+    const solid = new THREE.Group(), cast = new THREE.Group(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    solid.matrixAutoUpdate = cast.matrixAutoUpdate = false;
+    this.root.add(solid); this.casters.add(cast);
+    const rope = shape('rope', () => new ModelBuilder().tube([0, 0, 0], [0, 1, 0], 0.055, { c: 0.42, rough: 0.42, metal: 0.7, emit: 1 }, 7).build()), drum = shape('drum', () => new ModelBuilder().box(1.1, 0.6, 0.8, { c: 0.05, rough: 0.5, metal: 0.4 }, [0, 0.3, 0]).build()), clamp = shape('clamp', () => new ModelBuilder().box(0.5, 0.36, 0.5, { c: 0.2, rough: 0.4, metal: 0.7 }, [0, 0.16, 0]).build());
+    this.hooks = h.hooks.map((k) => ({ on: new THREE.Vector3(...k.on), top: new THREE.Vector3(...k.top) }));
+    for (const k of this.hooks) { rootLit.push(piece(drum, m.makeTranslation(k.top))); hungLit.push(piece(clamp, m.makeTranslation(k.on))); }
+    const thin = shape('groove', () => new ModelBuilder().tube([0, 0, 0], [0, 1, 0], 0.02, { c: 0.16, rough: 0.5, metal: 0.3 }, 4).build());
+    for (const [a, b] of h.lines?.() ?? []) { const A = new THREE.Vector3(...a), D = new THREE.Vector3(...b).sub(A), len = D.length(); hungLit.push(piece(thin, m.compose(A, q.setFromUnitVectors(up, D.divideScalar(len)), new THREE.Vector3(1, len, 1)))); }
+    const cables = this.instanced(rope, this.hooks.length, this.glowing);
+    (cables.geometry.getAttribute('iEmit') as THREE.InstancedBufferAttribute).array.set(this.hooks.flatMap(() => [0.16, 0.2, 0.26]));
+    return { solid, cast, by: new THREE.Matrix4(), turn: new THREE.Quaternion(), cables, lamps: [] };
+  }
+  /** Moves the hanging body: `by` takes it from where it was built to where it is now. */
+  fly(by: THREE.Matrix4, turn: THREE.Quaternion) {
+    const h = this.hung; if (!h) return;
+    h.by.copy(by); h.turn.copy(turn);
+    for (const g of [h.solid, h.cast]) { g.matrix.copy(by); g.updateMatrixWorld(true); }
+    const p = new THREE.Vector3(), d = new THREE.Vector3(), q = new THREE.Quaternion(), m = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0);
+    this.hooks.forEach((k, i) => { p.copy(k.on).applyMatrix4(by); d.copy(k.top).sub(p); const len = d.length(); h.cables.setMatrixAt(i, m.compose(p, q.setFromUnitVectors(up, d.divideScalar(len)), new THREE.Vector3(1, len, 1))); });
+    h.cables.instanceMatrix.needsUpdate = true;
+    h.lamps.forEach((l, i) => { p.copy(l).applyMatrix4(by); const s = this.stripLamps[i]; s.x = p.x; s.y = p.y; s.z = p.z; });
   }
 
   private groupStrips(tape: THREE.Matrix4[], at: number[], gain: number[]) {
@@ -376,7 +408,7 @@ export class World {
     });
   }
 
-  private buildLights(mixer: Mixer, rootLit: THREE.BufferGeometry[]) {
+  private buildLights(mixer: Mixer, rootLit: THREE.BufferGeometry[], hungLit: THREE.BufferGeometry[], flies: (i: Item) => boolean) {
     const n = mixer.items.length, m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
     this.lensPos = new Float32Array(n * 3);
     this.lensDir = new Float32Array(n * 3);
@@ -392,8 +424,8 @@ export class World {
       this.dynamic.push(body);
       list.forEach(({ it, light }, slot) => {
         const mount = quatOf(it.r).clone(), pos = new THREE.Vector3(...it.p);
-        if (it.content !== 'mirror') { rootLit.push(piece(baseGeo, m.compose(pos, mount, one))); }
-        this.heads.push({ bare: it.content === 'mirror', light, mount, inv: mount.clone().invert(), pos, pan: 0, yoke: yoke!, ySlot: ySlot++, body, slot });
+        if (it.content !== 'mirror') { (flies(it) ? hungLit : rootLit).push(piece(baseGeo, m.compose(pos, mount, one))); }
+        this.heads.push({ flies: flies(it), bare: it.content === 'mirror', light, mount, inv: mount.clone().invert(), pos, pan: 0, yoke: yoke!, ySlot: ySlot++, body, slot });
       });
     }
     for (const [kind, make] of [['strobe', M.strobe], ['blinder', M.blinder], ['laser', M.laserBox]] as const) {
@@ -590,10 +622,13 @@ export class World {
       if (Math.abs(other - h.pan) < Math.abs(pan - h.pan)) { pan = other; tilt = -tilt; }
       h.pan = pan;
       q.setFromAxisAngle(Y, pan).premultiply(h.mount);
-      h.yoke.setMatrixAt(h.ySlot, m.compose(h.pos, q, h.bare ? none : one));
+      m.compose(h.pos, q, h.bare ? none : one); if (h.flies) m.premultiply(this.hung!.by);
+      h.yoke.setMatrixAt(h.ySlot, m);
       p.set(0, h.bare ? 0 : -M.HEAD_DROP, 0).applyQuaternion(h.mount).add(h.pos);
       q.multiply(qt.setFromAxisAngle(X, Math.PI / 2 - tilt));
-      h.body.setMatrixAt(h.slot, m.compose(p, q, h.bare ? none : one));
+      m.compose(p, q, h.bare ? none : one);
+      if (h.flies) { const f = this.hung!; m.premultiply(f.by); p.applyMatrix4(f.by); d.set(this.lensDir[o], this.lensDir[o + 1], this.lensDir[o + 2]).applyQuaternion(f.turn); this.lensDir[o] = d.x; this.lensDir[o + 1] = d.y; this.lensDir[o + 2] = d.z; }
+      h.body.setMatrixAt(h.slot, m);
       this.lensPos[o] = p.x + this.lensDir[o] * M.LENS_AHEAD; this.lensPos[o + 1] = p.y + this.lensDir[o + 1] * M.LENS_AHEAD; this.lensPos[o + 2] = p.z + this.lensDir[o + 2] * M.LENS_AHEAD;
       this.emit(h.body, h.slot, mixer, i, 9);
     }

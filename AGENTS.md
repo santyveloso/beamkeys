@@ -39,6 +39,7 @@ All test tools use an invisible, muted Chrome (`tools/browser.mjs`). Never open 
 | Beams, lasers and flares | `src/render/beams.ts`, `sprites.ts` |
 | Fire, CO₂, sparks, confetti | `src/render/particles.ts` |
 | Cloth | `src/core/cloth.ts`, `winch.ts`, `src/render/fabric.ts` |
+| Pendulum block on cables | `src/core/flown.ts` (poses, motors), `Venue.hung`, `World.fly`, `Engine.fly` |
 | People | `src/render/people.ts`, `crowd.ts` |
 | Bloom, exposure, colour | `src/render/post.ts` |
 | Render order of a frame | `render()` in `src/render/engine.ts` |

@@ -15,6 +15,7 @@ import { itemBox } from '../src/render/collide';
 import { STAGE_IDS, VENUES } from '../src/stages';
 import { accessOf, openBarriers, ropeOf, stepsOf } from '../src/stages/vip';
 import { DAY_SECONDS, DayClock, phaseOf } from '../src/core/daytime';
+import { Flown, HANGS } from '../src/core/flown';
 import { cleanSettings, DEFAULTS } from '../src/settings';
 import { DOORS, arrival, inDoor } from '../src/stages/doors';
 
@@ -190,6 +191,17 @@ describe('settings', () => {
     expect(cleanSettings(null)).toEqual(DEFAULTS);
     expect(cleanSettings({ volume: 9, crowd: -3, look: 'x', resolution: '9000', graphics: 7 })).toEqual({ ...DEFAULTS, volume: 1, crowd: 0 });
   });
+});
+
+describe('the hanging block', () => {
+  it('reaches every pose, swings past it and never jumps, even on slow frames', () => {
+    for (const dt of [1 / 60, 0.2]) for (const pose of ['left', 'level', 'right', 'front', 'low'] as const) {
+      const f = new Flown(); f.settle(pose === 'left' ? 'right' : 'left'); const from = [...f.now], want = HANGS[pose]; let past = false, last = [...f.now];
+      for (let t = 0; t < 14; t += dt) { f.update(dt, pose, 0); f.now.forEach((v, i) => { if (dt < 0.1) expect(Math.abs(v - last[i])).toBeLessThan(i < 3 ? 0.02 : 0.08); if ((want[i] - v) * (want[i] - from[i]) < -1e-4) past = true; }); last = [...f.now]; }
+      f.now.forEach((v, i) => expect(v).toBeCloseTo(want[i], 2)); expect(past).toBe(true);
+    }
+  });
+  it('changes by itself every four bars', () => { const f = new Flown(); for (let i = 0; i < 900; i++) f.update(1 / 60, 'auto', 33); expect(f.now[2]).toBeCloseTo(HANGS.right[2], 2); });
 });
 
 describe('day and night', () => {

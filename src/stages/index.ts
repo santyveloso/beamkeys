@@ -78,6 +78,8 @@ export interface Venue {
   soil?: V3;
   /** LED tubes between two points; `t` is the place in the running light. */
   tubes?: { a: V3; b: V3; t: number; gain: number }[];
+  /** A body that hangs from motors and can be tilted: which groups go with it, where its cables hold and leave the ceiling, and fine lines on its faces. */
+  hung?: { at: V3; groups: string[]; hooks: { on: V3; top: V3 }[]; lines?(): [V3, V3][] };
   /** Cloth ribbons on winches. */
   fabric?: FabricPlan;
   /** Indoor shell, metres: half width, height, back z, front z. */
