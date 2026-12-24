@@ -24,7 +24,7 @@ export function itemBox(i: Item): { size: [number, number, number]; offset: [num
   }
 }
 
-/** Finds where beams land, so light stops at decks, screens, walls and the crowd. */
+/** Finds where beams land, so light stops at decks, screens, walls and the ground. People are left out: they hide the light behind them by themselves. */
 export class Colliders {
   private boxes: Box[] = [];
   private venue!: Venue;
@@ -46,11 +46,6 @@ export class Colliders {
     let best = max;
     if (dy < -1e-4 && !(this.venue.ground === 'void' && this.offSlab(x - (dx * y) / dy, z - (dz * y) / dy))) {
       best = Math.min(best, -y / dy);
-      for (const c of this.venue.crowd) {
-        // The audience is a soft layer at head height.
-        const t = (c.y + 1.55 - y) / dy, px = x + dx * t, pz = z + dz * t;
-        if (!c.rake && t > 0 && t < best && px > c.x0 && px < c.x1 && pz > c.z0 && pz < c.z1) best = t + 0.7;
-      }
     }
     const r = this.venue.room;
     if (r) {

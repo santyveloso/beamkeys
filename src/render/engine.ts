@@ -30,9 +30,9 @@ import { World } from './world';
 
 /** Optics per fixture: tangent of the half angle, lens radius, power, edge softness, throw. */
 const OPTICS = {
-  beam: { k: 0.0115, lens: 0.125, power: 11000, soft: 0.1, reach: 95 },
-  spot: { k: 0.085, lens: 0.125, power: 1500, soft: 0.05, reach: 60 },
-  wash: { k: 0.21, lens: 0.17, power: 235, soft: 0.85, reach: 45 },
+  beam: { k: 0.0115, lens: 0.125, power: 11000, soft: 0.1, reach: 300 },
+  spot: { k: 0.085, lens: 0.125, power: 1500, soft: 0.05, reach: 220 },
+  wash: { k: 0.21, lens: 0.17, power: 235, soft: 0.85, reach: 160 },
 } as const;
 const SHADOW_SIZE = 2048;
 
@@ -405,7 +405,10 @@ export class Engine {
           B.add(hx + nx * 0.15, hy + ny * 0.15, hz + nz * 0.15, nx, ny, nz, r * flux * btr, g * flux * btg, b * flux * btb);
         }
       }
-      F.set(n++, x, y, z, dx, dy, dz, k, opt.lens / k, this.lengths[i], r * power, g * power, b * power, opt.soft, this.gobos[i], time * 0.5 * (i % 2 ? 1 : -1), this.shadowLights.indexOf(i));
+      // The cone ends square to its axis, so on the ground a slanted one must run on until its far edge lands too.
+      let lit = this.lengths[i];
+      if (dy < -0.05 && y + dy * lit < 0.05) lit += Math.min(6, (lit * k + opt.lens) * Math.sqrt(1 - dy * dy) / -dy);
+      F.set(n++, x, y, z, dx, dy, dz, k, opt.lens / k, lit, r * power, g * power, b * power, opt.soft, this.gobos[i], time * 0.5 * (i % 2 ? 1 : -1), this.shadowLights.indexOf(i));
     }
     F.build(n);
     (this.beams.geometry as THREE.InstancedBufferGeometry).instanceCount = n;
@@ -471,14 +474,14 @@ export class Engine {
         for (let j = 0; j <= n; j++) {
           const a = tunnel ? (j / n) * TAU + roll : (j / n - 0.5) * 2 * spread, s1 = tunnel ? Math.sin(spread) * Math.cos(a) : Math.sin(a) * Math.cos(roll), s2 = tunnel ? Math.sin(spread) * Math.sin(a) : Math.sin(a) * Math.sin(roll), f = tunnel ? Math.cos(spread) : Math.cos(a);
           d.set(cx * f + right.x * s1 + up.x * s2, cy * f + right.y * s1 + up.y * s2, cz * f + right.z * s1 + up.z * s2);
-          const max = this.small ? 40 : 85, len = this.colliders.cast(x, y, z, d.x, d.y, d.z, max);
+          const max = 300, len = this.colliders.cast(x, y, z, d.x, d.y, d.z, max);
           if (!(tunnel && j === n) && L.count < L.capacity) {
             L.arrays.iFrom.set([x, y, z], L.count * 3);
             L.arrays.iTo.set([x + d.x * len, y + d.y * len, z + d.z * len], L.count * 3);
             const b = 2.6 * g;
             L.arrays.iColor.set([c[0] * b, c[1] * b, c[2] * b], L.count++ * 3);
           }
-          d.multiplyScalar(Math.min(len, 60));
+          d.multiplyScalar(len);
           if (j > 0 && V.count < V.capacity) {
             V.arrays.iFrom.set([x, y, z], V.count * 3);
             V.arrays.iA.set([prev.x, prev.y, prev.z], V.count * 3);

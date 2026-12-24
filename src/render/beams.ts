@@ -82,7 +82,8 @@ void main() {
   // Haze scatters forward: beams coming at the camera are much brighter than beams going away.
   float mu = dot(ax, -d), g = 0.55, pb = 1.0 + g * g - 2.0 * g * mu, phase = (1.0 - g * g) / (pb * sqrt(pb));
   float zm = 0.5 * (za + zb) - z0;
-  float fade = 1.0 - smoothstep(vB.w * 0.72, vB.w, zm) * step(60.0, vB.w);
+  // Only beams that hit nothing are this long: they thin out into the sky instead of ending.
+  float fade = 1.0 - smoothstep(0.0, vB.w * 0.8, zm) * step(150.0, vB.w);
   // Exact integral of 1/z^2 along the ray. The extra term stands in for light scattered more than once.
   float I = dt / (za * zb) + dt * 0.00012 / (0.4 + zb * k);
   float near = smoothstep(0.0, 3.0, 0.5 * (lo + hi)), gain = I * phase * fade * near * uHaze;
