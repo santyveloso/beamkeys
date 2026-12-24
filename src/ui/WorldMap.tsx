@@ -13,7 +13,7 @@ export function WorldMap() {
     ref.current?.showModal(); ref.current?.focus();
     ctl.openMap().then((a) => {
       if (!on || !a) return;
-      a.onLayout = () => { for (const [id, el] of spots.current) { const l = a.labels[id], w = Math.max(64, l.w * innerWidth * 0.86), h = Math.max(44, (l.y - l.top) * innerHeight); el.style.transform = `translate(${(l.x * innerWidth - w / 2).toFixed(1)}px, ${(l.top * innerHeight).toFixed(1)}px)`; el.style.width = `${w.toFixed(0)}px`; el.style.height = `${h.toFixed(0)}px`; } };
+      a.onLayout = () => { ref.current?.style.setProperty('--near', a.back > 0 ? Math.max(0, 1 - a.back * 6).toFixed(2) : '1'); ref.current?.classList.toggle('far', a.back > 0.15); for (const [id, el] of spots.current) { const l = a.labels[id], w = Math.max(64, l.w * innerWidth * 0.86), h = Math.max(44, (l.y - l.top) * innerHeight); el.style.transform = `translate(${(l.x * innerWidth - w / 2).toFixed(1)}px, ${(l.top * innerHeight).toFixed(1)}px)`; el.style.width = `${w.toFixed(0)}px`; el.style.height = `${h.toFixed(0)}px`; } };
       setAtlas(a);
     }).catch(() => { setUi({ map: false, notice: 'mapFail' }); });
     return () => { on = false; clearTimeout(leaving.current); };
@@ -28,6 +28,8 @@ export function WorldMap() {
   };
   return (
     <dialog ref={ref} tabIndex={-1} className={`map${atlas ? ' ready' : ''}${going ? ' going' : ''}`} aria-label={t('map')} onCancel={(e) => e.preventDefault()} onClose={close}
+      onWheel={(e) => { if (atlas && !going) atlas.strain += Math.max(-1, Math.min(1, (e.deltaY * (e.ctrlKey ? 6 : 1)) / 500)); }}
+      onPointerDown={() => { if (atlas && !going) atlas.grip = true; }} onPointerUp={() => { if (atlas) atlas.grip = false; }} onPointerCancel={() => { if (atlas) atlas.grip = false; }}
       onPointerMove={(e) => { if (atlas) { atlas.pointer.x = (e.clientX / innerWidth) * 2 - 1; atlas.pointer.y = (e.clientY / innerHeight) * 2 - 1; } }}>
       {atlas && STAGE_IDS.map((id) => (
         <button key={id} ref={(el) => { if (el) spots.current.set(id, el); else spots.current.delete(id); }} className={`spot${id === here ? ' here' : ''}`} aria-current={id === here ? 'location' : undefined} aria-label={VENUES[id][lang]} tabIndex={0}

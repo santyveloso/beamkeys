@@ -38,6 +38,11 @@ try {
       up: (...k) => (async () => { for (const x of k) await page.keyboard.up(x); })(),
       tap: async (k, s = 0.1) => { await page.keyboard.down(k); await page.evaluate((s) => window.T.step(s, 1 / 60), s); await page.keyboard.up(k); },
       stand: (x, z, yaw, pitch = 0) => page.evaluate((x, z, yaw, pitch) => Object.assign(window.T.ctl.walker, { x, z, yaw, pitch, vx: 0, vz: 0 }), x, z, yaw, pitch),
+      /** The map, opened and closed as the player does. */
+      map: async (on = true) => {
+        if (on) { await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /^(map|mapa)$/i.test(b.textContent.trim())).click()); await page.waitForFunction(() => window.T.show.atlas && document.querySelector('.map.ready'), { timeout: 60000 }); await page.evaluate(() => window.T.step(0.3, 1 / 30)); }
+        else { await page.evaluate(() => document.querySelector('.map .close').click()); await wait(60); await page.evaluate(() => window.T.step(0.2, 1 / 30)); }
+      },
       found: (id) => page.evaluate((id) => window.T.s.memory.has(id), id),
       hour: (h) => page.evaluate((h) => { window.T.show.day.hour = h; }, h),
       /** A free camera for one picture, or the picture as the player sees it. */

@@ -1128,6 +1128,8 @@ summary {
   background: var(--ice);
   box-shadow: 0 0 14px var(--ice), 0 2px 6px rgba(0, 0, 0, 0.9);
 }
+.map:not(.going) :is(.spot, p, .map-frame) { opacity: var(--near, 1); }
+.map.far .spot { pointer-events: none; }
 .map.going .spot, .map.going p, .map.going .close, .map.going .map-frame { opacity: 0; transition: opacity 200ms; }
 .map p {
   position: absolute;

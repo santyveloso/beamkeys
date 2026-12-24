@@ -81,7 +81,7 @@ const PLACES: Partial<Record<StageId, () => Promise<{ make: Make }>>> = {
 };
 /** Things that do not belong to one place. */
 export interface WorldSecret extends Secret { map?(h: Here, a: Atlas): void }
-const WORLD: (() => Promise<{ make: (h: Here) => WorldSecret }>)[] = [];
+const WORLD: (() => Promise<{ make: (h: Here) => WorldSecret }>)[] = [() => import('./pass'), () => import('./extra'), () => import('./nobody'), () => import('./sea')];
 
 export class Secrets implements Here {
   readonly memory = new Memory();

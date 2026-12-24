@@ -20,9 +20,26 @@ export interface AtlasFrame { dt: number; time: number; beat: number; bpm: numbe
 const N = STAGE_IDS.length, COLS = 5, ROWS = 5, TILE = 720;
 const ADD = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor } as const;
 
+/** Pieces of the world that can sink on their own: which piece a vertex belongs to (-1: none) and how far it is from the cut. Off, it costs one comparison. */
+export const PIECES = 40;
+const SINK = /* glsl */ `
+  attribute vec2 aCell; uniform float uBack, uPress[${PIECES}]; varying float vEdge, vFar;
+  float sink() { vEdge = aCell.y; vFar = aCell.x < -0.5 ? 1.0 : 0.0; return uBack <= 0.0 ? 0.0 : vFar > 0.5 ? uBack * uBack * 190.0 : uPress[int(aCell.x + 0.5)]; }`;
+const CUT = /* glsl */ `
+  varying float vEdge, vFar; uniform float uBack;
+  void cut() { if (uBack > 0.0 && (vEdge < 1.5 * smoothstep(0.0, 0.3, uBack) || (vFar > 0.5 && uBack > 0.62))) discard; }
+  float gone() { return uBack > 0.0 && vFar > 0.5 ? 1.0 - smoothstep(0.1, 0.6, uBack) : 1.0; }`;
 /** Light on every surface: a weak moon over everything, and one hard coloured light with its own shadows per place. */
-const MOON = new THREE.Vector3(-0.72, 0.42, 0.5).normalize();
-const LIGHT = /* glsl */ `
+export const MOON = new THREE.Vector3(-0.72, 0.42, 0.5).normalize();
+export const LIGHT = /* glsl */ `
+  uniform vec4 uCard; uniform vec3 uCardL, uCardX, uCardY, uHole[24];
+  /** A pierced card held up to a light: how much it hides, and what its holes let through. */
+  vec2 card(vec3 p) {
+    if (uCard.w <= 0.0) return vec2(0.0); vec3 n = cross(uCardX, uCardY), d = p - uCardL; float t = dot(uCard.xyz - uCardL, n) / dot(d, n); if (t <= 0.0 || t >= 0.999) return vec2(0.0);
+    vec3 q = uCardL + d * t - uCard.xyz; vec2 c = vec2(dot(q, uCardX), dot(q, uCardY)), e = abs(c) - vec2(108.0, 163.0); float a = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - 12.0; if (a > 14.0) return vec2(0.0);
+    float o = 0.0; for (int i = 0; i < 24; i++) { vec2 h = abs(c - uHole[i].xy); float k = max(max(h.x, h.y), length(h) * 0.86) - uHole[i].z; o += uHole[i].z > 0.0 ? smoothstep(1.7, -1.2, k) + 0.16 * exp(-max(k, 0.0) * 0.22) : 0.0; }
+    return vec2(smoothstep(10.0, -4.0, a), o) * uCard.w;
+  }
   #define MOON vec3(${MOON.toArray().map((v) => v.toFixed(4)).join(', ')})
   uniform vec4 uAt[${N}]; uniform vec3 uSun[${N}], uTone[${N}]; uniform mat4 uCast[${N}]; uniform sampler2D uShade;
   float shadeAt(int i, vec3 p) {
@@ -43,14 +60,15 @@ const LIGHT = /* glsl */ `
       float s = nl > 0.0 && pool > 0.0 ? shadeAt(i, p + n * 0.05) : 0.0;
       sum += uTone[i] * (pool * (nl * s + 0.1 + 0.08 * n.y) + spill * (0.4 + 0.6 * n.y));
     }
-    return sum;
+    vec2 q = card(p); return uCard.w > 0.0 ? sum * (1.0 - 0.9 * q.x) + vec3(2.6, 2.2, 1.55) * q.y * max(0.35, n.y) : sum;
   }`;
 const SOLID_FRAG = /* glsl */ `
   varying vec3 vW, vC; varying float vK, vPar, vH; uniform vec3 uPal[3]; uniform float uBeat, uEnergy, uGate, uTotal, uTime, uLift;
   ${LIGHT}
+  ${CUT}
   vec3 pal(float x) { x = fract(x) * 3.0; int i = int(x); return mix(uPal[i], uPal[(i + 1) % 3], smoothstep(0.0, 1.0, fract(x))); }
   void main() {
-    vec3 n = normalize(cross(dFdx(vW), dFdy(vW))); int k = int(vK + 0.5); vec3 base = vC * vC, c;
+    cut(); vec3 n = normalize(cross(dFdx(vW), dFdy(vW))); int k = int(vK + 0.5); vec3 base = vC * vC, c;
     vec3 l = lightAt(vW, n);
     // Grey things in the game are nearly black; on the map they need to read as shapes.
     vec3 body = k == 0 || k == 8 ? base * 1.5 + 0.035 : base;
@@ -68,26 +86,30 @@ const SOLID_FRAG = /* glsl */ `
 const LAND_FRAG = /* glsl */ `
   varying vec3 vW; uniform vec3 uSoil[${N}]; uniform float uTime;
   ${LIGHT}
+  ${CUT}
   float h2(vec2 p) { return fract(sin(dot(floor(p), vec2(12.99, 78.23))) * 43758.5); }
   void main() {
-    vec3 n = normalize(cross(dFdx(vW), dFdy(vW))); if (n.y < 0.0) n = -n;
+    cut(); vec3 n = normalize(cross(dFdx(vW), dFdy(vW))); if (n.y < 0.0) n = -n;
     vec3 stone = vec3(0.135, 0.134, 0.136) * (0.82 + 0.3 * h2(vW.xz * 2.1 + vW.y * 7.0)); float best = 9.0; int id = 0;
     for (int i = 0; i < ${N}; i++) { float d = rim(i, vW.xz); if (d < best) { best = d; id = i; } }
     vec3 soil = uSoil[id] * (0.86 + 0.28 * h2(vW.xz * 3.7)), a = mix(soil, stone, smoothstep(0.93, 0.985, best));
     // Cut faces of the slabs show bare stone everywhere.
     a = mix(mix(stone, soil, 0.35 * (1.0 - smoothstep(0.93, 1.0, best))), a, smoothstep(0.35, 0.8, n.y));
-    gl_FragColor = vec4(a * lightAt(vW, n), 1.0);
+    gl_FragColor = vec4(a * lightAt(vW, n) * gone(), 1.0);
   }`;
-const SEA_FRAG = /* glsl */ `
-  varying vec3 vW; uniform float uTime;
+export const SEA_FRAG = /* glsl */ `
+  varying vec3 vW; uniform float uTime; uniform vec4 uTop;
   ${LIGHT}
+  ${CUT}
   void main() {
+    cut(); if (uBack > 0.0 && vFar > 0.5 && vW.x > uTop.x && vW.x < uTop.y && vW.z > uTop.z && vW.z < uTop.w) discard;
     // Long flat swells; every light on the shore draws a broken line towards you.
     float s = sin(vW.z * 1.9 + sin(vW.x * 0.21 + uTime * 0.25) * 2.2 + uTime * 0.5) * sin(vW.x * 0.33 - vW.z * 0.4 + uTime * 0.2); vec3 c = vec3(0.005, 0.0095, 0.015) + uKey * vec3(0.012, 0.03, 0.045) * max(uKey.r - 0.42, 0.0) + uAir * vec3(0.29, 0.5, 0.55) * smoothstep(0.55, 0.9, s);
     for (int i = 0; i < ${N}; i++) { vec2 d = vW.xz - uAt[i].xy; float r = uAt[i].z; if (d.y < -r || abs(d.x) > r * 1.4 || d.y > r * 4.0) continue; c += uTone[i] * exp(-pow(abs(d.x) / (r * 0.42), 2.0)) * smoothstep(-r, 0.0, d.y) * exp(-max(d.y, 0.0) / (r * 0.9)) * (0.012 + 0.16 * smoothstep(0.35, 0.85, s)); }
-    gl_FragColor = vec4(c, 1.0);
+    vec2 q = card(vW); c = c * (1.0 - 0.9 * q.x) + vec3(0.42, 0.37, 0.28) * q.y;
+    gl_FragColor = vec4(c * gone(), 1.0);
   }`;
-const PLAIN_VERT = 'varying vec3 vW; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vW = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }';
+export const PLAIN_VERT = SINK + ' varying vec3 vW; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vW = p.xyz; p.y -= sink(); gl_Position = projectionMatrix * viewMatrix * p; }';
 
 export class Atlas {
   readonly camera = new THREE.PerspectiveCamera(24, 16 / 9, 4, 700);
@@ -98,15 +120,22 @@ export class Atlas {
   /** Pointer, -1..1. */
   pointer = { x: 0, y: 0 };
   calm = false;
-  private scene = new THREE.Scene();
-  private places: Place[] = [];
-  private shared: Record<string, THREE.IUniform>;
+  /** Pushed against the far end of the zoom, and how far beyond it the camera has gone, 0..1. */
+  strain = 0; back = 0;
+  /** The pointer is holding something. */
+  grip = false;
+  sea!: THREE.Mesh;
+  /** Adds light of its own to the frame, before it is sent. */
+  more: ((beams: Instances, flares: Instances) => void) | null = null;
+  readonly scene = new THREE.Scene();
+  readonly places: Place[] = [];
+  shared: Record<string, THREE.IUniform>;
   private shade = new THREE.WebGLRenderTarget(COLS * TILE, ROWS * TILE, { depthTexture: new THREE.DepthTexture(COLS * TILE, ROWS * TILE, THREE.UnsignedIntType), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   private shaded = false;
-  private land!: THREE.Mesh;
-  private beams: Instances;
-  private flares: Instances;
-  private roads: { road: (typeof ROADS)[number]; u: THREE.IUniform<number>; want: number }[] = [];
+  land!: THREE.Mesh;
+  beams: Instances;
+  flares: Instances;
+  roads: { road: (typeof ROADS)[number]; u: THREE.IUniform<number>; want: number }[] = [];
   private past: { t: number; voices: Voice[] }[] = [];
   private demo: VoiceBank;
   private demoOf: string | null = null;
@@ -128,6 +157,7 @@ export class Atlas {
     this.shared = {
       uAt: u(at.map((s) => new THREE.Vector4(s.x, s.z, s.r, s.y))), uSun: u(at.map((s) => new THREE.Vector3(...s.from).normalize())), uTone: u(at.map((s) => new THREE.Vector3(...s.light))), uSoil: u(at.map((s) => new THREE.Vector3(...s.soil))),
       uCast: u(at.map(() => new THREE.Matrix4())), uMoon: u(new THREE.Matrix4()), uAir: u(new THREE.Vector3()), uKey: u(new THREE.Vector3()), uShade: u(this.shade.depthTexture), uTime: u(0), uBeat: u(0),
+      uBack: u(0), uPress: u(new Float32Array(PIECES)), uTop: u(new THREE.Vector4()), uCard: u(new THREE.Vector4(0, 0, 0, 0)), uCardL: u(new THREE.Vector3()), uCardX: u(new THREE.Vector3()), uCardY: u(new THREE.Vector3()), uHole: u(Array.from({ length: 24 }, () => new THREE.Vector3())),
     };
     this.ways = ROADS.map((road) => this.lay(road));
     this.buildLand();
@@ -155,10 +185,10 @@ export class Atlas {
     // The model sits with the middle of its footprint on the spot.
     let zMax = 0, xMax = 0; for (let i = 0; i < h.verts; i++) { xMax = Math.max(xMax, src[i * 3]); zMax = Math.max(zMax, src[i * 3 + 2]); }
     const q = h.size / 65535, k = s.w / (xMax * q), origin = new THREE.Vector3(s.x - (h.min[0] + (xMax * q) / 2) * k, s.y + 0.04, s.z - (h.min[2] + (zMax * q) / 2) * k);
-    const u = { uMin: { value: new THREE.Vector3(...h.min).multiplyScalar(k).add(origin) }, uK: { value: q * k }, uPal: { value: this.tones(HOUSE[h.id]) }, uEnergy: { value: 0 }, uGate: { value: 1 }, uTotal: { value: 0 }, uLift: { value: 1 } };
+    const u = { uMin: { value: new THREE.Vector3(...h.min).multiplyScalar(k).add(origin) }, uK: { value: q * k }, uPal: { value: this.tones(HOUSE[h.id]) }, uEnergy: { value: 0 }, uGate: { value: 1 }, uTotal: { value: 0 }, uLift: { value: 1 }, uDrop: { value: 0 } };
     const mesh = new THREE.Mesh(g, this.solid(u, /* glsl */ `
-      attribute vec4 aCol; uniform vec3 uMin; uniform float uK, uBeat, uEnergy; varying vec3 vW, vC; varying float vK, vPar, vH;
-      void main() { vC = aCol.rgb / 255.0; vK = aCol.a; vPar = position4.w; vH = position4.y / 65535.0; vec3 p = position4.xyz * uK + uMin; if (aCol.a > 7.5) p.y += 0.16 * uEnergy * abs(sin(3.1416 * uBeat + p.x * 1.7 + p.z)); vW = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`.replaceAll('position4', 'aPos').replace('attribute vec4 aCol;', 'attribute vec4 aCol, aPos;')));
+      attribute vec4 aCol; uniform vec3 uMin; uniform float uK, uBeat, uEnergy, uDrop; varying float vEdge, vFar; varying vec3 vW, vC; varying float vK, vPar, vH;
+      void main() { vC = aCol.rgb / 255.0; vK = aCol.a; vPar = position4.w; vH = position4.y / 65535.0; vec3 p = position4.xyz * uK + uMin; if (aCol.a > 7.5) p.y += 0.16 * uEnergy * abs(sin(3.1416 * uBeat + p.x * 1.7 + p.z)); vW = p; vEdge = 9.0; vFar = 0.0; p.y -= uDrop; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`.replaceAll('position4', 'aPos').replace('attribute vec4 aCol;', 'attribute vec4 aCol, aPos;')));
     g.setAttribute('aPos', g.getAttribute('position'));
     mesh.frustumCulled = false; this.scene.add(mesh);
     const mixer = new Mixer(); mixer.setRig(h.lamps, VENUES[h.id].rig);
@@ -175,7 +205,8 @@ export class Atlas {
     g.deleteAttribute('normal'); g.deleteAttribute('uv');
     this.land = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.shared, vertexShader: PLAIN_VERT, fragmentShader: LAND_FRAG }));
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 700).rotateX(-Math.PI / 2).translate(-200, 0, -120), new THREE.ShaderMaterial({ uniforms: this.shared, vertexShader: PLAIN_VERT, fragmentShader: SEA_FRAG }));
-    this.land.frustumCulled = sea.frustumCulled = false;
+    this.land.frustumCulled = sea.frustumCulled = false; this.sea = sea;
+    sea.geometry.setAttribute('aCell', new THREE.Float32BufferAttribute([-1, 9, -1, 9, -1, 9, -1, 9], 2));
     this.scene.add(this.land, sea);
   }
 
@@ -189,10 +220,10 @@ export class Atlas {
       const h = 0.7 + 4.6 * hash(n, 6) ** 2.4; for (let i = 0; i < box.count; i++) v.push(px + box.getX(i) * w, 5.7 + (box.getY(i) + 0.5) * h, pz + box.getZ(i) * d);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-    const m = new THREE.Mesh(g, this.solid({ uPal: { value: this.tones(9) }, uEnergy: { value: 0 }, uGate: { value: 1 }, uTotal: { value: 0 }, uLift: { value: 1 } }, 'varying vec3 vW, vC; varying float vK, vPar, vH; void main() { vC = vec3(0.46, 0.462, 0.475); vK = 1.0; vPar = 0.0; vH = 0.0; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }'));
+    const m = new THREE.Mesh(g, this.solid({ uPal: { value: this.tones(9) }, uEnergy: { value: 0 }, uGate: { value: 1 }, uTotal: { value: 0 }, uLift: { value: 1 } }, SINK + ' varying vec3 vW, vC; varying float vK, vPar, vH; void main() { vC = vec3(0.46, 0.462, 0.475); vK = 1.0; vPar = 0.0; vH = 0.0; vW = position; vec3 p = position; p.y -= sink(); vEdge = 9.0; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }'));
     m.frustumCulled = false; this.scene.add(m); this.city = m;
   }
-  private city!: THREE.Mesh;
+  city!: THREE.Mesh;
 
   private ways: { road: (typeof ROADS)[number]; line: [number, number][]; y: number[] }[] = [];
   /** A road cut into short pieces, with a height that rises gently. */
@@ -207,8 +238,8 @@ export class Atlas {
       const v: number[] = [], t: number[] = [], ix: number[] = []; let run = 0;
       fine.forEach((p, i) => { const a = fine[Math.max(0, i - 1)], b = fine[Math.min(fine.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; if (i) run += Math.hypot(p[0] - fine[i - 1][0], p[1] - fine[i - 1][1]); for (const s of [-1, 1]) { v.push(p[0] + nx * s * 0.27, y[i], p[1] + nz * s * 0.27); t.push(run, s); } if (i) { const o = i * 2; ix.push(o - 2, o - 1, o, o, o - 1, o + 1); } });
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('aRun', new THREE.Float32BufferAttribute(t, 2)); g.setIndex(ix);
-      const u = { value: 0 }, m = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uOn: u, uTime: this.shared.uTime }, vertexShader: 'attribute vec2 aRun; varying vec2 vR; void main() { vR = aRun; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-        fragmentShader: 'varying vec2 vR; uniform float uOn, uTime; void main() { float f = fract(vR.x * 0.11 - uTime * 0.22), car = exp(-f * 16.0) * step(abs(vR.y), 0.6); vec3 c = mix(vec3(0.12, 0.115, 0.11), vec3(1.7, 1.45, 1.1), uOn) + vec3(1.6, 1.1, 0.6) * car * (0.5 + uOn); gl_FragColor = vec4(c, 1.0); }' }));
+      const u = { value: 0 }, m = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uOn: u, uTime: this.shared.uTime, uBack: this.shared.uBack, uPress: this.shared.uPress }, vertexShader: SINK + ' attribute vec2 aRun; varying vec2 vR; void main() { vR = aRun; vec3 p = position; p.y -= sink(); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
+        fragmentShader: CUT + ' varying vec2 vR; uniform float uOn, uTime; void main() { cut(); float f = fract(vR.x * 0.11 - uTime * 0.22), car = exp(-f * 16.0) * step(abs(vR.y), 0.6); vec3 c = mix(vec3(0.12, 0.115, 0.11), vec3(1.7, 1.45, 1.1), uOn) + vec3(1.6, 1.1, 0.6) * car * (0.5 + uOn); gl_FragColor = vec4(c, 1.0); }' }));
       m.frustumCulled = false; this.scene.add(m); this.roads.push({ road, u, want: 0 });
     }
   }
@@ -235,7 +266,7 @@ export class Atlas {
   }
 
   open(here: StageId, ambience: number) {
-    this.here = here; this.opened = ambience; this.diving = null; this.over = null; this.past.length = 0; this.zoom = 1; this.look.set(0, 0, 1e9);
+    this.here = here; this.opened = ambience; this.diving = null; this.over = null; this.past.length = 0; this.zoom = 1; this.strain = this.back = 0; this.grip = false; this.look.set(0, 0, 1e9);
     for (const p of this.places) p.delay = Math.min(1.1, Math.hypot(SPOTS[p.id].x - SPOTS[here].x, SPOTS[p.id].z - SPOTS[here].z) / 130);
   }
   dive(to: StageId) { this.diving = { to, t: 0 }; }
@@ -245,7 +276,8 @@ export class Atlas {
     const tx = -1 + (s && !still ? s.x * 0.09 : 0) + (still ? 0 : this.pointer.x * 1.6), tz = 0 + (s && !still ? (s.z + 4) * 0.08 : 0) + (still ? 0 : this.pointer.y * 1.1), wantZoom = s && !still ? 0.955 : 1;
     if (this.look.z > 1e8) this.look.set(tx, 3, tz);
     this.look.x += (tx - this.look.x) * k; this.look.z += (tz - this.look.z) * k; this.zoom += (wantZoom - this.zoom) * k;
-    const pitch = 0.67 + (still ? 0 : this.pointer.y * 0.012), d = far * this.zoom, yaw = still ? 0 : -this.pointer.x * 0.03;
+    const b = this.back * this.back * (3 - 2 * this.back), pitch = 0.67 - 0.09 * b + (still ? 0 : this.pointer.y * 0.012), d = far * this.zoom * (1 + 0.05 * (1 - Math.exp(-this.strain * 1.4)) + 0.5 * b), yaw = (still ? 0 : -this.pointer.x * 0.03) - 0.16 * b;
+    const wide = b > 0 ? 1600 : 700; if (c.far !== wide) c.far = wide;
     this.eye.set(this.look.x + Math.sin(yaw) * Math.cos(pitch) * d, this.look.y + Math.sin(pitch) * d, this.look.z + Math.cos(yaw) * Math.cos(pitch) * d);
     c.position.copy(this.eye); const at = this.look.clone();
     if (this.diving) {
@@ -290,6 +322,7 @@ export class Atlas {
       const q = clamp(sum / Math.max(1, p.lamps.length) - 0.06, 0, 1), k = (0.62 + 0.5 * p.warm + 1.7 * q) * (f.blackout ? 0.12 : 1), n = Math.max(1e-3, r, g, b), mix = smooth(0.02, 0.4, q) * 0.8;
       tone[i].set(lerp(s.light[0], (r / n) * 1.5, mix), lerp(s.light[1], (g / n) * 1.5, mix), lerp(s.light[2], (b / n) * 1.5, mix)).multiplyScalar(k * 1.8);
     }
+    this.more?.(B, F);
     B.commit(); F.commit();
     const way = this.over && this.over !== this.here ? route(this.here, this.over) : null;
     for (const r of this.roads) r.u.value += ((way?.has(r.road) ? 1 : 0) - r.u.value) * (1 - Math.exp(-dt * 9));

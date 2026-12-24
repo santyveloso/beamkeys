@@ -135,7 +135,7 @@ export class Replay {
 
 /** A few lamps somewhere else that go on doing what you left them doing. */
 export class Echo {
-  readonly mixer = new Mixer(); private voices: VoiceBank;
+  readonly mixer = new Mixer(); readonly voices: VoiceBank;
   constructor(h: Here, items: Item[], rig: RigInfo, readonly codes: readonly string[]) {
     this.voices = new VoiceBank((c) => h.show.doc.keys[c]); this.mixer.setRig(items, rig);
     for (const c of codes) this.voices.press(c, { startBeat: h.show.clock.beat });
