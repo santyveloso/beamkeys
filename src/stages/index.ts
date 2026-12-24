@@ -18,7 +18,10 @@ import { loops } from './loops';
 import { monolith } from './monolith';
 import { paperbark } from './paperbark';
 import { salt } from './salt';
+import { champagne } from './champagne';
 import { shards } from './shards';
+import type { Uniforms } from '../render/lit';
+import type { VenueScene } from '../render/springs';
 import { street } from './street';
 import { warehouse } from './warehouse';
 import { well } from './well';
@@ -56,13 +59,17 @@ export interface Venue {
   /** Height of the reflective floor, and which area is reflective (x0, z0, x1, z1). */
   mirror: { y: number; rect: [number, number, number, number]; wet: number };
   ground: 'field' | 'floor' | 'street' | 'void';
-  sky?: 'night' | 'dusk' | 'late' | 'rose';
+  sky?: 'night' | 'dusk' | 'late' | 'rose' | 'coast';
   /** Shallow water instead of a wet floor. */
   lake?: boolean;
   /** A standing mirror that faces the audience, and the depth at which it stands. */
   mirrorWall?: { z: number; build(): THREE.BufferGeometry };
   /** Evening light that reaches the ground: less under a roof of cloth or between cliffs. */
   skyLight?: V3;
+  /** Where the stairs to the stage must end, when they are a bridge. */
+  foot?: number;
+  /** Landscape that draws itself instead of the standard floor. */
+  scene?(shared: Uniforms): VenueScene;
   /** Colour of the field. */
   soil?: V3;
   /** LED tubes between two points; `t` is the place in the running light. */
@@ -90,7 +97,7 @@ export interface Venue {
   outside?(x: number, z: number): boolean;
   build(): Stage;
 }
-export const VENUES: Record<StageId, Venue> = { festival, arena, club, loops, lattice, street, cafe, cellar, warehouse, monolith, well, shards, eightball, paperbark, wicker, helix, dunes, salt };
+export const VENUES: Record<StageId, Venue> = { festival, arena, club, loops, lattice, street, cafe, cellar, warehouse, monolith, well, shards, eightball, paperbark, wicker, helix, dunes, salt, champagne };
 /** The colours each venue opens with, as numbers in AMBIENCES. The number keys still change them. */
-export const HOUSE: Record<StageId, number> = { festival: 0, arena: 2, club: 6, loops: 5, lattice: 3, cellar: 7, warehouse: 8, monolith: 9, well: 1, shards: 5, eightball: 4, paperbark: 1, wicker: 1, helix: 0, dunes: 1, salt: 3, street: 2, cafe: 3 };
-export const STAGE_IDS: StageId[] = ['festival', 'arena', 'club', 'loops', 'lattice', 'cellar', 'warehouse', 'monolith', 'well', 'shards', 'eightball', 'paperbark', 'wicker', 'helix', 'dunes', 'salt', 'street', 'cafe'];
+export const HOUSE: Record<StageId, number> = { festival: 0, arena: 2, club: 6, loops: 5, lattice: 3, cellar: 7, warehouse: 8, monolith: 9, well: 1, shards: 5, eightball: 4, paperbark: 1, wicker: 1, helix: 0, dunes: 1, salt: 3, champagne: 9, street: 2, cafe: 3 };
+export const STAGE_IDS: StageId[] = ['festival', 'arena', 'club', 'loops', 'lattice', 'cellar', 'warehouse', 'monolith', 'well', 'shards', 'eightball', 'paperbark', 'wicker', 'helix', 'dunes', 'salt', 'champagne', 'street', 'cafe'];

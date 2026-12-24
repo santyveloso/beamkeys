@@ -8,7 +8,7 @@ import { useController, useWords } from './context';
 /** Where each place is painted: centre and size, in pixels of the 1344 × 756 original. */
 const SPOTS: Record<StageId, [number, number, number, number]> = {
   street: [672, 385, 30, 320], festival: [672, 102, 150, 112], club: [564, 292, 104, 92], warehouse: [538, 390, 104, 100], cafe: [567, 484, 92, 92], arena: [786, 280, 112, 96], loops: [813, 367, 108, 76], lattice: [797, 447, 112, 88], monolith: [781, 535, 106, 88],
-  helix: [287, 160, 90, 112], shards: [361, 343, 118, 106], eightball: [211, 514, 122, 104], cellar: [460, 573, 96, 98], well: [353, 657, 92, 104], paperbark: [1092, 305, 190, 142], wicker: [1060, 514, 128, 116], dunes: [912, 672, 140, 96], salt: [639, 676, 226, 116],
+  helix: [287, 160, 90, 112], shards: [361, 343, 118, 106], eightball: [211, 514, 122, 104], cellar: [460, 573, 96, 98], well: [353, 657, 92, 104], paperbark: [1092, 305, 190, 142], wicker: [1060, 514, 128, 116], dunes: [912, 672, 140, 96], salt: [639, 676, 226, 116], champagne: [1210, 672, 150, 110],
 };
 
 /** The world, opened with M. One click and you are on your way. */

@@ -11,6 +11,7 @@ import { WIDTH, accessOf, openBarriers, type Access } from '../stages/vip';
 import { DOORS } from '../stages/doors';
 import { alongTruss, quatOf } from '../stages/kit';
 import { FINISH, ModelBuilder } from './builder';
+import type { VenueScene } from './springs';
 import { createLitMaterial, type Uniforms } from './lit';
 import * as M from './models';
 import { personGeometry } from './people';
@@ -68,6 +69,8 @@ export class World {
   private clay: THREE.ShaderMaterial | null = null;
   private water: THREE.ShaderMaterial | null = null;
   private glassy: THREE.ShaderMaterial | null = null;
+  /** Landscape of the venue, if it draws its own. */
+  scene: VenueScene | null = null;
   /** A standing mirror, if the venue has one. */
   wall: THREE.Mesh | null = null;
   private strips: { mesh: THREE.InstancedMesh; at: number[]; gain: number[]; cell: Int16Array } | null = null;
@@ -93,7 +96,7 @@ export class World {
   setVip(on: boolean) { this.vip = on; if (this.closed) this.closed.visible = !on; }
   private stairs(v: Venue, { b, line, sign, lamp }: Decor) {
     this.closed = null;
-    const shut = new ModelBuilder(), a = this.access, steel = { c: 0.05, rough: 0.55, metal: 0.5 }, tread = v.sculpture ? { c: [0.3, 0.24, 0.19] as RGB, rough: 0.9, metal: 0 } : { c: 0.035, rough: 0.75, metal: 0 }, red = { c: [0.34, 0.012, 0.016] as RGB, rough: 0.8, metal: 0 };
+    const shut = new ModelBuilder(), a = this.access, steel = { c: 0.05, rough: 0.55, metal: 0.5 }, tread = v.sculpture ? { c: [0.3, 0.24, 0.19] as RGB, rough: 0.9, metal: 0 } : v.foot ? { c: [0.17, 0.11, 0.07] as RGB, rough: 0.8, metal: 0 } : { c: 0.035, rough: 0.75, metal: 0 }, red = { c: [0.34, 0.012, 0.016] as RGB, rough: 0.8, metal: 0 };
     for (const f of a?.flights ?? []) {
       const at = (side: number, y: number, out: number): RGB => [f.x + f.dz * side + f.dx * out, y, f.z + f.dx * side + f.dz * out], t = f.run / f.steps, w = WIDTH / 2, turn = f.dx ? Math.PI / 2 : 0;
       for (let i = 0; i < f.steps; i++) {
@@ -322,13 +325,15 @@ export class World {
       this.root.add(m);
     };
     const [x0, z0, x1, z1] = v.mirror.rect;
-    if (v.lake) flat(x0, z0, x1, z1, v.mirror.y + 0.004, [0.5, 0.45, 0.47], 0.3, (this.water ??= createLitMaterial(this.shared, { mirror: true, lake: true })));
+    this.scene = v.scene?.(this.shared) ?? null;
+    if (this.scene) this.root.add(this.scene.root);
+    else if (v.lake) flat(x0, z0, x1, z1, v.mirror.y + 0.004, [0.5, 0.45, 0.47], 0.3, (this.water ??= createLitMaterial(this.shared, { mirror: true, lake: true })));
     else flat(x0, z0, x1, z1, v.mirror.y + 0.004, 0.018, 0.42, this.mirror);
     this.wall = null;
     if (v.mirrorWall) { this.wall = new THREE.Mesh(v.mirrorWall.build(), (this.glassy ??= createWallMaterial(this.shared))); this.wall.frustumCulled = false; this.wall.renderOrder = 7; this.root.add(this.wall); }
     if (v.ground === 'field') flat(-420, -420, 420, 300, 0, v.soil ?? [0.028, 0.032, 0.017], 0.95, this.matte);
     else if (v.ground === 'street') flat(-60, -90, 60, 60, -0.02, 0.05, 0.8, this.matte);
-    else if (v.mirror.y > 0) flat(-60, -40, 60, 90, 0, 0.05, 0.55, this.lit);
+    else if (v.mirror.y > 0 && !v.scene) flat(-60, -40, 60, 90, 0, 0.05, 0.55, this.lit);
     const b = new ModelBuilder();
     const r = v.room;
     if (v.ground === 'street' || v.ground === 'void') { /* The street draws its own surroundings. */ }
@@ -409,6 +414,7 @@ export class World {
     const baskets: THREE.Vector4[] = [], gains: number[] = [], lantern = (p: RGB, r: number, gain: number) => { baskets.push(new THREE.Vector4(...p, r)); gains.push(gain); };
     const lamp = (p: RGB, c: RGB, radius: number) => { this.lamps.push({ x: p[0], y: p[1], z: p[2], radius, r: c[0], g: c[1], b: c[2] }); };
     const tools: Decor = { b, glow, line, sign, ball, lantern, lamp };
+    if (this.scene) this.lamps.push(...this.scene.lamps);
     v.decor?.(tools);
     this.stairs(v, tools);
     for (const d of DOORS[v.id]) if (d.look) gate(tools, d, VENUES[d.to].en);

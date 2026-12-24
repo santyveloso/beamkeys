@@ -11,6 +11,7 @@
 | Curva de cor AgX (aproximação polinomial em GLSL) | Benjamin Wrensch, https://iolite-engine.com/blog_posts/minimal_agx_implementation | MIT, segundo o aviso (© 2024 Missing Deadlines, Benjamin Wrensch) reproduzido em https://gist.github.com/Sam-Izdat/c1f7ea42a778a10754f1aa167ebf7f35. A página original não abriu para confirmar. O aviso segue com a app em `public/licenses.txt` |
 | Efeitos de som sintetizados | Adaptados do projeto anterior `LightRig`, do mesmo autor | Próprio |
 | Imagens de conceito | Geradas com o Gemini 4 Neon para orientar o estilo; não entram na app | Uso interno |
+| Fotografias da Champagne Pool, Waiotapu | Wikimedia Commons (CC0, CC BY e CC BY-SA), vistas só para acertar cores e formas; não entram na app nem no repositório | Dos respetivos autores |
 | Fotografias de palcos | Dadas como inspiração; ficam fora do git e não entram na app | Dos respetivos autores |
 
 Os modelos 3D, texturas, visuais de ecrã, sons e a música do filme (`tools/score.mjs`) são gerados por código neste projeto.

@@ -46,7 +46,7 @@ export function accessOf(venue: Venue, items: readonly Item[]): Access | null {
     const [x0, z0, x1, z1] = rect(d), spots: Flight[] = [];
     for (let x = 0; x <= d.s[0] / 2 - WIDTH / 2; x += 0.25) for (const s of x ? [1, -1] : [1]) {
       // Long enough to come down in front of the crowd barrier, where you are allowed to walk.
-      let foot = Math.max(z1, walk[1] + 0.9);
+      let foot = Math.max(z1, venue.foot ?? walk[1] + 0.9);
       for (const b of fences) if (Math.abs(b.p[0] - s * x) < b.s[0] / 2 + 0.6 && b.p[2] > z1 - 0.2 && b.p[2] < z1 + 7) foot = Math.max(foot, b.p[2] + 0.9);
       spots.push(flight(d.p[0] + s * x, z1, 0, 1, 0, up, foot - z1));
     }

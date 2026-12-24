@@ -38,6 +38,11 @@ export interface FrameInput { dt: number; time: number; beat: number; mixer: Mix
 /** Fractions of the picture size for smoke and reflections, edge samples, and how many lamps cast shadows. */
 const GRAPHICS = { low: { smoke: 1 / 3, mirror: 1 / 6, samples: 0, shadows: 0 }, medium: { smoke: 1 / 2, mirror: 1 / 3, samples: 2, shadows: 4 }, high: { smoke: 2 / 3, mirror: 1 / 2, samples: 4, shadows: 4 } };
 
+/** What is left of the sky at night. */
+const NIGHT = new THREE.Vector3(0.006, 0.008, 0.014);
+/** Two and a half minutes of sunset, dusk for two more, a long night, and the light comes back. */
+export function nightAt(t: number) { const u = t % 720, f = (a: number, b: number) => { const x = Math.min(1, Math.max(0, (u - a) / (b - a))); return x * x * (3 - 2 * x); }; return f(150, 270) - f(600, 720); }
+
 export class Engine {
   readonly renderer: THREE.WebGLRenderer;
   readonly rig = new CameraRig();
@@ -76,6 +81,9 @@ export class Engine {
   private sky: THREE.Mesh;
   private fabric: Fabric | null = null;
   private fabricOf: StageId | null = null;
+  private skyOf: StageId | null = null;
+  /** Seconds since you came to the coast: the sun sets while you play. */
+  sunClock = 0;
   private winches = new Winches();
   private lastBeat = 0;
   private floorNormal = new THREE.Vector3();
@@ -103,7 +111,7 @@ export class Engine {
       uLights: u(this.field.texture), uGrid: u(this.field.grid), uGridBounds: u(this.field.bounds), uSlabHeight: u(SLAB_HEIGHT),
       uPoint: u(this.pointPos), uPointColor: u(this.pointCol), uPointCount: u(0),
       uScreenPos: u(vec4s(MAX_SCREENS)), uScreenDir: u(vec4s(MAX_SCREENS)), uScreenUv: u(vec4s(MAX_SCREENS)), uScreenCount: u(0), uScreenLevel: u(1),
-      uVisual: u(null), uNoise: u(noise), uTime: u(0), uSkyLight: u(new THREE.Vector3()), uDusk: u(0), uBeat: u(0), uEnergy: u(0), uAmbient: u(new THREE.Vector3()), uStageBox: u(new THREE.Vector4(0, 0, 30, 0)),
+      uVisual: u(null), uNoise: u(noise), uTime: u(0), uSkyLight: u(new THREE.Vector3()), uDusk: u(0), uNight: u(0), uBeat: u(0), uEnergy: u(0), uAmbient: u(new THREE.Vector3()), uStageBox: u(new THREE.Vector4(0, 0, 30, 0)),
       uGlowA: u(new THREE.Vector3()), uGlowB: u(new THREE.Vector3()), uGlowSky: u(new THREE.Vector3(1, 0.86, 0.76)), uWall: u(null), uWallMatrix: u(new THREE.Matrix4()), uPlain: u(0), uClipY: u(-100), uReflection: u(null), uReflectMatrix: u(new THREE.Matrix4()), uWet: u(1), uShadow: u(this.shadow.depthTexture), uShadowMatrix: u([0, 1, 2, 3].map(() => new THREE.Matrix4())),
       uDepth: u(null), uVolumeSize: u(new THREE.Vector2()), uInvViewProj: u(new THREE.Matrix4()), uHaze: u(0.05), uUseDepth: u(1), uPixel: u(0.001), uFogColor: u(new THREE.Vector3()),
     };
@@ -178,10 +186,11 @@ export class Engine {
     this.shared.uHaze.value = v.haze;
     this.post.upsample.uniforms.uFog.value = v.fog;
     this.sky.visible = !v.room;
-    const dusk = v.sky === 'dusk' || v.sky === 'late' || v.sky === 'rose';
-    this.shared.uDusk.value = v.sky === 'rose' ? 3 : v.sky === 'late' ? 2 : dusk ? 1 : 0;
+    const dusk = v.sky === 'dusk' || v.sky === 'late' || v.sky === 'rose' || v.sky === 'coast';
+    this.shared.uDusk.value = v.sky === 'coast' ? 4 : v.sky === 'rose' ? 3 : v.sky === 'late' ? 2 : dusk ? 1 : 0;
     this.crowd.all = !!v.mirrorWall;
     this.shared.uSkyLight.value.set(...(dusk ? v.skyLight ?? ([0.62, 0.37, 0.3] as const) : ([0, 0, 0] as const)));
+    if (this.skyOf !== id) { this.skyOf = id; this.sunClock = 0; }
     if (this.fabricOf !== id) {
       if (this.fabric) { this.world.solids.remove(this.fabric.mesh); this.fabric.dispose(); this.fabric = null; }
       if (v.fabric) { this.fabric = new Fabric(this.shared, v.fabric); this.world.solids.add(this.fabric.mesh); }
@@ -220,6 +229,11 @@ export class Engine {
       const own = f.ambience === HOUSE[this.venue.id], c = amb.colors.map((x) => hexToLinear(x)), k = mixer.gate * f.intensity * (0.75 + 0.6 * mixer.total);
       s.uGlowA.value.set(...(own ? this.venue.glow[0] : c[0])).multiplyScalar(k); s.uGlowB.value.set(...(own ? this.venue.glow[1] : c[2 % c.length])).multiplyScalar(k);
     }
+    if (this.venue.sky === 'coast') {
+      const n = nightAt((this.sunClock += f.dt)), l = this.venue.skyLight!;
+      s.uNight.value = n; s.uHaze.value = this.venue.haze * (1 - 0.15 * n); s.uSkyLight.value.set(l[0], l[1], l[2]).lerp(NIGHT, n);
+    }
+    this.world.scene?.update({ dt: f.dt, time: f.time, beat: f.beat, energy: mixer.energy, level: mixer.gate * f.intensity * (1 - 0.3 * (s.uNight.value as number)), voices: f.voices, ambience: f.ambience, own: f.ambience === HOUSE[this.venue.id] });
     this.lastBeat = f.beat;
     const gate = mixer.gate, fire = (kind: string, i: number) => {
       let l = 0;
@@ -467,10 +481,13 @@ export class Engine {
     this.crowd.group.visible = this.small || !!this.venue.lake;
     this.particles.paperDraw.mesh.visible = false;
     this.particles.puffDraw.mesh.visible = false;
+    const low = this.world.scene?.low ?? [];
+    for (const m of low) m.visible = false;
     const shell = this.world.shell, room = !['arena', 'hall'].includes(this.venue.room?.style ?? '');
     if (shell) shell.visible = room;
     r.render(this.everything, m);
     if (shell) shell.visible = true;
+    for (const m of low) m.visible = true;
     this.crowd.group.visible = crowd;
     this.particles.paperDraw.mesh.visible = this.particles.paperDraw.count > 0;
     this.particles.puffDraw.mesh.visible = this.particles.puffDraw.count > 0;
