@@ -15,7 +15,7 @@ import { outline } from '../render/springs';
 export const KIND = { plain: 0, rig: 1, strip: 2, screen: 3, lamp: 4, glow: 5, mirror: 6, cloth: 7, person: 8 } as const;
 type Tri = number[]; // nine numbers
 /** The baker is the one place that looks inside the world. */
-interface Inside { solids: THREE.Scene; casters: THREE.Group; root: THREE.Group; shell: THREE.Mesh; dj: THREE.Mesh | null; dynamic: THREE.InstancedMesh[]; strips: { mesh: THREE.InstancedMesh; at: number[] } | null; lit: THREE.Material; matte: THREE.Material; glowing: THREE.Material; mirror: THREE.Material; clay: THREE.Material; water: THREE.Material; glassy: THREE.Material }
+interface Inside { solids: THREE.Scene; casters: THREE.Group; root: THREE.Group; shell: THREE.Mesh; dj: THREE.Mesh | null; dynamic: THREE.InstancedMesh[]; stripMat: THREE.Material; emissiveOnly: THREE.Material; lit: THREE.Material; matte: THREE.Material; glowing: THREE.Material; mirror: THREE.Material; clay: THREE.Material; water: THREE.Material; glassy: THREE.Material }
 interface Out { pos: number[]; look: number[] }
 
 const FACE = new THREE.Vector3(0, 0.62, 0.78);
@@ -74,7 +74,7 @@ export function bake(id: StageId, engine: Engine) {
     }
   }
 
-  const mats = w, strips = w.strips;
+  const mats = w;
   const whole = (mesh: THREE.Mesh, M: THREE.Matrix4, f: (i: number) => [readonly number[], number, number], tag: string, both = false, cell = 0) => {
     const p = mesh.geometry.getAttribute('position'), ix = mesh.geometry.index, count = ix ? ix.count : p.count, at = (i: number) => (ix ? ix.getX(i) : i);
     for (let i = 0; i < count; i += 3) {
@@ -102,13 +102,13 @@ export function bake(id: StageId, engine: Engine) {
     if (o instanceof THREE.InstancedMesh) {
       if (g.getAttribute('aGain')) { const s = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6)); for (let k = 0; k < o.count; k++) { o.getMatrixAt(k, im); whole(s, im, () => [[1, 0.43, 0.1], KIND.lamp, 110], 'lantern'); } return; }
       g.computeBoundingBox();
-      const bb = g.boundingBox!, mid = bb.getCenter(new THREE.Vector3()), size = bb.getSize(new THREE.Vector3()), tris = (g.index?.count ?? g.getAttribute('position').count) / 3, inner = new THREE.Matrix4().compose(mid, new THREE.Quaternion(), size), s = new THREE.Vector3(), q = new THREE.Quaternion(), p = new THREE.Vector3(), glow = mat === mats.glowing;
+      const bb = g.boundingBox!, mid = bb.getCenter(new THREE.Vector3()), size = bb.getSize(new THREE.Vector3()), tris = (g.index?.count ?? g.getAttribute('position').count) / 3, inner = new THREE.Matrix4().compose(mid, new THREE.Quaternion(), size), s = new THREE.Vector3(), q = new THREE.Quaternion(), p = new THREE.Vector3(), glow = mat === mats.glowing || mat === mats.emissiveOnly;
       let mean = [0, 0, 0]; const cn = alb?.count ?? 0; for (let i = 0; i < cn; i++) { const c = col(i); mean = mean.map((e, k) => e + c[k] / cn); }
-      const emit = glow ? (g.getAttribute('iEmit') as THREE.InstancedBufferAttribute) : null, isStrip = strips?.mesh === o;
+      const emit = glow ? (g.getAttribute('iEmit') as THREE.InstancedBufferAttribute) : null, isStrip = mat === mats.stripMat, along = isStrip ? g.getAttribute('iStrip') : null;
       for (let k = 0; k < o.count; k++) {
         o.getMatrixAt(k, im); m.multiplyMatrices(o.matrixWorld, im); m.decompose(p, q, s);
         if (s.x === 0) continue;
-        if (isStrip) { const t = Math.max(cut.line ?? 0.14, 0); s.set(s.x, Math.max(s.y, t), Math.max(s.z, t)); block(new THREE.Matrix4().compose(p, q, s).multiply(inner), [1, 1, 1], KIND.strip, Math.round(strips!.at[k] * 16) & 255, 'strip'); continue; }
+        if (isStrip) { const t = Math.max(cut.line ?? 0.14, 0); s.set(s.x, Math.max(s.y, t), Math.max(s.z, t)); block(new THREE.Matrix4().compose(p, q, s).multiply(inner), [1, 1, 1], KIND.strip, Math.round(along!.getX(k) * 16) & 255, 'strip'); continue; }
         if (glow) {
           const e = [emit!.getX(k), emit!.getY(k), emit!.getZ(k)], top = Math.max(...e), fixture = w.dynamic.includes(o);
           if (!fixture) { s.set(Math.max(s.x, 0.1), Math.max(s.y, 0.1), Math.max(s.z, 0.1)); block(new THREE.Matrix4().compose(p, q, s).multiply(inner), e.map((x) => x / Math.max(top, 1e-3)), KIND.lamp, Math.min(255, Math.round(top * 40)), 'shine'); continue; }

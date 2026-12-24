@@ -10,7 +10,7 @@ try {
   const todo = only.length ? only : [...IDS], work = async () => {
     const page = await browser.newPage(); page.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 600))); await page.setViewport({ width: 320, height: 180 });
     for (let id; (id = todo.shift());) {
-      await page.goto(`http://127.0.0.1:5199/lab.html?stage=${id}&w=320&h=180`); await page.waitForFunction('window.lab', { timeout: 60000 });
+      await page.goto(`http://127.0.0.1:5199/lab.html?stage=${id}&w=320&h=180&apart`); await page.waitForFunction('window.lab', { timeout: 60000 });
       const r = await page.evaluate(async (id) => { window.lab.run(window.lab.show.engine.venue.fabric ? 4 : 0.1, 1 / 30); const { bake } = await import('/src/atlas/bake.ts'); return JSON.stringify(bake(id, window.lab.show.engine)); }, id), o = JSON.parse(r);
       console.log(id, o.tris, 'tris', o.verts, 'verts', JSON.stringify(o.stats)); writeFileSync(`${DIR}/${id}.json`, r);
     }

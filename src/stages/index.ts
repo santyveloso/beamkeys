@@ -78,6 +78,10 @@ export interface Venue {
   fabric?: FabricPlan;
   /** Indoor shell, metres: half width, height, back z, front z. */
   room: { half: number; height: number; back: number; front: number; style: 'arena' | 'club' | 'hall' | 'plain' | 'vault'; wall?: V3; brick?: boolean; open?: boolean } | null;
+  /** Real bounced light and contact shadows; the number is how strongly the walls give light back. */
+  bounce?: number;
+  /** Worn concrete floor instead of clean slabs. */
+  aged?: boolean;
   haze: number;
   fog: number;
   bounds: [number, number, number, number];
