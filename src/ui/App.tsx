@@ -28,7 +28,7 @@ export function App() {
   }, []);
   useEffect(() => startAutosave(() => setUi({ notice: 'saveFail' })), []);
   useEffect(() => { document.documentElement.lang = lang === 'pt' ? 'pt-PT' : 'en'; }, [lang]);
-  useEffect(() => { if (!notice) return; const id = setTimeout(() => setUi({ notice: null }), notice === 'gotPass' ? 2200 : 5000); return () => clearTimeout(id); }, [notice]);
+  useEffect(() => { if (!notice || notice === 'gotPass') return; const id = setTimeout(() => setUi({ notice: null }), 5000); return () => clearTimeout(id); }, [notice]);
   // Buttons give the keyboard back to the show after a mouse click. An open window keeps it: Enter must reach its safe answer.
   const unfocus = useCallback((e: React.PointerEvent) => { if (!(e.target instanceof Element) || e.target.closest('input[type=number],input[type=text],select')) return; requestAnimationFrame(() => { const a = document.activeElement; if (a instanceof HTMLElement && a.matches('button, input[type=range], input[type=checkbox]') && !a.closest('dialog')) a.blur(); }); }, []);
 

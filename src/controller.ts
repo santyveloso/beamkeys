@@ -105,7 +105,11 @@ export class Controller {
       if (s.mode !== 'walk' && !(s.mode === 'edit' && s.tab === 'stage')) show.engine.rig.go(s.camera);
     }
     if (s.settings !== p.settings) this.applySettings(p.settings);
-    if ((s.menu || s.map) !== (p.menu || p.map)) { this.walker.pause(s.menu || s.map); if (s.menu || s.map) show.releaseUnlatched(); }
+    const paused = s.menu || s.map || s.notice === 'gotPass';
+    if (paused !== (p.menu || p.map || p.notice === 'gotPass')) {
+      this.walker.pause(paused);
+      if (paused) show.releaseUnlatched();
+    }
     if (s.map && !p.map) void this.sound.effect('map');
     if (s.map !== p.map && !s.map) this.closeMap();
     if (s.selection !== p.selection || s.gizmo !== p.gizmo || s.snap !== p.snap) this.editor.refresh();
@@ -196,6 +200,7 @@ export class Controller {
 
   private keyDown(e: KeyboardEvent) {
     const s = ui(), editStage = s.mode === 'edit' && s.tab === 'stage';
+    if (s.notice === 'gotPass') return;
     if (typing(e.target)) { if (e.code === 'Escape') (e.target as HTMLElement).blur(); return; }
     if (s.menu || s.map) {
       // Everything else belongs to the open window: Tab moves the focus, arrows move the sliders.

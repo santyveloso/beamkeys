@@ -24,12 +24,17 @@ try {
   await walk(900); p = await st(); ok('nobody passes the rope', p.y < 0.1 && p.z > -2, `${p.y.toFixed(2)} ${p.z.toFixed(2)}`);
   await key('KeyM'); await page.waitForSelector('.map.ready'); await click('Café Lua'); await wait(2400); p = await st(); ok('travels on foot', p.mode === 'walk' && p.stage === 'cafe');
   await stand(-0.9, 1.2, 0.7); await wait(300); p = await st(); ok('the pass is in reach', p.near === 'pass', p.hint); await key('KeyE'); await wait(300); p = await st(); ok('and you take it', p.pass && p.near === null); await shot('pass');
-  ok('VIP reward appears on pickup without grabbing input', await page.evaluate(() => {
-    const badge = document.querySelector('.vip-pickup');
-    return badge?.textContent.includes('VIP') && getComputedStyle(badge).pointerEvents === 'none' && !document.querySelector('.notice');
-  }));
-  await page.waitForSelector('.vip-pickup', { hidden: true, timeout: 5000 });
-  ok('the card leaves but access stays', (await st()).pass && !!(await st()).hint);
+  await wait(2400);
+  ok('the pass waits for inspection', await page.evaluate(() => document.querySelector('.vip-pickup')?.open && window.beamkeysTest.ctl.walker.paused));
+  const card = await page.$eval('.vip-stage', el => { const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width }; });
+  const side = () => page.$eval('.vip-turn', el => new DOMMatrix(getComputedStyle(el).transform).m11);
+  await page.mouse.move(card.x, card.y); await page.mouse.down();
+  await page.mouse.move(card.x + card.w * 0.8, card.y, { steps: 6 }); await page.mouse.up(); await wait(650);
+  ok('drag to the reverse', await side() < -0.99); await shot('pass-back');
+  await key('ArrowLeft'); await wait(650);
+  ok('arrows rotate without walking', await side() > 0.99 && Math.abs((await st()).z - p.z) < 0.01);
+  await key('Escape'); await page.waitForSelector('.vip-pickup', { hidden: true, timeout: 5000 });
+  ok('the card leaves but access stays', (await st()).pass && !!(await st()).hint && await page.evaluate(() => !window.beamkeysTest.ctl.walker.paused));
   for (const [name, id, x, z, yaw, high] of [['Salt Lake', 'salt', 0, 1.5, 0, 0.8], ['Wicker', 'wicker', 0, 7, 0, 1.5], ['Festival', 'festival', 0, 7.5, 0, 2.2], ['Dunes', 'dunes', 8.6, -6.6, Math.PI / 2, 2.2], ['Pink Lagoon', 'lagoon', 0, 6.5, 0, 1.2]]) {
     await key('KeyM'); await page.waitForSelector('.map.ready'); await click(name); await wait(3000); await stand(x, z, yaw); await wait(200); await walk(2600); p = await st();
     ok(`${id}: up the stairs`, p.stage === id && p.y > high - 0.1, `${p.y.toFixed(2)} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`); await shot(`up-${id}`);
