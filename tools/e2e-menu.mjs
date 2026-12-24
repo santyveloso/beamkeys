@@ -6,6 +6,15 @@ const server = await preview({ build: { outDir: '.tmp/dist-menu' }, preview: { p
 let failed = 0; const ok = (n, v, x = '') => { if (!v) failed++; console.log(v ? 'ok  ' : 'FAIL', n, x); };
 try {
   const page = await browser.newPage(), errors = [];
+  const clips = [];
+  page.on('request', r => { if (r.url().includes('/sounds/')) clips.push(r.url().split('/').pop()); });
+  await page.evaluateOnNewDocument(() => {
+    window.contexts = 0;
+    // Render the graph to Chrome's silent sink so gain automation runs without an audio device.
+    window.AudioContext = class extends AudioContext {
+      constructor() { super({ sinkId: { type: 'none' } }); window.contexts++; }
+    };
+  });
   page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (['error', 'warn'].includes(m.type())) errors.push(m.text()); });
   await page.setViewport({ width: 1600, height: 900 }); await page.goto('http://127.0.0.1:5191/?test'); await page.waitForSelector('.key'); await wait(800);
   const get = (f, ...a) => page.evaluate(f, ...a), key = (k) => page.keyboard.press(k), shot = (n) => page.screenshot({ path: `.tmp/s/m-${n}.png` });
@@ -35,6 +44,35 @@ try {
   await press('Map'); await page.waitForSelector('.map.ready'); await wait(3000); ok('and so is the map', await get(() => window.beamkeysTest.ctl.show.atlas.shared.uKey.value.x > 2)); await shot('map-noon'); await key('Escape'); await wait(1800);
   await page.select('.top select', 'cellar'); await wait(1200); ok('indoors there is no sun', await get(() => window.beamkeysTest.ctl.show.engine.shared.uSunCol.value.x === 0));
   await key('Escape'); await wait(200); ok('works from the desk too', (await st()).menu); await key('Escape'); await wait(200); ok('no sound was turned on', !(await st()).sound);
+  ok('silent until opt-in, no sound downloads', !clips.length && await get(() => !window.contexts));
+  await press('Turn sound on');
+  await page.waitForFunction(() => window.beamkeysTest.ctl.sound.bed?.name === 'club');
+  ok('loads just the cellar loop', clips.join() === 'club.mp3' && await get(() => window.contexts === 1), clips.join());
+  // A fresh GainNode reads 1 before Chrome renders its first audio block.
+  // Observe the fade-in before waiting for its end.
+  await page.waitForFunction(() => {
+    const gain = window.beamkeysTest.ctl.sound.bed.fade.gain.value;
+    return gain > 0 && gain < 1;
+  });
+  await page.waitForFunction(() => window.beamkeysTest.ctl.sound.bed.fade.gain.value === 1);
+  await get(() => { window.cellarSound = window.beamkeysTest.ctl.sound.bed; });
+  await page.select('.top select', 'wicker');
+  await page.waitForFunction(() => window.beamkeysTest.ctl.sound.bed?.name === 'festival');
+  await wait(600);
+  const mix = await get(() => {
+    const next = window.beamkeysTest.ctl.sound.bed, old = window.cellarSound;
+    return { previous: old.fade.gain.value, current: next.fade.gain.value,
+      looping: old.source.loop && next.source.loop && next.source.loopStart > 0 && next.source.loopEnd === next.source.buffer.duration };
+  });
+  ok('both loops overlap during travel', mix.looping && mix.previous > 0 && mix.current > 0 &&
+    Math.abs(mix.previous + mix.current - 1) < 0.02, JSON.stringify(mix));
+  await page.waitForFunction(() => !window.beamkeysTest.ctl.sound.active.has(window.cellarSound.source));
+  ok('old loop stops after the fade', await get(() => window.beamkeysTest.ctl.sound.bed.fade.gain.value === 1));
+  await key('Escape'); await wait(250); await slide('Volume', 0.25); await wait(300);
+  const volume = await get(() => window.beamkeysTest.ctl.sound.master.gain.value);
+  ok('Escape volume reaches the master', Math.abs(volume - 0.25) < 0.001, String(volume));
+  await key('Escape'); await press('Turn sound off');
+  ok('switching off releases every source', await get(() => !window.beamkeysTest.ctl.sound.active.size));
   ok('no console errors', errors.length === 0, [...new Set(errors)].join(' | ').slice(0, 500));
 } finally { await browser.close(); await new Promise((r) => server.httpServer.close(r)); }
 console.log(failed ? `${failed} failed` : 'all passed'); process.exit(failed ? 1 : 0);

@@ -26,6 +26,7 @@ export class Controller {
   readonly walker: Walker;
   private from: StageId | undefined;
   private travelling = false;
+  private strong = false;
   private atlas: Promise<Atlas> | null = null;
   readonly sound = new Sound();
   /** On-screen keys register here and are lit directly, without going through React. */
@@ -46,9 +47,13 @@ export class Controller {
     this.show = new Show(canvas, ui().doc);
     this.editor = new StageEditor(this.show.engine, canvas);
     this.walker = new Walker(this.show.engine, canvas);
-    this.walker.onDoor = (to) => void this.travel(to);
+    this.walker.onStep = () => this.sound.step();
+    this.walker.onDoor = (to, door) => {
+      if (door && !this.travelling) void this.sound.effect('door');
+      void this.travel(to);
+    };
     this.walker.onUnlocked = () => { if (!document.hidden) setUi({ menu: true }); };
-    this.show.engine.particles.onSound = (k, x) => this.sound.play(k, x);
+    this.show.engine.particles.onSound = (k, x, z) => this.sound.play(k, x, z);
     this.show.onBeat = (b) => this.sound.tick(b % 4 === 0);
     this.off.push(useUi.subscribe((s, p) => this.sync(s, p)));
     const on = <K extends keyof WindowEventMap>(t: K, f: (e: WindowEventMap[K]) => void) => { addEventListener(t, f); this.off.push(() => removeEventListener(t, f)); };
@@ -101,6 +106,7 @@ export class Controller {
     }
     if (s.settings !== p.settings) this.applySettings(p.settings);
     if ((s.menu || s.map) !== (p.menu || p.map)) { this.walker.pause(s.menu || s.map); if (s.menu || s.map) show.releaseUnlatched(); }
+    if (s.map && !p.map) void this.sound.effect('map');
     if (s.map !== p.map && !s.map) this.closeMap();
     if (s.selection !== p.selection || s.gizmo !== p.gizmo || s.snap !== p.snap) this.editor.refresh();
     if (s.sound !== p.sound) { if (s.sound) this.sound.enable(); else this.sound.disable(); }
@@ -297,7 +303,18 @@ export class Controller {
     if (this.walker.active && (this.walker.nearDesk !== ui().nearDesk || this.walker.near !== ui().near)) setUi({ nearDesk: this.walker.nearDesk, near: this.walker.near });
     // Before drawing: changing the size clears the picture.
     if (ui().settings.resolution === 'auto' && this.quality.update(dt)) this.resize();
+    this.sound.update(this.show.engine.venue, this.walker, ui().settings.crowd);
     this.show.frame(dt);
+    if (this.sound.enabled && !this.show.isBlackout && !this.show.atlas) {
+      let keys = 0, drop = false;
+      for (const v of this.show.voices.voices) {
+        if (v.index !== 0 || !v.age) continue;
+        if (v.code === DROP_KEY && v.age === dt) drop = true;
+        if (!v.releasing) keys++;
+      }
+      if (drop || (keys >= 4 && !this.strong)) this.sound.react(drop);
+      this.strong = keys >= 4;
+    }
     this.drawKeys();
   };
   private drawKeys() {
