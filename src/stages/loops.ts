@@ -4,9 +4,9 @@ import type { Vec3 } from '../core/types';
 import type { Venue } from './index';
 import { StageKit, eulerOf } from './kit';
 
-const HEIGHT = 26, R = 6.2, STEP = 13.5, LOOPS = 3;
+export const HEIGHT = 26, R = 6.2, STEP = 13.5, LOOPS = 3;
 /** The ribbon is a trochoid: a circle that keeps rolling forward faster than it moves, which is what ties the loops. */
-const path = (t: number): THREE.Vector3 => {
+export const path = (t: number): THREE.Vector3 => {
   const a = t * Math.PI * 2;
   return new THREE.Vector3((t - LOOPS / 2) * STEP - Math.sin(a) * R, 11 + Math.cos(a) * 1.6 + Math.sin(t * 2.1) * 0.8, -1 - Math.cos(a) * R * 0.82);
 };
@@ -23,6 +23,7 @@ export const loops: Venue = {
     drone: { pos: [0, 15, 33], look: [0, 9.5, 0], fov: 58 },
     stage: { pos: [2.6, 3.4, -6.5], look: [-3, 8.5, 6], fov: 80 },
   },
+  loose: ['ribbon', 'hourglass-up', 'hourglass-down', 'motors'],
   mirror: { y: 1, rect: [-5, -5, 5, 5], wet: 0.7 },
   ground: 'floor', room: { half: 34, height: HEIGHT, back: -28, front: 38, style: 'hall' }, bounce: 1.4, floorRough: 6.3, haze: 0.05, fog: 0.005, bounds: [-38, -32, 38, 42],
   build() {

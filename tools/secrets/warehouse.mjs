@@ -1,0 +1,5 @@
+export default async (t) => {
+  await t.go('warehouse'); const front = { pos: [0, 3.4, 6], look: [0, 4.2, 24], fov: 78 }, back = { pos: [0, 3.4, 10], look: [0, 4, -14], fov: 66 }; await t.shot('0-before'); await t.shot('0b-clue', front); await t.down('KeyY'); await t.run(16, 1 / 12); t.ok('bright shows nothing', !(await t.found('warehouse')));
+  for (let i = 0; i < 8; i++) await t.tap('ArrowDown'); await t.run(3.4, 1 / 30); await t.shot('1', back); await t.run(6, 1 / 30); await t.shot('2', back); await t.run(8, 1 / 30); await t.shot('3', back); await t.shot('4', front); await t.shot('5'); t.ok('a map', await t.found('warehouse')); await t.up('KeyY'); await t.run(3, 1 / 30); await t.shot('6-after');
+  await t.ev(() => { T.s.memory.find('shards'); T.s.memory.save(); }); await t.start(); await t.go('warehouse'); for (let i = 0; i < 9; i++) await t.tap('ArrowDown'); await t.down('KeyY'); await t.run(18, 1 / 12); await t.shot('7-third', front); await t.shot('8-third', back); t.ok('the hidden ways too', await t.ev(() => T.s.root.children.some((c) => c.type === 'Group')));
+};

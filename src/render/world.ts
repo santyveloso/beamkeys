@@ -50,6 +50,7 @@ function createWallMaterial(shared: Uniforms) {
 
 /** Set by the map's model builder, which needs every piece on its own instead of one merged mesh. */
 export const PIECES = { apart: false };
+interface Piece { item: Item; f: number; at: THREE.Matrix4; slot?: number }
 const piece = (g: THREE.BufferGeometry, m: THREE.Matrix4) => { const c = g.clone(); c.applyMatrix4(m); if (PIECES.apart) c.userData = { g, m: m.clone() }; return c; };
 
 export class World {
@@ -80,7 +81,7 @@ export class World {
   /** Landscape of the venue, if it draws its own. */
   scene: VenueScene | null = null;
   /** The body that hangs from motors: what moves with it, how far it is from where it was built, and its cables. */
-  private hung: Hung | null = null;
+  hung: Hung | null = null;
   /** Metres from each motor to its hook, in the same order as the venue. */
   cableLengths?: Float64Array;
   private hooks: { on: THREE.Vector3; top: THREE.Vector3 }[] = [];
@@ -248,13 +249,14 @@ export class World {
     };
 
     // Truss: one instance per metre, following the curve.
-    const metres: THREE.Matrix4[] = [];
+    const metres: THREE.Matrix4[] = [], L = (this.loose = venue.loose ? { set: new Set(venue.loose), parts: [], heads: [] } : null), long: Piece[] = [];
     for (const t of by('truss')) {
       if (t.content === 'ribbon') continue;
       const n = Math.max(1, Math.round(t.s[0] / (t.s[2] * 1.7))), w = t.s[2] / 0.5;
-      for (let i = 0; i < n; i++) { alongTruss(t, (i + 0.5) / n, pos, quat); metres.push(new THREE.Matrix4().compose(pos, quat, new THREE.Vector3((t.s[0] / n) * 1.02, w, w))); }
+      for (let i = 0; i < n; i++) { alongTruss(t, (i + 0.5) / n, pos, quat); const x = new THREE.Matrix4().compose(pos, quat, new THREE.Vector3((t.s[0] / n) * 1.02, w, w)); if (L?.set.has(t.group)) long.push({ item: t, f: (i + 0.5) / n, at: x }); else metres.push(x); }
     }
     if (metres.length) { const m = this.instanced(shape('truss', () => M.trussSegment(0.5, FINISH.darkAlu)), metres.length, this.matte); metres.forEach((x, i) => m.setMatrixAt(i, x)); }
+    if (long.length) this.apart(shape('truss', () => M.trussSegment(0.5, FINISH.darkAlu)), long, this.matte);
 
     // LED tape along the inside of the main trusses: it draws the silhouette of the stage at night.
     const tape: THREE.Matrix4[] = [], at: number[] = [], gain: number[] = [];
@@ -262,6 +264,7 @@ export class World {
       const n = Math.max(1, Math.round(t.s[0] / 0.5)), h = t.s[2] / 2 + 0.02;
       for (let i = 0; i < n; i++) for (const z of [-h, h]) { alongTruss(t, (i + 0.5) / n, pos, quat); pos.add(new THREE.Vector3(0, -h, z).applyQuaternion(quat)); tape.push(new THREE.Matrix4().compose(pos, quat, new THREE.Vector3((t.s[0] / n) * 0.92, 0.035, 0.035))); at.push((i + 0.5) / n + Math.abs(t.p[0]) * 0.05); }
     }
+    if (L) { let k = 0; const own: Piece[] = []; for (const t of by('truss', 'led')) { const n = Math.max(1, Math.round(t.s[0] / 0.5)); for (let i = 0; i < n; i++) for (let z = 0; z < 2; z++) own.push({ item: t, f: (i + 0.5) / n, at: tape[k], slot: k++ }); } this.taped = own.filter((p) => L.set.has(p.item.group)); }
     while (gain.length < tape.length) gain.push(1);
     this.ribbons(by('truss', 'ribbon'), tape, at, gain, venue.hung ? hungLit : rootLit);
     for (const w of by('wall', 'grid')) latticeLines(w, tape, at, gain);
@@ -279,7 +282,7 @@ export class World {
       const m = new THREE.InstancedMesh(g, this.stripMat, tape.length);
       m.frustumCulled = false; m.matrixAutoUpdate = false;
       for (let i = 0; i < tape.length; i++) m.setMatrixAt(i, tape[i]);
-      (hung?.solid ?? this.root).add(m); this.tape = m;
+      (hung?.solid ?? this.root).add(m); this.tape = m; if (this.taped.length) this.loose!.parts.push({ mesh: m, list: this.taped }); this.taped = [];
       this.strips = this.groupStrips(tape, at, gain);
       if (hung) hung.lamps = this.stripLamps.map((l) => new THREE.Vector3(l.x, l.y, l.z));
     }
@@ -384,6 +387,19 @@ export class World {
     h.lamps.forEach((l, i) => { p.copy(l).applyMatrix4(by); const s = this.stripLamps[i]; s.x = p.x; s.y = p.y; s.z = p.z; });
   }
 
+  /** Pieces that may move one day: one instance each instead of one merged mesh. */
+  loose: { set: Set<string>; parts: { mesh: THREE.InstancedMesh; list: Piece[] }[]; heads: { item: Item; head: HeadSlot; pos: THREE.Vector3; mount: THREE.Quaternion }[] } | null = null;
+  private taped: Piece[] = [];
+  private apart(g: THREE.BufferGeometry, list: Piece[], mat: THREE.Material) {
+    const m = new THREE.InstancedMesh(g, mat, list.length); m.frustumCulled = false; m.matrixAutoUpdate = false; list.forEach((p, i) => m.setMatrixAt(i, p.at)); this.root.add(m); this.loose!.parts.push({ mesh: m, list });
+  }
+  /** Moves every loose piece: `by` writes the matrix that takes it from where it was built to where it is now. */
+  shift(by: (item: Item, f: number, out: THREE.Matrix4, lamp: boolean) => void) {
+    const L = this.loose; if (!L) return; const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
+    for (const { mesh, list } of L.parts) { list.forEach((x, i) => { by(x.item, x.f, m, x.item.kind !== 'truss'); mesh.setMatrixAt(x.slot ?? i, m.multiply(x.at)); }); mesh.instanceMatrix.needsUpdate = true; }
+    for (const h of L.heads) { by(h.item, 0, m, true); m.decompose(p, q, s); h.head.pos.copy(h.pos).applyMatrix4(m); h.head.mount.copy(q).multiply(h.mount); h.head.inv.copy(h.head.mount).invert(); }
+  }
+
   private groupStrips(tape: THREE.Matrix4[], at: number[], gain: number[]) {
     const p = new THREE.Vector3(), box = new THREE.Box3();
     tape.forEach((m, i) => { if (gain[i] > 1) box.expandByPoint(p.setFromMatrixPosition(m)); });
@@ -409,18 +425,21 @@ export class World {
   /** Black band with a line of light along both edges. */
   private ribbons(list: Item[], tape: THREE.Matrix4[], at: number[], gain: number[], rootLit: THREE.BufferGeometry[]) {
     const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), mat = new THREE.Matrix4(), sc = new THREE.Vector3();
-    const cube = shape('cube', () => M.panel({ c: 0.024, rough: 0.6, metal: 0 }));
+    const cube = shape('cube', () => M.panel({ c: 0.024, rough: 0.6, metal: 0 })), band: Piece[] = [];
     list.forEach((t, k) => {
+      const free = this.loose?.set.has(t.group);
       const turn = (t.s[1] * Math.PI) / 180, step = turn ? Math.min(0.35, (t.s[0] / turn) * 0.05) : 0.35, n = Math.max(2, Math.round(t.s[0] / step)), len = (t.s[0] / n) * 1.06, h = t.s[2] / 2;
       for (let i = 0; i < n; i++) {
         alongTruss(t, (i + 0.5) / n, pos, quat);
-        rootLit.push(piece(cube, mat.compose(pos, quat, sc.set(len, 0.12, t.s[2]))));
+        mat.compose(pos, quat, sc.set(len, 0.12, t.s[2])); if (free) band.push({ item: t, f: (i + 0.5) / n, at: mat.clone() }); else rootLit.push(piece(cube, mat));
         for (const z of [-h, h]) for (const y of [-0.075, 0.075]) {
           const p = new THREE.Vector3(0, y, z * 0.86).applyQuaternion(quat).add(pos);
           tape.push(new THREE.Matrix4().compose(p, quat, new THREE.Vector3(len, 0.03, 0.055))); at.push(t.group === 'arches' || t.group === 'rings' ? t.p[1] * 0.045 + t.p[2] * (t.group === 'arches' ? 0.13 : 0) : (k + i / n) * 0.09); gain.push(4);
+          if (free) this.taped.push({ item: t, f: (i + 0.5) / n, at: tape.at(-1)!, slot: tape.length - 1 });
         }
       }
     });
+    if (band.length) this.apart(cube, band, this.lit);
   }
 
   private buildLights(mixer: Mixer, rootLit: THREE.BufferGeometry[], hungLit: THREE.BufferGeometry[], flies: (i: Item) => boolean) {
@@ -431,7 +450,7 @@ export class World {
     const baseGeo = shape('base', M.headBase);
     const yoke = movers.length ? this.instanced(shape('yoke', M.headYoke), movers.length, this.lit) : null;
     if (yoke) this.dynamic.push(yoke);
-    let ySlot = 0;
+    let ySlot = 0; const feet: Piece[] = [];
     for (const wash of [false, true]) {
       const list = movers.filter(({ it }) => (wash ? it.kind === 'wash' : it.kind !== 'wash'));
       if (!list.length) continue;
@@ -439,10 +458,12 @@ export class World {
       this.dynamic.push(body);
       list.forEach(({ it, light }, slot) => {
         const mount = quatOf(it.r).clone(), pos = new THREE.Vector3(...it.p);
-        if (it.content !== 'mirror') { (flies(it) ? hungLit : rootLit).push(piece(baseGeo, m.compose(pos, mount, one))); }
+        if (this.loose?.set.has(it.group)) feet.push({ item: it, f: 0, at: new THREE.Matrix4().compose(pos, mount, one) }); else if (it.content !== 'mirror') { (flies(it) ? hungLit : rootLit).push(piece(baseGeo, m.compose(pos, mount, one))); }
         this.heads.push({ flies: flies(it), bare: it.content === 'mirror', light, mount, inv: mount.clone().invert(), pos, pan: 0, yoke: yoke!, ySlot: ySlot++, body, slot });
+        if (this.loose?.set.has(it.group)) this.loose.heads.push({ item: it, head: this.heads.at(-1)!, pos: pos.clone(), mount: mount.clone() });
       });
     }
+    if (feet.length) this.apart(baseGeo, feet, this.lit);
     for (const [kind, make] of [['strobe', M.strobe], ['blinder', M.blinder], ['laser', M.laserBox]] as const) {
       const list = mixer.items.map((it, light) => ({ it, light })).filter(({ it }) => it.kind === kind);
       if (!list.length) continue;

@@ -57,11 +57,14 @@ export function justPlayed(h: Here, codes: string[], gap = 3) {
 export type Make = (h: Here) => Secret;
 
 const PLACES: Partial<Record<StageId, () => Promise<{ make: Make }>>> = {
+  arena: () => import('./arena'),
   cafe: () => import('./cafe'),
   cellar: () => import('./cellar'),
   club: () => import('./club'),
   helix: () => import('./helix'),
   lattice: () => import('./lattice'),
+  loops: () => import('./loops'),
+  monolith: () => import('./monolith'),
   salt: () => import('./salt'),
   shards: () => import('./shards'),
   street: () => import('./street'),

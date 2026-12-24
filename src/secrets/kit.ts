@@ -145,3 +145,9 @@ export class Echo {
     this.mixer.update({ dt: h.dt, time: h.time, beat: show.clock.beat, bpm: show.doc.bpm, voices: this.voices.voices, ambience, speed: 1, intensity: 1, blackout: false, safeStrobe: true });
   }
 }
+
+/** Takes everything on the line a–b to the line a2–b2. */
+export function span(a: THREE.Vector3, b: THREE.Vector3, a2: THREE.Vector3, b2: THREE.Vector3, out: THREE.Matrix4) {
+  const d = b.clone().sub(a), e = b2.clone().sub(a2), l = d.length(), l2 = e.length(), Y = V(0, 1, 0), q = new THREE.Quaternion().setFromUnitVectors(Y, d.divideScalar(l)), q2 = new THREE.Quaternion().setFromUnitVectors(Y, e.divideScalar(l2)), one = V(1, 1, 1);
+  return out.compose(a2, q2, V(1, l2 / l, 1)).multiply(new THREE.Matrix4().compose(a, q, one).invert());
+}

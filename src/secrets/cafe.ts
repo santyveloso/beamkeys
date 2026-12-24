@@ -30,8 +30,8 @@ export function make(h: Here): Secret {
         s += uBuzz.y * 0.5 * cos(r * 30.0) * sin(uBuzz.x * 60.0) * smoothstep(0.35, 1.0, r);
         vec3 N = normalize(vec3(o.x * s * 0.34, 1.0, o.y * s * 0.34)), V = normalize(cameraPosition - vW), H = reflect(-V, N), L = normalize(vL - vW);
         float fr = 0.03 + 0.97 * pow(1.0 - max(dot(N, V), 0.0), 5.0), crema = smoothstep(0.78, 0.97, r + 0.05 * sin(atan(vP.y, vP.x) * 5.0));
-        vec3 c = mix(vec3(0.012, 0.005, 0.0025), vec3(0.16, 0.08, 0.03), crema) * (0.7 + 0.8 * s * s);
-        c += vec3(1.0, 0.58, 0.24) * (fr * (0.5 + 6.0 * abs(s)) * 0.5 + pow(max(dot(H, L), 0.0), 220.0) * 6.0 + pow(max(dot(H, L), 0.0), 14.0) * 0.12) + vec3(1.0, 0.05, 0.02) * fr * abs(s) * 2.0;
+        vec3 c = mix(vec3(0.012, 0.005, 0.0025), vec3(0.16, 0.08, 0.03), crema) * (0.85 + 0.15 * s);
+        c += vec3(1.0, 0.58, 0.24) * (fr * (0.5 + 2.2 * max(s, 0.0)) * 0.5 + pow(max(dot(H, L), 0.0), 220.0) * 6.0 + pow(max(dot(H, L), 0.0), 14.0) * 0.12) + vec3(1.0, 0.05, 0.02) * fr * abs(s) * 0.8;
         gl_FragColor = vec4(c, 1.0);
       }` });
   const disc = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), coffee = new THREE.InstancedMesh(disc, mat, CUPS.length), m = new THREE.Matrix4(), lamps = [[-2.3, -3], [-2.3, -1.7], [-2.3, -0.4], [2.7, 2.6], [2.7, 0.4], [1, 2.4]];

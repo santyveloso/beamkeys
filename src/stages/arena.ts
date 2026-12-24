@@ -4,6 +4,7 @@ import type { Venue } from './index';
 import { FLOOR, StageKit } from './kit';
 
 const DECK = 1.8;
+export const RINGS = [{ group: 'ring-outer', y: 14.6, z: 0.5, r: 12.5, tilt: -0.2, per: 3, kind: 'beam' }, { group: 'ring-middle', y: 13, z: -0.5, r: 8.2, tilt: -0.34, per: 2, kind: 'spot' }, { group: 'ring-inner', y: 11.6, z: -1.5, r: 4.4, tilt: -0.5, per: 1, kind: 'wash' }] as const;
 
 export const arena: Venue = {
   id: 'arena', en: 'Arena', pt: 'Arena',
@@ -20,6 +21,7 @@ export const arena: Venue = {
     drone: { pos: [0, 13, 40], look: [0, 7.5, 0], fov: 50 },
     stage: { pos: [-3.6, DECK + 3, -10.4], look: [2, 5, 14], fov: 68 },
   },
+  loose: ['ring-outer', 'ring-middle', 'ring-inner', 'ring-outer-truss', 'ring-middle-truss', 'ring-inner-truss', 'motors'],
   mirror: { y: DECK, rect: [-13, -12, 13, 0], wet: 0.55 },
   ground: 'floor', room: { half: 42, height: 24, back: -20, front: 68, style: 'arena' }, bounce: 1.4, floorRough: 6.34, haze: 0.056, fog: 0.004, bounds: [-46, -24, 46, 70],
   build() {
@@ -44,9 +46,7 @@ export const arena: Venue = {
       }
       for (let i = 0; i < 4; i++) { const p = at((i / 4) * Math.PI * 2 + 0.4); k.truss('motors', [p[0], p[1], p[2]], [p[0], 23.6, p[2]], { width: 0.12 }); }
     };
-    ring('ring-outer', 14.6, 0.5, 12.5, -0.2, 3, 'beam');
-    ring('ring-middle', 13, -0.5, 8.2, -0.34, 2, 'spot');
-    ring('ring-inner', 11.6, -1.5, 4.4, -0.5, 1, 'wash');
+    for (const r of RINGS) ring(r.group, r.y, r.z, r.r, r.tilt, r.per, r.kind);
     k.mirror((s) => {
       for (let i = 0; i < 3; i++) {
         const x = s * (11.4 + i * 2.7), z = -9 + i * 2.4, t = k.truss('towers', [x, 0, z], [x, 11 - i * 1.5, z], { width: 0.42, bulge: [0, 0, -1] });

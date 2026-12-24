@@ -386,6 +386,14 @@ export class Engine {
     if (this.overlay.children.length) { r.setRenderTarget(output); r.render(this.overlay, cam); }
   }
 
+  /** The scene once more, from another camera, with the light it has plus `light`. */
+  picture(cam: THREE.Camera, to: THREE.WebGLRenderTarget, light: RGB) {
+    const s = this.shared, r = this.renderer, a = s.uAmbient.value as THREE.Vector3, was = a.clone(), depth = s.uUseDepth.value, clip = s.uClipY.value, plain = s.uPlain.value, keep = s.uReflection.value, vol = this.volumeScene.visible;
+    a.set(...light); s.uUseDepth.value = 0; s.uClipY.value = -100; s.uPlain.value = 1; s.uReflection.value = this.visuals.target.texture; this.volumeScene.visible = false;
+    r.setRenderTarget(to); r.setClearColor(0x000000, 1); r.clear(true, true, false); r.render(this.everything, cam);
+    a.copy(was); s.uUseDepth.value = depth; s.uClipY.value = clip; s.uPlain.value = plain; s.uReflection.value = keep; this.volumeScene.visible = vol;
+  }
+
   /** Everything the show adds, out for one pass of the frame, and back again. */
   private hush(on: boolean) {
     const s = this.shared, q = (this.quiet ??= { on: false, points: 0, level: 0, ambient: new THREE.Vector3(), dark: new THREE.DataTexture(new Float32Array(4 * 4 * MAX_LIGHTS), 4, MAX_LIGHTS, THREE.RGBAFormat, THREE.FloatType) }), a = s.uAmbient.value as THREE.Vector3;
