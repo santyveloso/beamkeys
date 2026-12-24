@@ -47,7 +47,7 @@ export class Controller {
     this.show = new Show(canvas, ui().doc);
     this.editor = new StageEditor(this.show.engine, canvas);
     this.walker = new Walker(this.show.engine, canvas);
-    this.walker.onStep = () => this.sound.step();
+    this.walker.onStep = () => this.sound.step(this.show.engine.venue.id);
     this.walker.onDoor = (to, door) => {
       if (door && !this.travelling) void this.sound.effect('door');
       void this.travel(to);
@@ -212,7 +212,7 @@ export class Controller {
     if (e.altKey && !isPlayable(e.code)) return;
     if (e.key.length === 1 && /^\p{L}$/u.test(e.key)) this.onLetter?.(e.code, e.key.toUpperCase());
     if (s.mode === 'walk') {
-      if (e.code === 'KeyE' && s.near === 'pass') { e.preventDefault(); savePass(); setUi({ pass: true, near: null, notice: 'gotPass' }); return; }
+      if (e.code === 'KeyE' && s.near === 'pass') { e.preventDefault(); void this.sound.effect('pass'); savePass(); setUi({ pass: true, near: null, notice: 'gotPass' }); return; }
       if (e.code === 'KeyE' && s.nearDesk) { e.preventDefault(); this.sit(); return; }
       if (e.code === 'Escape') { e.preventDefault(); if (!e.repeat) setUi({ menu: true }); return; }
       if (e.code === 'KeyM') { e.preventDefault(); if (!e.repeat && !this.travelling) setUi({ map: true }); return; }
@@ -306,6 +306,10 @@ export class Controller {
     if (ui().settings.resolution === 'auto' && this.quality.update(dt)) this.resize();
     this.sound.update(this.show.engine.venue, this.walker, ui().settings.crowd);
     this.show.frame(dt);
+    if (this.sound.enabled) {
+      const e = this.show.engine;
+      this.sound.cables(this.show.atlas || e.flownStill ? undefined : e.world.cableLengths, dt);
+    }
     if (this.sound.enabled && !this.show.isBlackout && !this.show.atlas) {
       let keys = 0, drop = false;
       for (const v of this.show.voices.voices) {

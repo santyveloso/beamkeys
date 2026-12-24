@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { CableSpeed, motorLevel } from '../src/audio/cables';
 import { Sound, attenuation, environment, joinLoop } from '../src/audio/sound';
 import { VENUES } from '../src/stages';
 
@@ -9,7 +10,10 @@ it('does not open a device or fetch clips until enabled', () => {
   try {
     const sound = new Sound();
     sound.update(VENUES.street, { active: true, x: 0, z: 0, yaw: 0 }, 1);
-    sound.step();
+    sound.step('street');
+    const rig = new Float64Array(4);
+    sound.cables(rig, 0.1);
+    sound.cables(rig.fill(1), 0.1);
     sound.play('flame', 1, 2);
     sound.react(true);
     sound.tick(true);
@@ -34,4 +38,25 @@ it('wraps each channel onto consecutive samples after the overlapping intro', ()
     expect(data[48]).toBe(3 * data[16]);
     expect(Math.abs(data[63] - data[16])).toBe(1);
   }
+});
+
+it('measures simultaneous winding and unwinding, independent of frame time', () => {
+  const meter = new CableSpeed(), rig = new Float64Array([10, 10, 10, 10]);
+  expect(meter.measure(rig, 0.1)).toBe(0);
+  rig.set([10.1, 9.9, 10.1, 9.9]);
+  const slow = meter.measure(rig, 0.1);
+  expect(slow).toBeCloseTo(1);
+  rig.set([10.15, 9.85, 10.15, 9.85]);
+  expect(meter.measure(rig, 0.05)).toBeCloseTo(slow);
+  rig.fill(10);
+  expect(motorLevel(meter.measure(rig, 0.05))).toBeGreaterThan(motorLevel(slow));
+  expect(motorLevel(meter.measure(rig, 0.05))).toBe(0);
+  expect(meter.measure(undefined, 0.05)).toBe(0);
+  expect(meter.measure(rig.fill(8), 0.05)).toBe(0);
+  expect(meter.measure(new Float64Array(4), 0.05)).toBe(0);
+});
+
+it('gives the shaft, freezer, woodland, arena, warehouse and canyon distinct ambience', () => {
+  expect([VENUES.well, VENUES.shards, VENUES.paperbark, VENUES.arena, VENUES.warehouse, VENUES.wicker]
+    .map(environment)).toEqual(['shaft', 'ice', 'forest', 'arena', 'pier', 'canyon']);
 });

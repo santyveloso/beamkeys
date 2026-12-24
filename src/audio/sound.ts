@@ -1,12 +1,15 @@
-import type { SfxKind } from '../core/types';
+import { CableSpeed, motorLevel } from './cables';
+import type { SfxKind, StageId } from '../core/types';
 import type { Venue } from '../stages';
 
-type Environment = 'festival' | 'club' | 'rua' | 'cafe' | 'sea' | 'desert' | 'lagoon';
-type Effect = SfxKind | 'burst' | 'chama' | 'step1' | 'step2' | 'door' | 'map' | 'cheer' | 'drop';
-type Clip = Environment | Effect;
+type Environment = 'festival' | 'club' | 'rua' | 'cafe' | 'sea' | 'desert' | 'lagoon'
+  | 'shaft' | 'ice' | 'forest' | 'arena' | 'pier' | 'canyon';
+type Effect = SfxKind | 'burst' | 'chama' | 'step1' | 'step2' | 'grit1' | 'grit2' | 'pass' | 'door' | 'map' | 'cheer' | 'drop';
+type Clip = Environment | Effect | 'pendulum';
 const FADE = 2.5;
 const levels: Record<Effect, number> = {
   flame: 0.8, chama: 0.8, co2: 0.55, spark: 0.45, confetti: 0.65, firework: 0.65, burst: 0.9,
+  grit1: 0.28, grit2: 0.28, pass: 0.4,
   door: 0.55, map: 0.38, step1: 0.3, step2: 0.3, cheer: 0.38, drop: 0.5,
 };
 
@@ -17,9 +20,18 @@ export function environment(v: Pick<Venue, 'id' | 'room'>): Environment {
     case 'wave': return 'desert';
     case 'champagne': return 'sea';
     case 'salt': case 'lagoon': return 'lagoon';
-    case 'arena': return 'festival';
+    case 'arena': return 'arena';
+    case 'warehouse': return 'pier';
+    case 'well': return 'shaft';
+    case 'shards': return 'ice';
+    case 'paperbark': return 'forest';
+    case 'wicker': return 'canyon';
     default: return v.room ? 'club' : 'festival';
   }
+}
+
+function crowdBed(name: Environment) {
+  return name === 'festival' || name === 'club' || name === 'arena' || name === 'pier';
 }
 
 export function attenuation(metres: number) {
@@ -60,6 +72,12 @@ export class Sound {
   private session = 0;
   private foot = false;
   private secondFlame = false;
+  private speed = new CableSpeed();
+  private motor?: { source: AudioBufferSourceNode; gain: GainNode };
+  private stageGain = 1;
+  private motorLoading = false;
+  private motorOffset = 0;
+  private motorTarget = 0;
   enabled = false;
   metronome = false;
 
@@ -85,6 +103,9 @@ export class Sound {
   disable() {
     this.enabled = false;
     this.session++;
+    this.speed.measure(undefined, 0);
+    this.motor = undefined;
+    this.motorTarget = 0;
     this.revision++;
     this.wanted = this.bed = undefined;
     this.last.clear();
@@ -108,7 +129,10 @@ export class Sound {
       pending = fetch(`./sounds/${name}.mp3`).then(r => {
         if (!r.ok) throw Error(r.statusText);
         return r.arrayBuffer();
-      }).then(bytes => c.decodeAudioData(bytes)).catch(() => {
+      }).then(bytes => c.decodeAudioData(bytes)).then(buffer => {
+        if (name === 'pendulum') this.motorOffset = joinLoop(buffer);
+        return buffer;
+      }).catch(() => {
         this.cache.delete(name);
         return null;
       });
@@ -121,7 +145,8 @@ export class Sound {
     if (!this.enabled) return;
     this.listener = walker.active ? walker : undefined;
     const distance = this.listener ? Math.hypot(walker.x - venue.rig.cx, walker.z - venue.rig.cz) : 0;
-    this.crowd = venue.place ? 0 : Math.min(1, density) * attenuation(distance);
+    this.stageGain = attenuation(distance);
+    this.crowd = venue.place ? 0 : Math.min(1, density) * this.stageGain;
     const name = environment(venue);
     const c = this.ctx!;
     if (this.wanted !== name || c.currentTime >= this.retryAt) {
@@ -131,7 +156,7 @@ export class Sound {
       if (this.bed?.name !== name) void this.change(name, this.revision);
     }
     const bed = this.bed;
-    if (bed && bed.name === name && (name === 'festival' || name === 'club') && bed.level !== this.crowd) {
+    if (bed && bed.name === name && crowdBed(name) && bed.level !== this.crowd) {
       bed.level = this.crowd;
       bed.distance.gain.setTargetAtTime(this.crowd, c.currentTime, 0.12);
     }
@@ -157,7 +182,7 @@ export class Sound {
     source.loop = true;
     source.loopStart = offset;
     source.loopEnd = buffer.duration;
-    const distance = c.createGain(), level = name === 'festival' || name === 'club' ? this.crowd : 1;
+    const distance = c.createGain(), level = crowdBed(name) ? this.crowd : 1;
     distance.gain.value = level;
     source.connect(fade).connect(distance).connect(this.background);
     fade.gain.setValueAtTime(0, t);
@@ -165,6 +190,45 @@ export class Sound {
     this.track(source);
     source.start(t, source.loopStart);
     this.bed = { name, source, fade, distance, level };
+  }
+
+  /** One loop for the whole rig. A short ramp removes clicks at either end. */
+  cables(lengths: Float64Array | undefined, dt: number) {
+    const c = this.ctx;
+    if (!this.enabled || !c) return;
+    this.motorTarget = motorLevel(this.speed.measure(lengths, dt)) * this.stageGain;
+    if (!this.motor) {
+      if (this.motorTarget && !this.motorLoading && this.ready('motor', 0.25)) void this.startMotor();
+      return;
+    }
+    const { source, gain } = this.motor, t = c.currentTime;
+    // If the tab stops rendering, the motor must not run on indefinitely.
+    gain.gain.cancelScheduledValues(t);
+    gain.gain.setTargetAtTime(this.motorTarget, t, 0.045);
+    gain.gain.setTargetAtTime(0, t + 0.18, 0.045);
+    if (!this.motorTarget) {
+      source.stop(t + 0.23);
+      this.motor = undefined;
+    }
+  }
+
+  private async startMotor() {
+    this.motorLoading = true;
+    const buffer = await this.load('pendulum');
+    this.motorLoading = false;
+    if (!buffer || !this.enabled || !this.motorTarget) return;
+    const c = this.ctx!, source = c.createBufferSource(), gain = c.createGain();
+    source.buffer = buffer;
+    source.loop = true;
+    source.loopStart = this.motorOffset;
+    source.loopEnd = buffer.duration;
+    gain.gain.value = 0;
+    gain.gain.setTargetAtTime(this.motorTarget, c.currentTime, 0.045);
+    gain.gain.setTargetAtTime(0, c.currentTime + 0.18, 0.045);
+    source.connect(gain).connect(this.master);
+    this.track(source);
+    source.start(c.currentTime, source.loopStart);
+    this.motor = { source, gain };
   }
 
   tick(accent: boolean) {
@@ -183,7 +247,11 @@ export class Sound {
     this.last.set(key, t);
     return true;
   }
-  step() { this.foot = !this.foot; void this.effect(this.foot ? 'step1' : 'step2'); }
+  step(stage: StageId) {
+    this.foot = !this.foot;
+    const gravel = stage === 'wave' || stage === 'wicker' || stage === 'paperbark';
+    void this.effect(gravel ? (this.foot ? 'grit1' : 'grit2') : (this.foot ? 'step1' : 'step2'));
+  }
   react(drop: boolean) {
     if (!this.enabled || !this.crowd || !this.ready(drop ? 'drop' : 'cheer', drop ? 5 : 8)) return;
     if (!drop && this.ctx!.currentTime - (this.last.get('drop') ?? -Infinity) < 5) return;
@@ -209,7 +277,7 @@ export class Sound {
     gain.gain.value = levels[name] * level * (0.85 + Math.random() * 0.15);
     p.pan.value = Math.max(-0.85, Math.min(0.85, pan));
     source.connect(gain).connect(p).connect(this.master);
-    if (level > 0.25 && !name.startsWith('step')) {
+    if (level > 0.25 && !name.startsWith('step') && !name.startsWith('grit')) {
       const t = c.currentTime, bed = this.background.gain;
       bed.cancelScheduledValues(t);
       bed.setTargetAtTime(0.08, t, 0.025);

@@ -81,6 +81,8 @@ export class World {
   scene: VenueScene | null = null;
   /** The body that hangs from motors: what moves with it, how far it is from where it was built, and its cables. */
   private hung: Hung | null = null;
+  /** Metres from each motor to its hook, in the same order as the venue. */
+  cableLengths?: Float64Array;
   private hooks: { on: THREE.Vector3; top: THREE.Vector3 }[] = [];
   /** A standing mirror, if the venue has one. */
   wall: THREE.Mesh | null = null;
@@ -229,6 +231,7 @@ export class World {
     this.access = accessOf(venue, items);
     items = openBarriers(items, this.access);
     const rootLit: THREE.BufferGeometry[] = [], casterLit: THREE.BufferGeometry[] = [], hungLit: THREE.BufferGeometry[] = [], hungCast: THREE.BufferGeometry[] = [], flies = (i: Item) => !!venue.hung?.groups.includes(i.group);
+    this.cableLengths = venue.hung ? new Float64Array(venue.hung.hooks.length) : undefined;
     const hung = (this.hung = venue.hung ? this.hang(venue.hung, rootLit, hungLit) : null);
     const by = (k: Item['kind'], content?: string) => items.filter((i) => i.kind === k && (content === undefined || i.content === content));
     const bake = (list: Item[], g: THREE.BufferGeometry, into: THREE.BufferGeometry[], scale?: (i: Item) => [number, number, number]) => {
@@ -364,7 +367,13 @@ export class World {
     h.by.copy(by); h.turn.copy(turn);
     for (const g of [h.solid, h.cast]) { g.matrix.copy(by); g.updateMatrixWorld(true); }
     const p = new THREE.Vector3(), d = new THREE.Vector3(), q = new THREE.Quaternion(), m = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0);
-    this.hooks.forEach((k, i) => { p.copy(k.on).applyMatrix4(by); d.copy(k.top).sub(p); const len = d.length(); h.cables.setMatrixAt(i, m.compose(p, q.setFromUnitVectors(up, d.divideScalar(len)), new THREE.Vector3(1, len, 1))); });
+    this.hooks.forEach((k, i) => {
+      p.copy(k.on).applyMatrix4(by);
+      d.copy(k.top).sub(p);
+      const len = d.length();
+      this.cableLengths![i] = len;
+      h.cables.setMatrixAt(i, m.compose(p, q.setFromUnitVectors(up, d.divideScalar(len)), new THREE.Vector3(1, len, 1)));
+    });
     h.cables.instanceMatrix.needsUpdate = true;
     h.lamps.forEach((l, i) => { p.copy(l).applyMatrix4(by); const s = this.stripLamps[i]; s.x = p.x; s.y = p.y; s.z = p.z; });
   }

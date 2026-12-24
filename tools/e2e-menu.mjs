@@ -61,7 +61,7 @@ try {
   await page.waitForFunction(() => window.beamkeysTest.ctl.sound.bed.fade.gain.value === 1);
   await get(() => { window.cellarSound = window.beamkeysTest.ctl.sound.bed; });
   await page.select('.top select', 'wicker');
-  await page.waitForFunction(() => window.beamkeysTest.ctl.sound.bed?.name === 'festival');
+  await page.waitForFunction(() => window.beamkeysTest.ctl.sound.bed?.name === 'canyon');
   await wait(600);
   const mix = await get(() => {
     const next = window.beamkeysTest.ctl.sound.bed, old = window.cellarSound;
@@ -75,7 +75,24 @@ try {
   await key('Escape'); await wait(250); await slide('Volume', 0.25); await wait(300);
   const volume = await get(() => window.beamkeysTest.ctl.sound.master.gain.value);
   ok('Escape volume reaches the master', Math.abs(volume - 0.25) < 0.001, String(volume));
-  await key('Escape'); await press('Turn sound off');
+  await key('Escape');
+  await page.select('.top select', 'monolith');
+  await page.waitForSelector('.flown');
+  await press('Right');
+  await page.waitForFunction(() => window.beamkeysTest.ctl.sound.motor?.gain.gain.value > 0.15);
+  const motor = () => get(() => window.beamkeysTest.ctl.sound.motor?.gain.gain.value ?? 0);
+  const fast = await motor();
+  ok('moving cables drive the motor', fast > 0.15 && clips.includes('pendulum.mp3'), String(fast));
+  await page.waitForFunction(() => {
+    const sound = window.beamkeysTest.ctl.sound;
+    return !sound.motor && sound.active.size === 1;
+  });
+  await wait(900);
+  ok('motor disappears at rest', await motor() === 0);
+  await press('Left');
+  await page.waitForFunction(() => window.beamkeysTest.ctl.sound.motor?.gain.gain.value > 0.1);
+  ok('reversing reuses the motor recording', clips.filter(c => c === 'pendulum.mp3').length === 1);
+  await press('Turn sound off');
   ok('switching off releases every source', await get(() => !window.beamkeysTest.ctl.sound.active.size));
   ok('no console errors', errors.length === 0, [...new Set(errors)].join(' | ').slice(0, 500));
 } finally { await browser.close(); await new Promise((r) => server.httpServer.close(r)); }
