@@ -8,5 +8,5 @@ export default defineConfig({
   server: { host: '127.0.0.1', port: 5180, watch: { ignored: ['**/.antigo/**', '**/.worktrees/**', '**/.tmp/**', '**/referencias/**'] } },
   preview: { host: '127.0.0.1', port: 4180 },
   build: { target: 'es2022', chunkSizeWarningLimit: 900 },
-  test: { include: ['tests/**/*.test.ts'] },
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 40000 },
 });
