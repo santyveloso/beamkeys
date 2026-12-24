@@ -60,8 +60,10 @@ const PLACES: Partial<Record<StageId, () => Promise<{ make: Make }>>> = {
   helix: () => import('./helix'),
   salt: () => import('./salt'),
   shards: () => import('./shards'),
+  street: () => import('./street'),
   warehouse: () => import('./warehouse'),
   wave: () => import('./wave'),
+  well: () => import('./well'),
 };
 /** Things that do not belong to one place. */
 export interface WorldSecret extends Secret { map?(h: Here, a: Atlas): void }

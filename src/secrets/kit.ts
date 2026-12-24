@@ -4,7 +4,10 @@ import { hexToLinear } from '../core/math';
 export { smooth as smoothstep } from '../core/math';
 export const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 import { AMBIENCES } from '../core/palettes';
-import type { RGB, Take, TakeEvent } from '../core/types';
+import { Mixer } from '../core/mixer';
+import type { RigInfo } from '../core/animations';
+import type { Item, RGB, Take, TakeEvent } from '../core/types';
+import { VoiceBank } from '../core/voices';
 import type { Here } from './index';
 import type { Sound } from '../audio/sound';
 import { LIGHTS_GLSL } from '../render/glsl';
@@ -127,5 +130,18 @@ export class Replay {
     const d = this.disc; if (!d) return;
     const a = this.last - this.begin, b = (this.last = h.show.clock.beat) - this.begin;
     for (const e of d.events) { const k = Math.ceil((a - e.at) / d.length); if (k < 0 || k * d.length + e.at >= b) continue; if (e.down) { h.show.down(e.code, false, this.source); onKey?.(e.code); } else h.show.up(e.code, this.source); }
+  }
+}
+
+/** A few lamps somewhere else that go on doing what you left them doing. */
+export class Echo {
+  readonly mixer = new Mixer(); private voices: VoiceBank;
+  constructor(h: Here, items: Item[], rig: RigInfo, readonly codes: readonly string[]) {
+    this.voices = new VoiceBank((c) => h.show.doc.keys[c]); this.mixer.setRig(items, rig);
+    for (const c of codes) this.voices.press(c, { startBeat: h.show.clock.beat });
+  }
+  update(h: Here, ambience: number) {
+    const { show } = h; this.voices.update(h.dt, show.clock.beat, 1);
+    this.mixer.update({ dt: h.dt, time: h.time, beat: show.clock.beat, bpm: show.doc.bpm, voices: this.voices.voices, ambience, speed: 1, intensity: 1, blackout: false, safeStrobe: true });
   }
 }
