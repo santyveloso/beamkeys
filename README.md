@@ -8,6 +8,7 @@
 
 - **26 letter keys and a space bar.** Movements (tornado, wave, fan…), rhythm (strobe, chase, pulse…) and effects (lasers, flames, CO₂…). They mix the way a synth mixes voices.
 - **19 venues to play and a city to walk through.** The map on M is a live 3D valley with every real stage in miniature: your keys play them all at once, and a click dives into one. A VIP pass hidden in the city opens the stairs to every stage, and doors on the street lead to a festival, a café with a techno cellar, a canyon with a stage of woven cane, a stage under simulated cloth and others.
+- **One day for the whole world.** Twelve minutes from one sunset to the next, with a long night and a short noon. Every open-air place has its own dawn, day and dusk, the map follows the same clock, and the Escape menu can stop it at the hour you like.
 - **Everything is editable.** Click a key to change what it plays. Move, add, mirror or delete any light. Export the show as one file.
 - **Record, loop, play over it.** Takes are stored in beats, so they survive a tempo change.
 - **Silent until you ask.** No audio context exists before you click *Sound on*. A flash limiter keeps strobes to three flashes per second.

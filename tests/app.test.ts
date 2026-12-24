@@ -14,6 +14,7 @@ import { BODY, floorAt, obstaclesOf, slide, stride, type Bounds, type Obstacle }
 import { itemBox } from '../src/render/collide';
 import { STAGE_IDS, VENUES } from '../src/stages';
 import { accessOf, openBarriers, ropeOf, stepsOf } from '../src/stages/vip';
+import { DAY_SECONDS, DayClock, phaseOf } from '../src/core/daytime';
 import { cleanSettings, DEFAULTS } from '../src/settings';
 import { DOORS, arrival, inDoor } from '../src/stages/doors';
 
@@ -188,6 +189,24 @@ describe('settings', () => {
   it('survive anything that may be in storage', () => {
     expect(cleanSettings(null)).toEqual(DEFAULTS);
     expect(cleanSettings({ volume: 9, crowd: -3, look: 'x', resolution: '9000', graphics: 7 })).toEqual({ ...DEFAULTS, volume: 1, crowd: 0 });
+  });
+});
+
+describe('day and night', () => {
+  it('goes round once, mostly at night, with no jump in the light', () => {
+    const c = new DayClock(0), dt = 0.25; let dark = 0, noon = 0, last = phaseOf(0), hour = 0;
+    for (let t = 0; t < DAY_SECONDS; t += dt) {
+      c.advance(dt); hour = c.hour;
+      const p = phaseOf(hour); if (p.night > 0.8) dark += dt; if (p.day > 0.8) noon += dt;
+      expect(p.night + p.day).toBeLessThanOrEqual(1.0001); expect(Math.hypot(...p.sun)).toBeCloseTo(1);
+      expect(Math.abs(p.night - last.night) + Math.abs(p.day - last.day)).toBeLessThan(0.02);
+      p.light.forEach((v, i) => expect(Math.abs(v - last.light[i])).toBeLessThan(0.1)); last = p;
+    }
+    expect(Math.min(c.hour, 24 - c.hour)).toBeLessThan(0.05);
+    expect(dark).toBeGreaterThan(DAY_SECONDS * 0.4); expect(noon).toBeLessThan(DAY_SECONDS * 0.22);
+  });
+  it('stops at the hour you choose', () => {
+    for (const [mode, h] of [['dawn', 6.4], ['day', 12.5], ['dusk', 18.4], ['night', 0]] as const) { const c = new DayClock(23); c.mode = mode; for (let i = 0; i < 600; i++) c.advance(1 / 60); expect(Math.min(Math.abs(c.hour - h), 24 - Math.abs(c.hour - h))).toBeLessThan(0.01); }
   });
 });
 

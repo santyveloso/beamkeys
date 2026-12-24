@@ -136,6 +136,8 @@ export class Crowd {
   all = false;
   /** Everyone throws a shadow on the floor. */
   sunny = false;
+  /** Shadows of the people, only drawn while the sun is up. */
+  shadeMesh: THREE.Mesh | null = null;
   private material: THREE.ShaderMaterial;
   private shade: THREE.ShaderMaterial | null = null;
   private people: { place: Float32Array; look: Float32Array; levels: THREE.InstancedBufferGeometry[]; meshes: THREE.Mesh[] }[] = [];
@@ -234,12 +236,13 @@ export class Crowd {
       this.group.add(m);
       this.mergedRefl = m;
     }
+    this.shadeMesh = null;
     if (this.sunny && this.count) {
       const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 2, 1, 0, 3, 2]); g.setAttribute('iPlace', new THREE.InstancedBufferAttribute(new Float32Array(place.flat()), 4)); g.instanceCount = this.count;
       const m = new THREE.Mesh(g, (this.shade ??= new THREE.ShaderMaterial({ uniforms: this.material.uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
         vertexShader: 'attribute vec4 iPlace; uniform vec3 uSunDir; varying vec2 vP; void main() { vP = position.xy; vec2 a = -uSunDir.xz / uSunDir.y, d = normalize(a), s = vec2(-d.y, d.x); vec2 p = iPlace.xz - d * 0.2 + a * 1.65 * position.y + s * position.x * 0.3; gl_Position = projectionMatrix * viewMatrix * vec4(p.x, iPlace.y + 0.02, p.y, 1.0); }',
         fragmentShader: 'uniform vec3 uSunCol; varying vec2 vP; void main() { float w = mix(0.62, 0.95, smoothstep(0.1, 0.5, vP.y)) * (1.0 - 0.6 * smoothstep(0.78, 0.86, vP.y)); gl_FragColor = vec4(0.05, 0.03, 0.06, 0.42 * min(1.0, uSunCol.r * 0.3) * (1.0 - smoothstep(w * 0.55, w, abs(vP.x))) * smoothstep(0.0, 0.08, vP.y) * smoothstep(1.0, 0.9, vP.y)); }' })));
-      m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = 10; this.instGroup.add(m);
+      m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = 10; this.instGroup.add(m); this.shadeMesh = m;
     }
     place.forEach((p, i) => {
       if (!p.length) return;

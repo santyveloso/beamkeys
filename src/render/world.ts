@@ -72,7 +72,7 @@ export class World {
   private dynamic: THREE.InstancedMesh[] = [];
   private dj: THREE.Mesh | null = null;
   private djBase = new THREE.Vector3();
-  private root = new THREE.Group();
+  root = new THREE.Group();
   private clay: THREE.ShaderMaterial | null = null;
   private water: THREE.ShaderMaterial | null = null;
   private glassy: THREE.ShaderMaterial | null = null;
@@ -441,7 +441,7 @@ export class World {
       // Distant tree line and two delay towers in the field.
       for (let i = 0; i < 90; i++) {
         const a = -0.35 + (i / 89) * (Math.PI + 0.7), R = 120 + hash(i, 1) * 18, h = 3.5 + hash(i, 2) * 4;
-        b.add(new THREE.IcosahedronGeometry(1, 2), { c: [0.008, 0.013, 0.008], rough: 1, metal: 0 }, [Math.cos(a) * R, h * 0.4, 14 - Math.sin(a) * R], [0, hash(i, 3) * 6, 0], [6 + hash(i, 4) * 6, h, 6]);
+        b.add(new THREE.IcosahedronGeometry(1, 2), { c: [0.014, 0.02, 0.011], rough: 1, metal: 0 }, [Math.cos(a) * R, h * 0.4, 14 - Math.sin(a) * R], [0, hash(i, 3) * 6, 0], [6 + hash(i, 4) * 6, h, 6]);
       }
       for (const s of [-1, 1]) {
         for (const dx of [-1, 1]) for (const dz of [-1, 1]) b.tube([s * 23 + dx, 0, 33 + dz], [s * 23 + dx, 10, 33 + dz], 0.05, FINISH.alu);

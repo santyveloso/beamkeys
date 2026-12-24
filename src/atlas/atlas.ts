@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { VoiceBank, type Voice } from '../core/voices';
 import { Mixer } from '../core/mixer';
+import { phaseOf } from '../core/daytime';
 import { AMBIENCES } from '../core/palettes';
 import { aimToDir, clamp, hash, hexToLinear, lerp, smooth } from '../core/math';
 import type { Item, RGB, ShowDoc, StageId } from '../core/types';
@@ -15,7 +16,7 @@ import { ROADS, SPOTS, WORLD, height, roadLine, route } from './land';
 
 interface Head { id: StageId; min: RGB; size: number; verts: number; tris: number; lamps: Item[]; pos: number; look: number; index: number }
 interface Place { id: StageId; mesh: THREE.Mesh; mixer: Mixer; lamps: Item[]; k: number; origin: THREE.Vector3; u: Record<string, THREE.IUniform>; delay: number; warm: number }
-export interface AtlasFrame { dt: number; time: number; beat: number; bpm: number; voices: readonly Voice[]; ambience: number; speed: number; intensity: number; blackout: boolean; safeStrobe: boolean }
+export interface AtlasFrame { dt: number; time: number; beat: number; bpm: number; voices: readonly Voice[]; ambience: number; speed: number; intensity: number; blackout: boolean; safeStrobe: boolean; hour: number | null }
 const N = STAGE_IDS.length, COLS = 5, ROWS = 5, TILE = 720;
 const ADD = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor } as const;
 
@@ -31,10 +32,10 @@ const LIGHT = /* glsl */ `
   }
   /** Distance from a place, 1 at the rim of its land. The rim wanders, like a coast. */
   float rim(int i, vec2 p) { vec2 q = p - uAt[i].xy; float a = atan(q.y, q.x), k = float(i) * 1.9; return length(q) / uAt[i].z * (1.0 + 0.055 * sin(a * 3.0 + k) + 0.045 * sin(a * 5.0 - k * 2.0) + 0.03 * sin(a * 9.0 + k) + 0.014 * sin(a * 17.0 - k)); }
-  uniform mat4 uMoon;
+  uniform mat4 uMoon; uniform vec3 uAir, uKey;
   float moonShade(vec3 p) { vec3 c = (uMoon * vec4(p, 1.0)).xyz * 0.5 + 0.5; vec2 px = vec2(1.0 / ${(COLS * TILE).toFixed(1)}, 1.0 / ${(ROWS * TILE).toFixed(1)}), uv = (vec2(${COLS - 1}.0, ${ROWS - 1}.0) + clamp(c.xy, 0.002, 0.998)) / vec2(${COLS}.0, ${ROWS}.0); float s = 0.0; for (int k = 0; k < 4; k++) s += step(c.z - 0.004, texture2D(uShade, uv + (vec2(float(k & 1), float(k >> 1)) - 0.5) * px).r); return s * 0.25; }
   vec3 lightAt(vec3 p, vec3 n) {
-    float moon = max(dot(n, MOON), 0.0); vec3 sum = vec3(0.021, 0.024, 0.033) * (0.65 + 0.35 * n.y) + vec3(0.42, 0.45, 0.52) * moon * (moon > 0.0 ? moonShade(p + n * 0.8) : 0.0);
+    float moon = max(dot(n, MOON), 0.0); vec3 sum = uAir * (0.65 + 0.35 * n.y) + uKey * moon * (moon > 0.0 ? moonShade(p + n * 0.8) : 0.0);
     for (int i = 0; i < ${N}; i++) {
       if (distance(p.xz, uAt[i].xy) > uAt[i].z * 2.2) continue; float d = rim(i, p.xz);
       // The pool has a hard rim, like a followspot, and a little light that spills over it.
@@ -82,7 +83,7 @@ const SEA_FRAG = /* glsl */ `
   ${LIGHT}
   void main() {
     // Long flat swells; every light on the shore draws a broken line towards you.
-    float s = sin(vW.z * 1.9 + sin(vW.x * 0.21 + uTime * 0.25) * 2.2 + uTime * 0.5) * sin(vW.x * 0.33 - vW.z * 0.4 + uTime * 0.2); vec3 c = vec3(0.005, 0.0095, 0.015) + vec3(0.006, 0.012, 0.018) * smoothstep(0.55, 0.9, s);
+    float s = sin(vW.z * 1.9 + sin(vW.x * 0.21 + uTime * 0.25) * 2.2 + uTime * 0.5) * sin(vW.x * 0.33 - vW.z * 0.4 + uTime * 0.2); vec3 c = vec3(0.005, 0.0095, 0.015) + uKey * vec3(0.012, 0.03, 0.045) * max(uKey.r - 0.42, 0.0) + uAir * vec3(0.29, 0.5, 0.55) * smoothstep(0.55, 0.9, s);
     for (int i = 0; i < ${N}; i++) { vec2 d = vW.xz - uAt[i].xy; float r = uAt[i].z; if (d.y < -r || abs(d.x) > r * 1.4 || d.y > r * 4.0) continue; c += uTone[i] * exp(-pow(abs(d.x) / (r * 0.42), 2.0)) * smoothstep(-r, 0.0, d.y) * exp(-max(d.y, 0.0) / (r * 0.9)) * (0.012 + 0.16 * smoothstep(0.35, 0.85, s)); }
     gl_FragColor = vec4(c, 1.0);
   }`;
@@ -126,7 +127,7 @@ export class Atlas {
     this.demo = new VoiceBank((code) => doc().keys[code]);
     this.shared = {
       uAt: u(at.map((s) => new THREE.Vector4(s.x, s.z, s.r, s.y))), uSun: u(at.map((s) => new THREE.Vector3(...s.from).normalize())), uTone: u(at.map((s) => new THREE.Vector3(...s.light))), uSoil: u(at.map((s) => new THREE.Vector3(...s.soil))),
-      uCast: u(at.map(() => new THREE.Matrix4())), uMoon: u(new THREE.Matrix4()), uShade: u(this.shade.depthTexture), uTime: u(0), uBeat: u(0),
+      uCast: u(at.map(() => new THREE.Matrix4())), uMoon: u(new THREE.Matrix4()), uAir: u(new THREE.Vector3()), uKey: u(new THREE.Vector3()), uShade: u(this.shade.depthTexture), uTime: u(0), uBeat: u(0),
     };
     this.ways = ROADS.map((road) => this.lay(road));
     this.buildLand();
@@ -257,6 +258,10 @@ export class Atlas {
   update(f: AtlasFrame, aspect: number) {
     const { dt, time, beat } = f, tone = this.shared.uTone.value as THREE.Vector3[], v = new THREE.Vector3(), dir: RGB = [0, 0, 1];
     this.shared.uTime.value = time; this.shared.uBeat.value = beat;
+    // The same hour as in the places: moonlight, a low sun, or a bright day that the lamps have to fight.
+    const p = f.hour === null ? null : phaseOf(f.hour), night = p ? p.night : 1, day = p ? p.day : 0, low = 1 - night - day;
+    (this.shared.uAir.value as THREE.Vector3).set(0.021 * night + 0.07 * low + 0.2 * day, 0.024 * night + 0.05 * low + 0.25 * day, 0.033 * night + 0.085 * low + 0.34 * day);
+    (this.shared.uKey.value as THREE.Vector3).set(0.42 * night + (p?.morning ? 1.1 : 1.35) * low + 2.3 * day, 0.45 * night + 0.6 * low + 2.02 * day, 0.52 * night + (p?.morning ? 0.55 : 0.32) * low + 1.55 * day);
     this.moveCamera(dt, aspect);
     // Pointing at a place makes it show what it can do, unless you are playing yourself.
     const want = this.over && !f.voices.length ? ['KeyQ', 'KeyT', 'KeyD', 'KeyG', 'KeyU', 'KeyE'][STAGE_IDS.indexOf(this.over) % 6] + '|' + this.over : null;

@@ -145,31 +145,26 @@ void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
 
 /** Colour of the sky in a direction. Shared by the sky itself and by water that mirrors it. */
 export const SKY_GLSL = /* glsl */ `
-uniform float uDusk, uNight; uniform vec3 uSunDir; // 1 dusk, 2 late, 3 rose, 4 coast; and how far the night has come on the coast
+uniform float uDusk, uNight, uDayMix, uDawn; uniform vec3 uSunDir; // kind of evening: 1 dusk, 2 late, 3 rose, 4 coast, 5 desert, 6 lagoon; then how much of the sky is night and how much is day
 float skyHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-vec3 skyAt(vec3 d) {
+vec3 nightSky(vec3 d) {
   float y = max(d.y, 0.0);
   vec3 c = mix(vec3(0.0042, 0.0045, 0.0075), vec3(0.0007, 0.0009, 0.0018), smoothstep(0.0, 0.45, y)) + uAmbient * 0.045 * exp(-y * 9.0);
   vec2 g = vec2(atan(d.x, d.z) * 90.0, d.y * 110.0), i = floor(g); float s = skyHash(i);
   c += step(0.988, s) * smoothstep(0.35, 0.0, length(fract(g) - 0.5)) * 0.07 * skyHash(i + 3.0) * smoothstep(0.12, 0.4, y) * smoothstep(0.03, 0.008, uAmbient.b + uAmbient.r);
-  // Day by the sea: thin white streaks of ice on a deep blue, then a pink evening.
-  if (uDusk > 5.5) {
-    vec3 b = mix(vec3(0.42, 0.66, 0.95), vec3(0.06, 0.2, 0.6), pow(smoothstep(0.0, 0.75, y), 0.6)); vec2 q = d.xz / (y + 0.16);
-    vec2 w = vec2(dot(q, vec2(0.94, 0.34)), dot(q, vec2(-0.34, 0.94))); float bend = texture(uNoise, vec3(w * 0.05, 0.3)).r, m = texture(uNoise, vec3(w * vec2(0.055, 0.21) + vec2(uTime * 0.0004, bend * 0.6), 0.2)).r * 0.55 + texture(uNoise, vec3(w * vec2(0.13, 0.62) + bend, 0.5)).r * 0.3 + texture(uNoise, vec3(w * vec2(0.4, 1.9) + bend * 2.0, 0.8)).r * 0.15;
-    float veil = smoothstep(0.44, 0.68, m) * smoothstep(0.02, 0.2, y), eve = 4.0 * uNight * (1.0 - uNight), low = exp(-y * 4.0);
-    b = mix(b, vec3(1.0, 1.02, 1.06), veil * 0.8) + vec3(1.2, 1.1, 0.9) * pow(max(dot(d, uSunDir), 0.0), 350.0) * 6.0;
-    b = mix(b * (1.0 - uNight), mix(vec3(0.3, 0.2, 0.42), vec3(1.15, 0.42, 0.36), low) * (0.8 + 0.5 * veil), eve * 0.85);
-    return mix(b, c, smoothstep(0.55, 1.0, uNight));
-  }
   // Desert: no lamp for miles. Thousands of stars, and the Milky Way standing over the stage.
-  if (uDusk > 4.5) {
+  if (uDusk > 4.5 && uDusk < 5.5) {
     vec3 a = normalize(vec3(0.92, 0.3, 0.12)); float side = dot(d, a), dust = texture(uNoise, d * 0.9 + 0.2).r * 0.6 + texture(uNoise, d * 2.3).r * 0.4, band = exp(-side * side * 26.0), gapp = smoothstep(0.42, 0.62, texture(uNoise, d * 1.7 + 0.6).r) * exp(-side * side * 160.0);
     c = mix(vec3(0.005, 0.0065, 0.0115), vec3(0.0014, 0.0019, 0.0042), smoothstep(0.0, 0.6, y)) + uAmbient * 0.02 * exp(-y * 9.0) + vec3(0.046, 0.041, 0.052) * band * smoothstep(0.3, 0.7, dust) * (1.0 - 0.8 * gapp);
     for (int l = 0; l < 2; l++) { float z = l == 0 ? 85.0 : 150.0; vec3 q = d * z, e = floor(q); float h = fract(sin(dot(e, vec3(127.1, 311.7, 74.7))) * 43758.5453), r = fract(h * 517.3); if (h > (l == 0 ? 0.985 : 0.94 - 0.09 * band)) c += mix(vec3(1.0, 0.8, 0.62), vec3(0.72, 0.84, 1.0), r) * smoothstep(0.42, 0.0, length(fract(q) - 0.5)) * (l == 0 ? 0.6 : 0.34) * (0.15 + r * r) * (0.8 + 0.2 * sin(uTime * (1.0 + 3.0 * r) + h * 900.0)) * smoothstep(0.0, 0.1, y); }
     return c;
   }
+  return c;
+}
+vec3 eveningSky(vec3 d) {
+  float y = max(d.y, 0.0);
   // Coast: a real sun on the water, fire under the clouds, violet above.
-  if (uDusk > 3.5) {
+  if (uDusk > 3.5 && uDusk < 4.5) {
     float sun = max(dot(normalize(vec3(d.x, 0.0, d.z)), vec3(0.5056, 0.0, -0.8628)), 0.0); vec2 q = d.xz / (y + 0.13);
       float az = acos(clamp(sun, 0.0, 1.0)), ang = length(vec2(az, y - 0.075)), warm = exp(-az * 0.9);
       vec3 r = mix(vec3(1.25, 0.46, 0.13) * (0.45 + 0.75 * warm), vec3(0.4, 0.2, 0.27), smoothstep(0.0, 0.26, y)); r = mix(r, vec3(0.12, 0.09, 0.2), smoothstep(0.2, 0.8, y));
@@ -177,9 +172,8 @@ vec3 skyAt(vec3 d) {
       vec2 w = q * vec2(0.8, 1.0); float m = texture(uNoise, vec3(w * vec2(0.07, 0.15) + uTime * 0.0006, 0.15)).r * 0.5 + texture(uNoise, vec3(w * vec2(0.17, 0.33) + 0.4, 0.4)).r * 0.28 + texture(uNoise, vec3(w * vec2(0.43, 0.8), 0.8)).r * 0.15 + texture(uNoise, vec3(w * vec2(1.1, 1.9), 0.6)).r * 0.07;
       float body = smoothstep(0.44, 0.57, m) * smoothstep(0.05, 0.16, y), under = smoothstep(0.42, 0.5, m) * (1.0 - smoothstep(0.5, 0.62, m)) * smoothstep(0.05, 0.16, y);
       r = mix(r, mix(vec3(0.3, 0.12, 0.13), vec3(0.085, 0.065, 0.13), smoothstep(0.1, 0.7, y)), body * 0.85) + mix(vec3(1.5, 0.4, 0.13), vec3(0.62, 0.17, 0.22), smoothstep(0.12, 0.6, y)) * under * (0.25 + 0.85 * warm);
-      return mix(r, c, uNight);
+      return r;
     }
-  if (uDusk > 0.5) {
     // Last light: ember where the sun goes down, violet above, long banks of cloud lit from below.
     float sun = max(dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(-0.35, 0.0, -0.92))), 0.0), low = exp(-y * 4.2);
     vec3 k = mix(vec3(0.2, 0.16, 0.25), vec3(0.62, 0.27, 0.16), exp(-y * 1.7));
@@ -198,8 +192,34 @@ vec3 skyAt(vec3 d) {
       float puff = smoothstep(0.4, 0.62, n) * smoothstep(0.015, 0.16, y);
       k = mix(r, mix(vec3(0.95, 0.36, 0.38), vec3(0.62, 0.3, 0.5), smoothstep(0.1, 0.7, y)), puff * 0.85) * 0.85;
     }
-    c = k;
+  return k;
+}
+/** Thin cloud over blue, with the dust or the salt of each place on the horizon. */
+vec3 daySky(vec3 d) {
+  float y = max(d.y, 0.0); vec3 low = uDusk > 3.5 && uDusk < 4.5 ? vec3(0.5, 0.74, 0.95) : uDusk > 2.5 && uDusk < 3.5 ? vec3(0.86, 0.72, 0.82) : vec3(0.74, 0.76, 0.8);
+  vec3 b = mix(vec3(0.34, 0.58, 0.92), vec3(0.06, 0.2, 0.58), pow(smoothstep(0.0, 0.75, y), 0.6)); b = mix(b, low, exp(-y * 7.0)); vec2 q = d.xz / (y + 0.14);
+  float n = texture(uNoise, vec3(q * vec2(0.06, 0.13), uTime * 0.001)).r * 0.55 + texture(uNoise, vec3(q * vec2(0.17, 0.33) + 0.4, 0.3)).r * 0.3 + texture(uNoise, vec3(q * vec2(0.5, 0.9), 0.7)).r * 0.15, puff = smoothstep(0.47, 0.62, n) * smoothstep(0.03, 0.2, y);
+  float glare = max(dot(d, uSunDir), 0.0);
+  return mix(b, mix(vec3(1.02, 1.03, 1.06), vec3(0.66, 0.72, 0.82), smoothstep(0.56, 0.74, n)), puff * 0.85) + vec3(1.2, 1.05, 0.8) * (pow(glare, 350.0) * 6.0 + pow(glare, 12.0) * 0.12);
+}
+vec3 skyAt(vec3 d) {
+  // Day by the sea: thin white streaks of ice on a deep blue, then a pink evening.
+  if (uDusk > 5.5) {
+    float y = max(d.y, 0.0); vec3 c = nightSky(d);
+    vec3 b = mix(vec3(0.42, 0.66, 0.95), vec3(0.06, 0.2, 0.6), pow(smoothstep(0.0, 0.75, y), 0.6)); vec2 q = d.xz / (y + 0.16);
+    vec2 w = vec2(dot(q, vec2(0.94, 0.34)), dot(q, vec2(-0.34, 0.94))); float bend = texture(uNoise, vec3(w * 0.05, 0.3)).r, m = texture(uNoise, vec3(w * vec2(0.055, 0.21) + vec2(uTime * 0.0004, bend * 0.6), 0.2)).r * 0.55 + texture(uNoise, vec3(w * vec2(0.13, 0.62) + bend, 0.5)).r * 0.3 + texture(uNoise, vec3(w * vec2(0.4, 1.9) + bend * 2.0, 0.8)).r * 0.15;
+    float veil = smoothstep(0.44, 0.68, m) * smoothstep(0.02, 0.2, y), eve = 4.0 * uNight * (1.0 - uNight), low = exp(-y * 4.0);
+    b = mix(b, vec3(1.0, 1.02, 1.06), veil * 0.8) + vec3(1.2, 1.1, 0.9) * pow(max(dot(d, uSunDir), 0.0), 350.0) * 6.0;
+    b = mix(b * (1.0 - uNight), mix(vec3(0.3, 0.2, 0.42), vec3(1.15, 0.42, 0.36), low) * (0.8 + 0.5 * veil), eve * 0.85);
+    if (uDawn > 0.5) b = mix(b, dot(b, vec3(0.3, 0.55, 0.15)) * mix(vec3(1.22, 0.92, 0.95), vec3(0.62, 0.95, 1.5), smoothstep(0.0, 0.45, d.y)), eve * 0.8);
+    return mix(b, c, smoothstep(0.55, 1.0, uNight));
   }
-  return c;
+  vec3 c = uNight > 0.002 ? nightSky(d) : vec3(0.0);
+  if (uNight > 0.998) return c;
+  vec3 e = vec3(0.0);
+  if (uDayMix < 0.998) { bool other = uDawn > 0.5 && !(uDusk > 3.5 && uDusk < 4.5); e = eveningSky(vec3(other ? -d.x : d.x, d.yz)); if (uDawn > 0.5) { float g = dot(e, vec3(0.3, 0.55, 0.15)); e = mix(vec3(g), e, 0.62) * mix(vec3(0.98, 0.84, 1.0), vec3(0.62, 0.86, 1.35), smoothstep(0.02, 0.5, d.y)); } }
+  if (uDayMix > 0.002) e = mix(e, daySky(d), uDayMix);
+  e = mix(e, dot(e, vec3(0.3, 0.55, 0.15)) * mix(vec3(0.62, 0.6, 1.1), vec3(0.26, 0.46, 1.25), smoothstep(0.0, 0.4, d.y)), 0.92 * smoothstep(0.1, 0.62, uNight)); // The blue hour.
+  return mix(e, c, uNight);
 }
 `;

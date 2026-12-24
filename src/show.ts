@@ -7,6 +7,7 @@ import type { ShowDoc, Take } from './core/types';
 import { VoiceBank } from './core/voices';
 import { Engine } from './render/engine';
 import type * as THREE from 'three';
+import type { DayClock } from './core/daytime';
 import type { Atlas } from './atlas/atlas';
 
 export interface PerfSample { cpu: number; frame: number }
@@ -25,6 +26,8 @@ export class Show {
   safeStrobe = true;
   quantize: Quantize = 'off';
   playing = true;
+  /** The day and the night of the whole world. Null leaves every place at its own hour. */
+  day: DayClock | null = null;
   /** The map of the world, drawn instead of the venue while it is open. */
   atlas: Atlas | null = null;
   private blackout = new Set<string>();
@@ -80,9 +83,10 @@ export class Show {
     if (Math.floor(this.clock.beat) !== Math.floor(from)) this.onBeat?.(Math.floor(this.clock.beat));
     if (this.playing) this.loops.advance(this.doc.takes, from, this.clock.beat, (t: Take, e) => (e.down ? this.down(e.code, false, `loop:${t.id}`) : this.up(e.code, `loop:${t.id}`)));
     this.voices.update(dt, this.clock.beat, this.speed);
+    if (this.day) { this.day.advance(dt); this.engine.hour = this.day.hour; }
     if (this.atlas) {
       const a = this.atlas, e = this.engine;
-      a.update({ dt, time: this.time, beat: this.clock.beat, bpm: this.doc.bpm, voices: this.voices.voices, ambience: this.ambience, speed: this.speed, intensity: this.intensity, blackout: this.isBlackout, safeStrobe: this.safeStrobe }, e.width / e.height);
+      a.update({ dt, time: this.time, beat: this.clock.beat, bpm: this.doc.bpm, voices: this.voices.voices, ambience: this.ambience, speed: this.speed, intensity: this.intensity, blackout: this.isBlackout, safeStrobe: this.safeStrobe, hour: e.hour }, e.width / e.height);
       e.renderInstead((r, t) => a.render(r, t), dt, this.time, output);
       return;
     }

@@ -20,7 +20,7 @@ ${LIGHTS_GLSL}
 ${SKY_GLSL}
 uniform sampler2D uReflection; uniform mat4 uReflectMatrix; uniform float uPlain;
 const vec3 SUN = ${'vec3(0.504, 0.075, -0.860)'};
-vec3 sunLight() { return vec3(4.6, 2.0, 0.75) * (1.0 - uNight); }
+vec3 sunLight() { return mix(vec3(4.6, 2.0, 0.75), vec3(4.8, 4.3, 3.6), uDayMix) * (1.0 - uNight); }
 float n3(vec3 p) { return texture(uNoise, p).r; }
 /** What the water sees: the drawn reflection, and the sky wherever that picture ends. */
 vec3 mirrored(vec3 P, vec3 R, vec2 bend, float blur) {

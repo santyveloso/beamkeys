@@ -91,7 +91,7 @@ function decor({ b, glow, sign, lamp }: Decor) {
   sign('FESTIVAL', [0, 6.3, -51.5], 0, 7, 1.5, '#ff7ad0', 3); lamp([0, 5, -49], [26, 7, 20], 1.2);
   b.add(new THREE.BoxGeometry(24, 9, 0.6), stone([0.1, 0.09, 0.085]), [0, 4.5, Z1 + 0.4]);
   // Skyline
-  for (let i = 0; i < 60; i++) { const a = (i / 60) * Math.PI * 2, R = 90 + hash(i, 1) * 50, h = 14 + hash(i, 2) ** 3 * 55, x = Math.cos(a) * R, z = -10 + Math.sin(a) * R; if (Math.abs(x) < 26 && z > -60) continue; b.add(new THREE.BoxGeometry(9 + hash(i, 4) * 9, h, 9 + hash(i, 5) * 9), stone([0.012, 0.013, 0.017]), [x, h / 2, z], [0, -a, 0]); }
+  for (let i = 0; i < 60; i++) { const a = (i / 60) * Math.PI * 2, R = 90 + hash(i, 1) * 50, h = 14 + hash(i, 2) ** 3 * 55, x = Math.cos(a) * R, z = -10 + Math.sin(a) * R; if (Math.abs(x) < 26 && z > -60) continue; b.add(new THREE.BoxGeometry(9 + hash(i, 4) * 9, h, 9 + hash(i, 5) * 9), stone([0.03, 0.032, 0.04]), [x, h / 2, z], [0, -a, 0]); }
 }
 
 export const street: Venue = {

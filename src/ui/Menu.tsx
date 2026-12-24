@@ -30,6 +30,7 @@ export function Menu() {
       </section>
       <section>
         <h3>{t('picture')}</h3>
+        <label className="set"><span>{t('timeOfDay')}</span><select value={s.time} onChange={(e) => set({ time: e.target.value as Settings['time'] })}>{([['auto', 'timeAuto'], ['dawn', 'timeDawn'], ['day', 'timeDay'], ['dusk', 'timeDusk'], ['night', 'timeNight']] as const).map(([v, k]) => <option key={v} value={v}>{t(k)}</option>)}</select></label>
         <div className="set"><span>{t('graphics')}</span><Segmented label={t('graphics')} value={s.graphics} onChange={(graphics) => set({ graphics })} options={[['low', t('low')], ['medium', t('medium')], ['high', t('high')]]} /></div>
         <div className="set"><span>{t('resolution')}</span><Segmented label={t('resolution')} value={s.resolution} onChange={(resolution) => set({ resolution })} options={[['auto', t('auto')], ['720', '720p'], ['1080', '1080p'], ['1440', '1440p'], ['2160', '4K']]} /></div>
         <p className="note">{t(s.resolution === 'auto' ? 'autoNote' : 'fixedNote')}</p>

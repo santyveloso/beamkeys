@@ -59,6 +59,12 @@ uniform float uPlain;
 uniform vec3 uSunDir;
 #endif
 uniform vec3 uSunCol;
+uniform sampler2D uSunMap; uniform mat4 uSunMatrix;
+/** Sun that is not stopped by the stage. Beyond the map everything is in the open. */
+float sunAt(vec3 P, vec3 N) {
+  vec3 c = (uSunMatrix * vec4(P + N * 0.09, 1.0)).xyz * 0.5 + 0.5; if (min(c.x, c.y) < 0.002 || max(c.x, c.y) > 0.998 || c.z > 1.0) return 1.0;
+  float s = 0.0; for (int k = 0; k < 4; k++) s += step(c.z - 0.0007, texture2D(uSunMap, c.xy + (vec2(float(k & 1), float(k >> 1)) - 0.5) * 0.0008).r); return s * 0.25;
+}
 #ifndef MATTE
 uniform sampler2D uShadow;
 uniform mat4 uShadowMatrix[4];
@@ -201,6 +207,11 @@ void main() {
       sum += uPointColor[i] * (nd * inversesqrt(d2 + 1e-4) / (d2 + uPoint[i].w * uPoint[i].w));
     }
     for (int i = 0; i < uScreenCount; i++) { E = screenAt(i, vW, N, L); sum += E * max(dot(N, L), 0.0); }
+    if (uSunCol.r > 0.0) {
+      // Grass is kept almost black for the night; under the sun it is grass again.
+      if (vSurface.x > 7.0 && vSurface.x < 8.0) mCol *= mix(vec3(1.0), vec3(1.35, 1.3, 1.15), min(1.0, uSunCol.r * 0.2));
+      mediump float nl = dot(N, uSunDir); if (nl > 0.0) sum += uSunCol * nl * sunAt(vW, N);
+    }
     vec3 mOut = mCol * mGrain * sum * (0.3183 + 0.5 * vSurface.y);
     if (mSpec > 0.0) {
       mediump float mfv = 1.0 - max(dot(N, V), 0.0);
@@ -489,7 +500,7 @@ void main() {
       if (nl > 0.0) shadeFast(E, L, nl, N, V, sa2, sa2InvPi, gV, F0, diff, spec);
     }
   }
-  if (uSunCol.r > 0.0) { mediump float nl = dot(N, uSunDir); if (nl > 0.0) shadeFast(uSunCol, uSunDir, nl, N, V, sa2, sa2InvPi, gV, F0, diff, spec); }
+  if (uSunCol.r > 0.0) { mediump float nl = dot(N, uSunDir); if (nl > 0.0) shadeFast(uSunCol * sunAt(vW, G0), uSunDir, nl, N, V, sa2, sa2InvPi, gV, F0, diff, spec); }
   diff *= crease; spec *= crease;
   mediump float fv = 1.0 - max(dot(N, V), 0.0);
   mediump float bGain = vSurface.x > 5.0 ? 0.58 : 0.32;

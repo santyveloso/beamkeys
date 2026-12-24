@@ -10,6 +10,7 @@ import { getMedia } from './persist';
 import { Walker } from './explore/walker';
 import type { Atlas } from './atlas/atlas';
 import { Show } from './show';
+import { DayClock } from './core/daytime';
 import { pixelsFor, savePass, type Settings } from './settings';
 import { HOUSE, VENUES } from './stages';
 import type { StageId } from './core/types';
@@ -66,6 +67,7 @@ export class Controller {
 
   private applySettings(p?: Settings) {
     const s = ui().settings, e = this.show.engine;
+    (this.show.day ??= new DayClock()).mode = s.time;
     this.sound.setVolume(s.volume);
     this.walker.look = s.look;
     this.setPass(ui().pass);
