@@ -1,8 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import type { Settings } from '../settings';
 import { VENUES } from '../stages';
 import { setSettings, setUi, useUi } from '../store';
 import { useController, useWords } from './context';
+
+const Character = lazy(() => import('./Character'));
 
 const TICKS = 12;
 
@@ -46,6 +48,7 @@ const TIME_ORBIT: readonly [Settings['time'], 'timeOrbitAuto' | 'timeOrbitDawn' 
 
 /** Opened with Escape. The show goes on behind it, so every setting is seen at once. */
 export function Menu() {
+  const [creating, create] = useState(false);
   const ctl = useController(), { t, lang } = useWords(), ref = useRef<HTMLDialogElement>(null);
   const s = useUi((x) => x.settings), mode = useUi((x) => x.mode), sound = useUi((x) => x.sound), bpm = useUi((x) => x.doc.bpm), place = useUi((x) => !!VENUES[x.doc.stage.id].place), stage = useUi((x) => x.doc.stage.id);
   useEffect(() => { ref.current?.showModal(); }, []);
@@ -63,6 +66,7 @@ export function Menu() {
               ? !place && <button type="button" className="prism-act" data-key="E" onClick={() => { close(); ctl.sit(); }}>{t('sitDown')}</button>
               : <button type="button" className="prism-act" data-key="E" onClick={() => { close(); ctl.explore(); }}>{t('walk')}</button>}
             <button type="button" className="prism-act" data-key="M" onClick={() => setUi({ menu: false, map: true })}>{t('map')}</button>
+            <button type="button" className="prism-act" onClick={() => create(true)}>{t('character')}</button>
           </nav>
 
           <nav className="menu-foot">
@@ -111,6 +115,7 @@ export function Menu() {
           </section>
         </div>
       </div>
+      {creating && <Suspense fallback={null}><Character close={() => create(false)} /></Suspense>}
     </dialog>
   );
 }

@@ -41,7 +41,8 @@ All test tools use an invisible, muted Chrome (`tools/browser.mjs`). Never open 
 | Flock of birds simulated on the graphics chip (Bando) | `src/render/flock.ts`; which key does what is in its `update()` |
 | Cloth | `src/core/cloth.ts`, `winch.ts`, `src/render/fabric.ts` |
 | Pendulum block on cables | `src/core/flown.ts` (poses, motors), `Venue.hung`, `World.fly`, `Engine.fly` |
-| People | `src/render/people.ts`, `crowd.ts` |
+| People: assembling and posing | `src/render/model.ts`; crowd in `crowd.ts`; looks in `src/core/wardrobe.ts` |
+| People: the models themselves | `tools/people/` (Blender). `kit.py` models each piece, `pack.py` writes `src/assets/people/*.bin` |
 | Bloom, exposure, colour | `src/render/post.ts` |
 | Render order of a frame | `render()` in `src/render/engine.ts` |
 | Building the scene from the item list | `src/render/world.ts` |
@@ -61,7 +62,7 @@ All test tools use an invisible, muted Chrome (`tools/browser.mjs`). Never open 
 ## Rules
 
 - 60 FPS is part of the product. Measure with `perf.mjs` before and after any change to rendering, with nothing else running.
-- Models, textures and sounds are made by code. Do not add assets or dependencies without asking. Licences go in `CREDITOS.md`.
+- Stages, textures and sounds are made by code. The people come from Blender scripts; never edit their `.bin` files by hand, and a new wardrobe piece needs a model on both bodies (`tests/people.test.ts` checks). Do not add assets or dependencies without asking. Licences go in `CREDITOS.md`.
 - Keep the strobe limit (`src/core/strobe.ts`) and silence by default: no audio context before the user turns sound on.
 - New behaviour in the app gets a check in the matching `tools/e2e-*.mjs`, or in `tests/` when it is pure logic.
 - Work in a branch with its own worktree when someone else may be working: `git worktree add .worktrees/<name> -b <name>`, then `ln -s ../../node_modules .worktrees/<name>/node_modules`. Two agents never write in the same folder.

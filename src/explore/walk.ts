@@ -28,7 +28,10 @@ export function floorAt(list: readonly Obstacle[], x: number, z: number, from: n
 export function slide(list: readonly Obstacle[], x: number, z: number, y: number, b: Bounds): [number, number] {
   for (let pass = 0; pass < 3; pass++) for (const o of list) {
     if (o.top <= y + STEP || o.bottom >= y + EYES + 0.15) continue;
-    const [u, v] = local(o, x, z), nu = Math.min(o.hx, Math.max(-o.hx, u)), nv = Math.min(o.hz, Math.max(-o.hz, v));
+    const [u, v] = local(o, x, z);
+    // Most obstacles are well outside the walking circle, even on a crowded floor.
+    if (Math.abs(u) > o.hx + BODY || Math.abs(v) > o.hz + BODY) continue;
+    const nu = Math.min(o.hx, Math.max(-o.hx, u)), nv = Math.min(o.hz, Math.max(-o.hz, v));
     let du = u - nu, dv = v - nv, d = Math.hypot(du, dv);
     if (d >= BODY) continue;
     if (d < 1e-6) { // Already inside: leave through the nearest side.

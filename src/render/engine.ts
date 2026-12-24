@@ -229,6 +229,7 @@ export class Engine {
     this.field.setBounds(...v.bounds);
     const clear = this.world.access ? [under(this.world.access.flights[0], 1.6)] : [];
     const floor = id + this.crowd.density + clear.join() + JSON.stringify(items.filter((i) => i.kind === 'deck' || i.group === 'towers' || (i.kind === 'speaker' && i.content === 'sub')).map((i) => [i.p, i.s]));
+    this.crowd.stage = v.id;
     this.crowd.sunny = !v.room;
     if (floor !== this.floorKey) this.crowd.build(v.crowd, (x, z, y) => DOORS[v.id].some((d) => Math.hypot(d.x - x, d.z - z) < 1.9) || v.outside?.(x, z) || clear.some((r) => inside(r, x, z)) || this.colliders.insideDeck(items, x, z, 0.75, y));
     this.floorKey = floor;
@@ -337,6 +338,7 @@ export class Engine {
     if (this.crowd.count) this.post.draw(this.crowd.mapMaterial, this.crowd.mapTarget);
     this.crowd.updateDetail(cam);
     this.world.scene?.simulate?.((m, t) => this.post.draw(m, t), this.lightCount);
+    this.crowd.animate(f.time, f.beat, s.uEnergy.value as number);
     this.renderShadows(mixer);
 
     s.uPixel.value = (2 * Math.tan((cam.fov * Math.PI) / 360)) / this.height;
@@ -646,7 +648,9 @@ export class Engine {
     r.setRenderTarget(this.wallView);
     r.setClearColor(0x000000, 1);
     r.clear(true, true, false);
+    this.world.reflectPlayer(cam, true);
     r.render(this.everything, m);
+    this.world.reflectPlayer(cam, false);
     mesh.visible = true; if (this.world.shell) this.world.shell.visible = true; smoke.visible = this.particles.puffDraw.count > 0;
     s.uReflection.value = keep; s.uPlain.value = 0; s.uWall.value = this.wallView.texture;
   }
@@ -683,7 +687,9 @@ export class Engine {
     for (const m of low) m.visible = false;
     const shell = this.world.shell, room = !['arena', 'hall'].includes(this.venue.room?.style ?? '');
     if (shell) shell.visible = room;
+    this.world.reflectPlayer(cam, true);
     r.render(this.everything, m);
+    this.world.reflectPlayer(cam, false);
     if (shell) shell.visible = true;
     for (const m of low) m.visible = true;
     this.crowd.setReflection(false);
