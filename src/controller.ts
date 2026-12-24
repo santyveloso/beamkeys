@@ -193,6 +193,11 @@ export class Controller {
     if (s.menu || s.map) {
       // Everything else belongs to the open window: Tab moves the focus, arrows move the sliders.
       if (e.code === 'Escape' || (e.code === 'KeyM' && s.map)) { e.preventDefault(); if (!e.repeat) setUi({ menu: false, map: false }); return; }
+      // The letters written beside the first buttons of the menu.
+      if (s.menu && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (e.code === 'KeyM') { e.preventDefault(); setUi({ menu: false, map: true }); return; }
+        if (e.code === 'KeyE' && !(s.mode === 'walk' && VENUES[s.doc.stage.id].place)) { e.preventDefault(); setUi({ menu: false }); if (s.mode === 'walk') this.sit(); else this.explore(); return; }
+      }
       // On the map the keys play the whole world.
       if (s.map && !e.metaKey && !e.ctrlKey && !e.altKey && (isPlayable(e.code) || AMBIENCE_KEYS.includes(e.code) || e.code === BLACKOUT_KEY)) { e.preventDefault(); if (!e.repeat) this.show.down(e.code, e.shiftKey && isPlayable(e.code)); }
       return;

@@ -36,7 +36,7 @@ function Key({ code, cap, label, wide }: { code: string; cap: string; label: str
         const d = drag.current;
         if (!d || !editing || !playable) return;
         if (!d.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) { d.on = true; ctl.release(code); }
-        if (d.on) e.currentTarget.style.translate = `${e.clientX - d.x}px ${e.clientY - d.y}px`;
+        if (d.on) { const z = (e.currentTarget as { currentCSSZoom?: number }).currentCSSZoom ?? 1; e.currentTarget.style.translate = `${(e.clientX - d.x) / z}px ${(e.clientY - d.y) / z}px`; }
         e.currentTarget.classList.toggle('dragging', d.on);
       }}
       onPointerUp={(e) => {
