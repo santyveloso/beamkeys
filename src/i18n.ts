@@ -25,6 +25,13 @@ const T = {
   noWebgl: ['Beamkeys needs WebGL 2. Turn on hardware acceleration or try a recent Chrome, Edge, Firefox or Safari.', 'O Beamkeys precisa de WebGL 2. Ativa a aceleração por hardware ou usa um Chrome, Edge, Firefox ou Safari recente.'],
   tooMany: ['Light limit reached (254).', 'Limite de luzes atingido (254).'],
   beam: ['Beam', 'Beam'], spot: ['Spot', 'Spot'], wash: ['Wash', 'Wash'], strobe: ['Strobe', 'Strobe'], blinder: ['Blinder', 'Blinder'], laser: ['Laser', 'Laser'], flame: ['Flame', 'Chama'], co2: ['CO₂', 'CO₂'], spark: ['Sparks', 'Faíscas'], confetti: ['Confetti', 'Confetti'], firework: ['Fireworks', 'Fogo de artifício'], truss: ['Truss', 'Treliça'], screen: ['LED screen', 'Ecrã LED'], deck: ['Deck', 'Estrado'], speaker: ['Speakers', 'Colunas'], barrier: ['Barrier', 'Barreira'], booth: ['DJ booth', 'Cabine DJ'], wall: ['Wall', 'Parede'], leg: ['Leg', 'Perna'],
+  on: ['On', 'On'],
+  timeOrbitAuto: ['Auto', 'Auto'],
+  timeOrbitDawn: ['Dawn', 'Alva'],
+  timeOrbitDusk: ['Dusk', 'Ocaso'],
+  rhythm: ['Rhythm', 'Ritmo'],
+  showMenu: ['Show', 'Espetáculo'],
+  viewMenu: ['View', 'Vista'],
 } as const satisfies Record<string, readonly [string, string]>;
 const GROUPS: Record<string, readonly [string, string]> = {
   ribs: ['Arches', 'Arcos'], 'hourglass-up': ['Hourglass, up', 'Ampulheta, cima'], 'hourglass-down': ['Hourglass, down', 'Ampulheta, baixo'], corners: ['Corners', 'Cantos'], rain: ['Rain', 'Chuva'], 'rain-cross': ['Rain, crossed', 'Chuva cruzada'], walls: ['Walls', 'Paredes'], feet: ['Arch feet', 'Pés dos arcos'], crown: ['Arch tops', 'Topo dos arcos'], 'mirror-ball': ['Mirror ball', 'Bola de espelhos'], 'small-balls': ['Small balls', 'Bolas pequenas'], wings: ['Side wings', 'Asas laterais'], floor: ['Floor', 'Chão'], riser: ['Risers', 'Estrados altos'], ceiling: ['Ceiling', 'Teto'], side: ['Sides', 'Lados'], spots: ['Spots', 'Spots'], washes: ['Washes', 'Washes'], strobes: ['Strobes', 'Strobes'], blinders: ['Blinders', 'Blinders'], lasers: ['Lasers', 'Lasers'],

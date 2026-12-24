@@ -53,8 +53,8 @@ export function StagePanel() {
     <div className="scroll">
       <div className="tools">
         <Segmented label="Gizmo" value={gizmo} onChange={(g) => setUi({ gizmo: g })} options={[['move', t('move')], ['rotate', t('rotate')]]} />
-        <label className="check"><input type="checkbox" checked={symmetry} onChange={(e) => setUi({ symmetry: e.target.checked })} />{t('symmetry')}</label>
-        <label className="check"><input type="checkbox" checked={snap} onChange={(e) => setUi({ snap: e.target.checked })} />{t('snap')}</label>
+        <label className="check"><input type="checkbox" checked={symmetry} onChange={(e) => setUi({ symmetry: e.target.checked })} /><i className="diamond" aria-hidden="true" /><span>{t('symmetry')}</span></label>
+        <label className="check"><input type="checkbox" checked={snap} onChange={(e) => setUi({ snap: e.target.checked })} /><i className="diamond" aria-hidden="true" /><span>{t('snap')}</span></label>
       </div>
       {list.length ? <Properties list={list} /> : <p className="tip">{t('selectHint')}</p>}
       <h2 className="sub">{t('library')}</h2>

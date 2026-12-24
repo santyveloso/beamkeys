@@ -35,6 +35,9 @@ export function WorldMap() {
           <span>{VENUES[id][lang]}{id === here && <small>{t('youAreHere')}</small>}</span>
         </button>
       ))}
+      <svg className="map-frame" viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M 22 48 L 22 22 L 48 22 M 1392 22 L 1418 22 L 1418 48 M 22 852 L 22 878 L 48 878 M 1392 878 L 1418 878 L 1418 852" fill="none" stroke="rgba(158,200,255,0.38)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+      </svg>
       <p>{t('mapHint')}</p>
       <button className="close" onClick={close}>{t('close')} <kbd>M</kbd></button>
     </dialog>

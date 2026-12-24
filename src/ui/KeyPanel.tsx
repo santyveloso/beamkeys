@@ -8,7 +8,8 @@ import { setBinding, useUi } from '../store';
 import { useController, useWords } from './context';
 
 export function Slider({ label, value, min, max, step, unit = '', onChange }: { label: string; value: number; min: number; max: number; step: number; unit?: string; onChange: (v: number) => void }) {
-  return <label className="slider"><span>{label}</span><input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} /><output>{Math.round(value * 100) / 100}{unit}</output></label>;
+  const pct = `${Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100))}%`;
+  return <label className="slider" style={{ '--pct': pct } as React.CSSProperties}><span>{label}</span><input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} /><output>{Math.round(value * 100) / 100}{unit}</output></label>;
 }
 
 function AnimPicker({ value, onPick }: { value?: string; onPick: (id: string) => void }) {
