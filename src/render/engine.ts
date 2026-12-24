@@ -136,6 +136,9 @@ export class Engine {
     this.sky = createSky(this.shared);
     this.world.solids.add(this.sky);
     this.everything.add(this.world.solids, this.volumeScene, this.sprites);
+    this.everything.matrixWorldAutoUpdate = false;
+    this.volumeScene.matrixWorldAutoUpdate = false;
+    this.world.solids.matrixWorldAutoUpdate = false;
   }
 
   /** Detail of the picture. Medium is what the show was tuned for. */
@@ -212,6 +215,7 @@ export class Engine {
       up.uScreenDir.value[i].set(n.x, n.y, n.z, 1);
       up.uScreenUv.value[i].set((r.x + r.z) / 2, (r.y + r.w) / 2, 0, 0);
     });
+    this.everything.updateMatrixWorld(true);
   }
   resetView() { this.post.resetExposure(); }
 
@@ -504,12 +508,14 @@ export class Engine {
     // The dark walls of a hall never show up in the floor; people and confetti are not worth a second pass in a blurred floor, except in the club.
     const crowd = this.crowd.group.visible;
     this.crowd.group.visible = this.small || !!this.venue.lake;
+    if (this.crowd.group.visible) this.crowd.setReflection(true);
     this.particles.paperDraw.mesh.visible = false;
     this.particles.puffDraw.mesh.visible = false;
     const shell = this.world.shell, room = !['arena', 'hall'].includes(this.venue.room?.style ?? '');
     if (shell) shell.visible = room;
     r.render(this.everything, m);
     if (shell) shell.visible = true;
+    this.crowd.setReflection(false);
     this.crowd.group.visible = crowd;
     this.particles.paperDraw.mesh.visible = this.particles.paperDraw.count > 0;
     this.particles.puffDraw.mesh.visible = this.particles.puffDraw.count > 0;

@@ -140,16 +140,19 @@ void main() {
   }
   #ifndef MIRROR
   else if (vSurface.x > 3.0) {
-    // Timber boards from baked seamless tile.
+    // Timber boards from baked grain tile + analytic gaps and bevels so seams stay crisp up close.
     bool top = abs(N.y) > 0.6; vec3 T = vec3(1, 0, 0), B = top ? vec3(0, 0, 1) : vec3(0, 1, 0); vec2 p = vec2(vW.x, top ? vW.z : vW.y);
     if (abs(N.x) > 0.7) { T = vec3(0, 0, 1); p.x = vW.z; }
     vec4 bt = texture(uBoardTex, p * (1.0 / 2.24));
-    float near = 1.0 - smoothstep(4.0, 13.0, dist), id = floor(p.y / 0.14), one = fract(sin(id * 39.3) * 24634.6);
+    float q = p.y / 0.14, id = floor(q), fq = fract(q) - 0.5, f = abs(fq), gap = smoothstep(0.468, 0.488, f);
+    float near = 1.0 - smoothstep(4.0, 13.0, dist), one = fract(sin(id * 39.3) * 24634.6);
+    float sgn = fq < 0.0 ? -1.0 : 1.0;
     vec2 sl = (bt.rg - 0.5) * 2.0;
+    sl.y += (-0.086 * f - 1.6 * smoothstep(0.455, 0.48, f) * (1.0 - smoothstep(0.48, 0.495, f))) * sgn;
     N = normalize(mix(N, normalize(N - T * sl.x - B * sl.y), near));
     float worn = smoothstep(0.42, 0.64, n2.r);
     albedo = mix(vec3(0.07, 0.034, 0.017), vec3(0.17, 0.092, 0.05), bt.b) * (0.65 + 0.6 * one) * mix(1.0, 1.7, worn);
-    crease = mix(1.0, 0.25, bt.a * near);
+    crease = mix(1.0, 0.25, gap * near);
     rough = mix(0.42, 0.75, worn);
   } else {
     // Aged brick courses from baked seamless tiles.
@@ -161,7 +164,7 @@ void main() {
     vec2 sl = (bn.rg - 0.5) * 4.0;
     N = normalize(mix(N, normalize(N - T * sl.x - B * sl.y), near));
     float soot = smoothstep(3.2, 6.0, vW.y + 1.6 * (n2.r - 0.5));
-    float salt = smoothstep(0.58, 0.72, n2.g + 0.05 * (bn.b - 0.5));
+    float salt = smoothstep(0.56, 0.7, texture(uNoise, vec3(p * 0.21, 0.9)).r + 0.05 * bn.b);
     damp = smoothstep(1.5, 0.1, vW.y + 1.8 * (n2.r * 0.7 + n2.b * 0.3 - 0.5));
     albedo = bc.rgb * bc.rgb;
     albedo = mix(albedo, vec3(0.46, 0.43, 0.39), salt * 0.42 * (1.0 - damp)) * (1.0 - 0.62 * soot) * (1.0 - 0.55 * damp) * (0.7 + 0.6 * n2.r);
@@ -217,7 +220,7 @@ void main() {
     float d2 = dot(d, d), inv = inversesqrt(d2 + 1e-4), nl = nd * inv;
     vec3 Ep = uPointColor[i] / (d2 + uPoint[i].w * uPoint[i].w);
     diff += Ep * nl;
-    if (doPointSpec && (rough < 0.72 || metal > 0.05 || max(Ep.r, max(Ep.g, Ep.b)) > 0.08)) {
+    if (doPointSpec && (rough < 0.25 || metal > 0.05 || max(Ep.r, max(Ep.g, Ep.b)) > (rough < 0.6 ? 0.012 : 0.08))) {
       vec3 H = normalize(d * inv + V);
       float nh = max(dot(N, H), 0.0), vh = max(dot(V, H), 0.0), dm = nh * nh * (a2 - 1.0) + 1.0;
       float D = a2InvPi / (dm * dm), f = 1.0 - vh, f2 = f * f;

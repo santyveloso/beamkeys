@@ -2,7 +2,7 @@
 import { createServer } from 'vite';
 import { launch } from './browser.mjs';
 const [prefix, json, w = '1920', h = '1080'] = process.argv.slice(2);
-const server = await createServer({ server: { port: Number(process.env.PORT ?? 5198), host: '127.0.0.1' }, logLevel: 'error' });
+const server = await createServer({ cacheDir: process.cwd() + '/.tmp/vite', server: { port: Number(process.env.PORT ?? 5198), host: '127.0.0.1' }, logLevel: 'error' });
 await server.listen();
 const browser = await launch(['--hide-scrollbars']);
 try {

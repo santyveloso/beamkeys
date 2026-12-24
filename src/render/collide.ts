@@ -58,14 +58,17 @@ export class Colliders {
       if (Math.abs(dx) > 1e-4) best = Math.min(best, ((dx > 0 ? r.half : -r.half) - x) / dx);
       if (Math.abs(dz) > 1e-4) best = Math.min(best, ((dz > 0 ? r.front : r.back) - z) / dz);
     }
-    for (const b of this.boxes) {
+    for (let i = 0; i < this.boxes.length; i++) {
+      const b = this.boxes[i];
       const o = this.o.set(x, y, z).sub(b.c).applyQuaternion(b.inv), d = this.d.set(dx, dy, dz).applyQuaternion(b.inv);
       let t0 = 0, t1 = best;
-      for (const a of ['x', 'y', 'z'] as const) {
-        if (Math.abs(d[a]) < 1e-6) { if (Math.abs(o[a]) > b.h[a]) t0 = 1e9; continue; }
-        const p = (-b.h[a] - o[a]) / d[a], q = (b.h[a] - o[a]) / d[a];
-        t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q));
-      }
+      const hx = b.h.x, hy = b.h.y, hz = b.h.z;
+      if (Math.abs(d.x) < 1e-6) { if (Math.abs(o.x) > hx) continue; }
+      else { const p = (-hx - o.x) / d.x, q = (hx - o.x) / d.x; t0 = Math.max(t0, p < q ? p : q); t1 = Math.min(t1, p > q ? p : q); if (t0 >= t1) continue; }
+      if (Math.abs(d.y) < 1e-6) { if (Math.abs(o.y) > hy) continue; }
+      else { const p = (-hy - o.y) / d.y, q = (hy - o.y) / d.y; t0 = Math.max(t0, p < q ? p : q); t1 = Math.min(t1, p > q ? p : q); if (t0 >= t1) continue; }
+      if (Math.abs(d.z) < 1e-6) { if (Math.abs(o.z) > hz) continue; }
+      else { const p = (-hz - o.z) / d.z, q = (hz - o.z) / d.z; t0 = Math.max(t0, p < q ? p : q); t1 = Math.min(t1, p > q ? p : q); }
       // Ignore the box the light is standing in or bolted to.
       if (t0 < t1 && t0 > 0.35) best = Math.min(best, t0 + 0.25);
     }

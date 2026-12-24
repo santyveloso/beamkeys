@@ -5,7 +5,7 @@ import { AGX_GLSL, FULLSCREEN_VERT } from './glsl';
 /** HDR colour in 4 bytes instead of 8: half the memory traffic. No alpha. */
 export const PACKED = { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, internalFormat: 'R11F_G11F_B10F' } as const;
 const HDR = { type: THREE.HalfFloatType, depthBuffer: false } as const;
-const LEVELS = 7;
+const LEVELS = 5;
 const pass = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>, blend = false) =>
   new THREE.ShaderMaterial({ vertexShader: FULLSCREEN_VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false, ...(blend ? { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor } : {}) });
 
@@ -84,7 +84,7 @@ export class Post {
       vec2 c = vUv - 0.5; float r2 = dot(c * vec2(1.0, 0.75), c * vec2(1.0, 0.75));
       // A trace of lateral colour fringing towards the corners.
       vec2 ca = c * r2 * 0.0045;
-      vec3 col = vec3(texture2D(uScene, vUv + ca).r, texture2D(uScene, vUv).g, texture2D(uScene, vUv - ca).b);
+      vec3 col = r2 > 0.04 ? vec3(texture2D(uScene, vUv + ca).r, texture2D(uScene, vUv).g, texture2D(uScene, vUv - ca).b) : texture2D(uScene, vUv).rgb;
       col = min(col, vec3(80.0)) + texture2D(uBloom, vUv).rgb * 0.055 + texture2D(uWide, vUv).rgb * 0.05;
       col *= texture2D(uExposure, vec2(0.5)).r * (1.0 - 0.9 * r2);
       col = agx(col);
@@ -93,8 +93,15 @@ export class Post {
     }`, { uScene: { value: null }, uBloom: { value: null }, uWide: { value: null }, uExposure: { value: null }, uSize: { value: new THREE.Vector2() }, uTime: { value: 0 }, uSelect: { value: 0 } });
 
   constructor(private r: THREE.WebGLRenderer) {
-    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+    // Single fullscreen triangle: avoids diagonal quad overdraw and skips per-pass matrix updates.
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
+    this.quad = new THREE.Mesh(g);
     this.quad.frustumCulled = false;
+    this.quad.matrixAutoUpdate = false;
+    this.cam.matrixAutoUpdate = false;
+    this.scene.matrixWorldAutoUpdate = false;
     this.scene.add(this.quad);
   }
   resize(w: number, h: number) {

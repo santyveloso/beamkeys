@@ -33,48 +33,49 @@ export class LightField {
     this.fill.fill(0);
     this.cells.fill(255);
     this.overflow = 0;
-    const d = this.data, B = this.bounds, ch = 1 / B.w;
+    const d = this.data, cells = this.cells, fill = this.fill, bx = this.bounds.x, by = this.bounds.y, bz = this.bounds.z, bw = this.bounds.w, ch = 1 / bw;
     for (let i = 0; i < count; i++) {
       const o = i * 16;
       if (Math.max(d[o + 8], d[o + 9], d[o + 10]) < 0.5) continue;
-      const len = d[o + 7], x0 = d[o], y0 = d[o + 1], z0 = d[o + 2], dx = d[o + 4] * len, dy = d[o + 5] * len, dz = d[o + 6] * len;
-      const rad = (t: number) => (t * len + d[o + 11]) * d[o + 3];
+      const len = d[o + 7], x0 = d[o], y0 = d[o + 1], z0 = d[o + 2], k = d[o + 3], zTip = d[o + 11];
+      const dx = d[o + 4] * len, dy = d[o + 5] * len, dz = d[o + 6] * len, R = (len + zTip) * k;
       for (let s = 0; s < SLABS; s++) {
         // Part of the beam inside this height slab, widened by the beam's own radius.
         const lo = s === 0 ? -1e3 : s * SLAB_HEIGHT, hi = s === SLABS - 1 ? 1e3 : (s + 1) * SLAB_HEIGHT;
         let ta = 0, tb = 1;
-        const R = rad(1);
         if (Math.abs(dy) > 1e-4) {
           const a = (lo - R - y0) / dy, b = (hi + R - y0) / dy;
-          ta = Math.max(0, Math.min(a, b));
-          tb = Math.min(1, Math.max(a, b));
+          ta = Math.max(0, a < b ? a : b);
+          tb = Math.min(1, a > b ? a : b);
         } else if (y0 < lo - R || y0 > hi + R) continue;
         if (ta >= tb) continue;
         // Second pass with the radius the beam really has here: tighter cells, fewer lights per pixel.
-        const r = rad(tb);
+        const r = (tb * len + zTip) * k;
         if (Math.abs(dy) > 1e-4) {
           const a = (lo - r - y0) / dy, b = (hi + r - y0) / dy;
-          ta = Math.max(ta, Math.min(a, b));
-          tb = Math.min(tb, Math.max(a, b));
+          ta = Math.max(ta, a < b ? a : b);
+          tb = Math.min(tb, a > b ? a : b);
           if (ta >= tb) continue;
         }
-        const za = z0 + dz * ta, zb = z0 + dz * tb;
-        const j0 = Math.max(0, Math.floor((Math.min(za, zb) - r - B.y) * B.w)), j1 = Math.min(GRID - 1, Math.floor((Math.max(za, zb) + r - B.y) * B.w));
+        const za = z0 + dz * ta, zb = z0 + dz * tb, zMin = za < zb ? za : zb, zMax = za > zb ? za : zb;
+        const j0 = Math.max(0, Math.floor((zMin - r - by) * bw)), j1 = Math.min(GRID - 1, Math.floor((zMax + r - by) * bw));
+        const slabBase = s * GRID;
         for (let j = j0; j <= j1; j++) {
           let ua = ta, ub = tb;
           if (Math.abs(dz) > 1e-4) {
-            const zl = B.y + j * ch - r, zh = zl + ch + 2 * r, a = (zl - z0) / dz, b = (zh - z0) / dz;
-            ua = Math.max(ta, Math.min(a, b));
-            ub = Math.min(tb, Math.max(a, b));
+            const zl = by + j * ch - r, zh = zl + ch + 2 * r, a = (zl - z0) / dz, b = (zh - z0) / dz;
+            ua = Math.max(ta, a < b ? a : b);
+            ub = Math.min(tb, a > b ? a : b);
             if (ua > ub) continue;
           }
-          const xa = x0 + dx * ua, xb = x0 + dx * ub, rr = rad(ub);
-          const i0 = Math.max(0, Math.floor((Math.min(xa, xb) - rr - B.x) * B.z)), i1 = Math.min(GRID - 1, Math.floor((Math.max(xa, xb) + rr - B.x) * B.z));
+          const xa = x0 + dx * ua, xb = x0 + dx * ub, xMin = xa < xb ? xa : xb, xMax = xa > xb ? xa : xb, rr = (ub * len + zTip) * k;
+          const i0 = Math.max(0, Math.floor((xMin - rr - bx) * bz)), i1 = Math.min(GRID - 1, Math.floor((xMax + rr - bx) * bz));
+          const rowBase = (slabBase + j) * GRID;
           for (let c = i0; c <= i1; c++) {
-            const cell = (s * GRID + j) * GRID + c, n = this.fill[cell];
+            const cell = rowBase + c, n = fill[cell];
             if (n >= PER_CELL) { this.overflow++; continue; }
-            this.cells[cell * PER_CELL + n] = i;
-            this.fill[cell] = n + 1;
+            cells[cell * PER_CELL + n] = i;
+            fill[cell] = n + 1;
           }
         }
       }

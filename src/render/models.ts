@@ -11,14 +11,14 @@ export function headBase() {
   const m = new ModelBuilder();
   m.box(0.42, 0.13, 0.34, F.black, [0, -0.12, 0]).box(0.34, 0.03, 0.28, F.plastic, [0, -0.2, 0]);
   for (const x of [-0.13, 0.13]) {
-    m.add(new THREE.TorusGeometry(0.036, 0.013, 6, 12), F.steel, [x, 0.0, 0], [0, Math.PI / 2, 0]).box(0.035, 0.06, 0.05, F.steel, [x, -0.05, 0]);
+    m.add(new THREE.TorusGeometry(0.036, 0.013, 5, 8), F.steel, [x, 0.0, 0], [0, Math.PI / 2, 0]).box(0.035, 0.06, 0.05, F.steel, [x, -0.05, 0]);
     m.box(0.02, 0.035, 0.2, F.rubber, [x * 1.72, -0.12, 0]);
   }
   for (let i = 0; i < 6; i++) m.box(0.16, 0.006, 0.006, F.rubber, [0, -0.085 - i * 0.013, 0.172], undefined, 0);
   m.box(0.09, 0.035, 0.005, { c: [0.01, 0.05, 0.08], rough: 0.2, metal: 0 }, [-0.13, -0.12, 0.173], undefined, 0);
   // Power cable looping back up to the truss.
   const loop = new THREE.CatmullRomCurve3([[0.12, -0.13, -0.17], [0.2, -0.2, -0.26], [0.3, -0.08, -0.22], [0.34, 0.06, -0.05]].map((p) => new THREE.Vector3(...(p as [number, number, number]))));
-  return m.add(new THREE.TubeGeometry(loop, 10, 0.009, 5), F.rubber).build();
+  return m.add(new THREE.TubeGeometry(loop, 6, 0.009, 4), F.rubber).build();
 }
 
 /** The U-shaped yoke; pans around local Y. */
@@ -36,18 +36,18 @@ export function headYoke() {
 /** Tilting head. The lens looks along local +Z; the origin is on the tilt axis. */
 export function headBody(wash: boolean) {
   const m = new ModelBuilder(), r = wash ? 0.185 : 0.14, z = LENS_AHEAD;
-  m.lathe([[0.001, -0.24], [0.09, -0.235], [0.135, -0.18], [0.155, -0.05], [r + 0.006, 0.12], [r + 0.012, z - 0.06]], F.black);
-  m.lathe([[r + 0.012, z - 0.06], [r + 0.03, z - 0.055], [r + 0.03, z - 0.004], [r + 0.012, z + 0.004], [r - 0.002, z - 0.004], [r - 0.008, z - 0.05]], F.darkAlu, 28);
-  for (let i = 0; i < 9; i++) m.lathe([[0.15, -0.16 + i * 0.022], [0.164, -0.157 + i * 0.022], [0.15, -0.151 + i * 0.022]], F.plastic, 16);
-  for (const s of [-1, 1]) m.add(new THREE.CylinderGeometry(0.06, 0.06, 0.06, 12), F.steel, [s * 0.17, 0, 0], [0, 0, Math.PI / 2]);
+  m.lathe([[0.001, -0.24], [0.09, -0.235], [0.135, -0.18], [0.155, -0.05], [r + 0.006, 0.12], [r + 0.012, z - 0.06]], F.black, 16);
+  m.lathe([[r + 0.012, z - 0.06], [r + 0.03, z - 0.055], [r + 0.03, z - 0.004], [r + 0.012, z + 0.004], [r - 0.002, z - 0.004], [r - 0.008, z - 0.05]], F.darkAlu, 18);
+  for (let i = 0; i < 5; i++) m.lathe([[0.15, -0.15 + i * 0.04], [0.164, -0.146 + i * 0.04], [0.15, -0.138 + i * 0.04]], F.plastic, 12);
+  for (const s of [-1, 1]) m.add(new THREE.CylinderGeometry(0.06, 0.06, 0.06, 10), F.steel, [s * 0.17, 0, 0], [0, 0, Math.PI / 2]);
   if (wash) {
     // A cluster of 19 small lenses.
-    m.add(new THREE.CircleGeometry(r - 0.004, 28), F.plastic, [0, 0, z - 0.035]);
-    const cell = (x: number, y: number) => m.add(new THREE.SphereGeometry(0.031, 10, 5, 0, Math.PI * 2, 0, 1.2), F.glass, [x, y, z - 0.045], [Math.PI / 2, 0, 0]);
+    m.add(new THREE.CircleGeometry(r - 0.004, 18), F.plastic, [0, 0, z - 0.035]);
+    const cell = (x: number, y: number) => m.add(new THREE.SphereGeometry(0.031, 6, 3, 0, Math.PI * 2, 0, 1.2), F.glass, [x, y, z - 0.045], [Math.PI / 2, 0, 0]);
     cell(0, 0);
     for (let i = 0; i < 6; i++) cell(Math.cos((i * Math.PI) / 3) * 0.07, Math.sin((i * Math.PI) / 3) * 0.07);
     for (let i = 0; i < 12; i++) cell(Math.cos((i * Math.PI) / 6 + 0.26) * 0.137, Math.sin((i * Math.PI) / 6 + 0.26) * 0.137);
-  } else m.add(new THREE.SphereGeometry(0.36, 24, 5, 0, Math.PI * 2, 0, Math.asin((r - 0.008) / 0.36)), F.glass, [0, 0, z - 0.39], [Math.PI / 2, 0, 0]);
+  } else m.add(new THREE.SphereGeometry(0.36, 16, 4, 0, Math.PI * 2, 0, Math.asin((r - 0.008) / 0.36)), F.glass, [0, 0, z - 0.39], [Math.PI / 2, 0, 0]);
   return m.build();
 }
 
