@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import { ANIMATIONS, ANIM_BY_ID } from '../src/core/animations';
 import { route } from '../src/atlas/land';
 import { AMBIENCE_KEYS, DROP_KEY, PLAY_KEYS, defaultKeyMap, defaultLayer } from '../src/core/keymap';
@@ -15,7 +16,7 @@ import { itemBox } from '../src/render/collide';
 import { STAGE_IDS, VENUES } from '../src/stages';
 import { accessOf, openBarriers, ropeOf, stepsOf } from '../src/stages/vip';
 import { DAY_SECONDS, DayClock, phaseOf } from '../src/core/daytime';
-import { Flown, HANGS } from '../src/core/flown';
+import { Flown, HANGS, PULL, REACH, TOP_SPEED } from '../src/core/flown';
 import { cleanSettings, DEFAULTS } from '../src/settings';
 import { DOORS, arrival, inDoor } from '../src/stages/doors';
 
@@ -194,14 +195,36 @@ describe('settings', () => {
 });
 
 describe('the hanging block', () => {
-  it('reaches every pose, swings past it and never jumps, even on slow frames', () => {
+  const at = (f: Flown) => f.now.map((v, i) => v * REACH[i]);
+  it('moves like many tonnes: slow, gentle at both ends, and it stops on the mark', () => {
     for (const dt of [1 / 60, 0.2]) for (const pose of ['left', 'level', 'right', 'front', 'low'] as const) {
-      const f = new Flown(); f.settle(pose === 'left' ? 'right' : 'left'); const from = [...f.now], want = HANGS[pose]; let past = false, last = [...f.now];
-      for (let t = 0; t < 14; t += dt) { f.update(dt, pose, 0); f.now.forEach((v, i) => { if (dt < 0.1) expect(Math.abs(v - last[i])).toBeLessThan(i < 3 ? 0.02 : 0.08); if ((want[i] - v) * (want[i] - from[i]) < -1e-4) past = true; }); last = [...f.now]; }
-      f.now.forEach((v, i) => expect(v).toBeCloseTo(want[i], 2)); expect(past).toBe(true);
+      const f = new Flown(); f.settle(pose === 'left' ? 'right' : 'left'); let last = at(f), v = 0, arrived = 0;
+      for (let t = dt; t < 60; t += dt) { f.update(dt, pose); const p = at(f), now = Math.hypot(...p.map((x, i) => x - last[i])) / dt; expect(now).toBeLessThan(TOP_SPEED * 1.02); if (dt < 0.1) expect(Math.abs(now - v)).toBeLessThan(PULL * dt * 1.6); v = now; last = p; if (!arrived && Math.hypot(...p.map((x, i) => x - HANGS[pose][i] * REACH[i])) < 0.05) arrived = t; }
+      f.now.forEach((x, i) => expect(x).toBeCloseTo(HANGS[pose][i], 3)); expect(arrived).toBeGreaterThan(8); expect(arrived).toBeLessThan(28);
     }
   });
-  it('changes by itself every four bars', () => { const f = new Flown(); for (let i = 0; i < 900; i++) f.update(1 / 60, 'auto', 33); expect(f.now[2]).toBeCloseTo(HANGS.right[2], 2); });
+  it('sways a little on its cables after the motors stop, then calms down', () => {
+    const f = new Flown(); let most = 0; for (let i = 0; i < 60 * 24; i++) { f.update(1 / 60, 'right'); most = Math.max(most, Math.hypot(...f.sway)); }
+    expect(most).toBeGreaterThan(0.04); expect(most).toBeLessThan(0.3); for (let i = 0; i < 60 * 90; i++) f.update(1 / 60, 'right'); expect(Math.hypot(...f.sway)).toBeLessThan(0.005);
+  });
+  it('by itself it keeps moving, slowly and without a single stop or jerk, and stays high', () => {
+    const f = new Flown(); let last = at(f), v = 0, still = 0, left = 0, right = 0, low = 99;
+    for (let t = 0; t < 600; t += 1 / 60) {
+      f.update(1 / 60, 'auto'); const p = at(f), now = Math.hypot(...p.map((x, i) => x - last[i])) * 60; expect(now).toBeLessThan(0.35); expect(Math.abs(now - v)).toBeLessThan(0.003); if (t > 5 && now < 0.01) still++; v = now; last = p; left = Math.max(left, f.now[2]); right = Math.min(right, f.now[2]);
+      if (Math.round(t * 60) % 30 === 0) for (const x of [-12, 12]) for (const y of [-3.65]) for (const z of [-2.7, 2.7]) low = Math.min(low, new THREE.Vector3(x, y, z).applyEuler(new THREE.Euler(f.now[0], f.now[1], f.now[2])).y + 15.2 + f.now[3]);
+    }
+    expect(still).toBe(0); expect(left).toBeGreaterThan(0.3); expect(right).toBeLessThan(-0.3); expect(low).toBeGreaterThan(6);
+  });
+  it('never comes closer than six and a half metres to the floor, lamps included', () => {
+    for (const h of Object.values(HANGS)) for (const x of [-12, 12]) for (const y of [-3.65, 2.7]) for (const z of [-2.7, 2.7]) expect(new THREE.Vector3(x, y, z).applyEuler(new THREE.Euler(h[0], h[1], h[2])).y + 15.2 + h[3]).toBeGreaterThan(6.5);
+  });
+  it('a show saved before the block was raised is put back together', () => {
+    const now = VENUES.monolith.build(), old = { ...newDoc('monolith'), stage: { id: 'monolith', items: now.items.filter((i) => i.group !== 'face').map((i) => ({ ...i, p: [i.p[0], i.p[1] - 3.8, i.p[2]], ...(i.id === 'belly-3' ? { color: '#ff0000' } : {}) })) } };
+    old.stage.items.push({ ...old.stage.items.find((i) => i.id === 'belly-1')!, id: 'extra' });
+    const d = parseDoc(old)!; for (const i of now.items) expect(d.stage.items.find((x) => x.id === i.id)!.p).toEqual(i.p);
+    expect(d.stage.items.find((i) => i.id === 'belly-3')!.color).toBe('#ff0000'); expect(d.stage.items.find((i) => i.id === 'extra')!.p[1]).toBeCloseTo(now.items.find((i) => i.id === 'belly-1')!.p[1], 5);
+    d.stage.items[5].p = [1, 2, 3]; expect(parseDoc(JSON.parse(JSON.stringify(d)))!.stage.items[5].p).toEqual([1, 2, 3]);
+  });
 });
 
 describe('day and night', () => {

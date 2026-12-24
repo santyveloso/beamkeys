@@ -282,7 +282,7 @@ export class World {
     bake(by('wall', 'grid'), cube, casterLit, (i) => i.s);
     bake(by('wall').filter((i) => i.content !== 'grid'), shape('concrete', () => M.panel({ c: 0.16, rough: 6.85, metal: 0 })), casterLit, (i) => i.s);
     bake(by('booth'), shape('booth', M.booth), casterLit, (i) => [i.s[0], 1, 1]);
-    bake(by('screen'), shape('housing', () => M.panel({ c: 0.02, rough: 0.6, metal: 0.3 })), casterLit, (i) => [i.s[0] + 0.05, i.s[1] + 0.05, i.s[2]]);
+    for (const on of [false, true]) bake(by('screen').filter((i) => flies(i) === on), shape('housing', () => M.panel({ c: 0.02, rough: 0.6, metal: 0.3 })), on ? hungCast : casterLit, (i) => [i.s[0] + 0.05, i.s[1] + 0.05, i.s[2]]);
     for (const i of by('screen')) {
       const material = createScreenMaterial(this.shared), mesh = new THREE.Mesh(shape('plane', () => new THREE.PlaneGeometry(1, 1)), material);
       quatOf(i.r, mesh.quaternion);
@@ -296,7 +296,7 @@ export class World {
         const src = tex.image as { videoWidth?: number; videoHeight?: number; width: number; height: number }, a = (src.videoWidth || src.width) / (src.videoHeight || src.height) / (i.s[0] / i.s[1]);
         material.uniforms.uMediaFit.value.set(Math.min(1, 1 / a), Math.min(1, a));
         material.uniforms.uMedia.value = tex; material.uniforms.uUseMedia.value = 1; }
-      this.root.add(mesh);
+      (hung && flies(i) ? hung.solid : this.root).add(mesh);
       this.screens.push({ item: i, mesh, material });
     }
     this.mapScreens();
@@ -353,7 +353,7 @@ export class World {
     this.hooks = h.hooks.map((k) => ({ on: new THREE.Vector3(...k.on), top: new THREE.Vector3(...k.top) }));
     for (const k of this.hooks) { rootLit.push(piece(drum, m.makeTranslation(k.top))); hungLit.push(piece(clamp, m.makeTranslation(k.on))); }
     const thin = shape('groove', () => new ModelBuilder().tube([0, 0, 0], [0, 1, 0], 0.02, { c: 0.16, rough: 0.5, metal: 0.3 }, 4).build());
-    for (const [a, b] of h.lines?.() ?? []) { const A = new THREE.Vector3(...a), D = new THREE.Vector3(...b).sub(A), len = D.length(); hungLit.push(piece(thin, m.compose(A, q.setFromUnitVectors(up, D.divideScalar(len)), new THREE.Vector3(1, len, 1)))); }
+    for (const [a, b, r = 0.02] of h.lines?.() ?? []) { const A = new THREE.Vector3(...a), D = new THREE.Vector3(...b).sub(A), len = D.length(); hungLit.push(piece(thin, m.compose(A, q.setFromUnitVectors(up, D.divideScalar(len)), new THREE.Vector3(r / 0.02, len, r / 0.02)))); }
     const cables = this.instanced(rope, this.hooks.length, this.glowing);
     (cables.geometry.getAttribute('iEmit') as THREE.InstancedBufferAttribute).array.set(this.hooks.flatMap(() => [0.16, 0.2, 0.26]));
     return { solid, cast, by: new THREE.Matrix4(), turn: new THREE.Quaternion(), cables, lamps: [] };
@@ -612,6 +612,9 @@ export class World {
       const h = this.heads[hi], i = h.light, cp = Math.cos(mixer.pitch[i]);
       d.set(Math.sin(mixer.yaw[i]) * cp, Math.sin(mixer.pitch[i]), Math.cos(mixer.yaw[i]) * cp);
       const o = i * 3;
+      // A lamp bolted to the hanging body cannot look through it: the head stops just before the face.
+      if (h.flies && d.applyQuaternion(h.inv).y > -0.1) { d.y = 0; if (d.lengthSq() < 1e-6) d.z = 1; d.normalize().multiplyScalar(0.995).setY(-0.1); }
+      if (h.flies) d.applyQuaternion(h.mount);
       this.lensDir[o] = d.x; this.lensDir[o + 1] = d.y; this.lensDir[o + 2] = d.z;
       // Motor angles: pan around the mount, tilt from straight down. Of the two solutions, take the nearer pan.
       d.applyQuaternion(h.inv);

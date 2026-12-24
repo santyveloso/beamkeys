@@ -105,7 +105,7 @@ export class Engine {
   /** How the hanging body is asked to hang, and whether it must stay exactly where the editor draws it. */
   flown: Pose = 'left'; flownStill = false;
   private flying = new Flown();
-  private flownAt = [9, 9, 9, 9];
+  private flownAt = [9, 9, 9, 9, 9, 9];
   private lastBeat = 0;
   private floorNormal = new THREE.Vector3();
   private floorPoint = new THREE.Vector3();
@@ -423,8 +423,16 @@ export class Engine {
       }
       // The cone ends square to its axis, so on the ground a slanted one must run on until its far edge lands too.
       let lit = this.lengths[i];
+      // A lamp turned to the wall right beside it would leave a stub of light in the air.
+      const near = this.venue.hung ? Math.min(1, Math.max(0, lit - 1.8)) : 1;
+      if (near === 0) continue;
       if (dy < -0.05 && y + dy * lit < 0.05) lit += Math.min(6, (lit * k + opt.lens) * Math.sqrt(1 - dy * dy) / -dy);
-      F.set(n++, x, y, z, dx, dy, dz, k, opt.lens / k, lit, r * power, g * power, b * power, opt.soft, this.gobos[i], time * 0.5 * (i % 2 ? 1 : -1), this.shadowLights.indexOf(i));
+      // The same on walls and ceiling, or the beam would seem to stop in mid-air in front of them. What runs past is behind the wall.
+      if (room && this.venue.hung) {
+        const hx = Math.abs(x + dx * lit), hy = y + dy * lit, hz = z + dz * lit, c = hx > room.half - 0.1 ? Math.abs(dx) : hz > room.front - 0.1 || hz < room.back + 0.1 ? Math.abs(dz) : hy > room.height - 0.1 ? dy : 0;
+        if (c > 0.02) lit += 0.3 + Math.min(8, (lit * k + opt.lens) * Math.sqrt(1 - c * c) / c);
+      }
+      F.set(n++, x, y, z, dx, dy, dz, k, opt.lens / k, lit, r * power * near, g * power * near, b * power * near, opt.soft, this.gobos[i], time * 0.5 * (i % 2 ? 1 : -1), this.shadowLights.indexOf(i));
     }
     F.build(n);
     (this.beams.geometry as THREE.InstancedBufferGeometry).instanceCount = n;
@@ -521,12 +529,17 @@ export class Engine {
   /** Swings the hanging body and everything bolted to it. */
   private fly(f: FrameInput) {
     const h = this.venue.hung; if (!h) return;
-    if (this.flownStill) this.flying.settle(); else this.flying.update(f.dt, this.flown, f.beat);
-    const n = this.flying.now;
-    if (n.every((v, i) => Math.abs(v - this.flownAt[i]) < 0.0002)) return;
-    this.flownAt = [...n];
+    if (this.flownStill) this.flying.settle(); else this.flying.update(f.dt, this.flown);
+    const n = [...this.flying.now, ...this.flying.sway];
+    if (n.every((v, i) => Math.abs(v - this.flownAt[i]) < 0.00002)) return;
+    this.flownAt = n;
     const L = HANGS.left, was = new THREE.Quaternion().setFromEuler(new THREE.Euler(L[0], L[1], L[2])), turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(n[0], n[1], n[2])).multiply(was.invert()), at = new THREE.Vector3(...h.at);
-    const by = new THREE.Matrix4().compose(at.clone().add(this._v0.set(0, n[3], 0)).sub(at.clone().applyQuaternion(turn)), turn, new THREE.Vector3(1, 1, 1));
+    const by = new THREE.Matrix4().compose(at.clone().add(this._v0.set(n[4], n[3], n[5])).sub(at.clone().applyQuaternion(turn)), turn, new THREE.Vector3(1, 1, 1));
+    this.world.screens.slice(0, MAX_SCREENS).forEach(({ item, mesh }, i) => {
+      if (!h.groups.includes(item.group)) return;
+      const p = this._v0.set(...item.p).applyMatrix4(by), pos = this.shared.uScreenPos.value[i], dir = this.shared.uScreenDir.value[i]; pos.set(p.x, p.y, p.z, pos.w);
+      p.set(0, 0, 1).applyQuaternion(mesh.quaternion).applyQuaternion(turn); dir.set(p.x, p.y, p.z, dir.w);
+    });
     this.world.fly(by, turn); this.colliders.move(by, turn); this.lastAim.fill(99);
   }
   /** Sky, sun and their light for this frame. */

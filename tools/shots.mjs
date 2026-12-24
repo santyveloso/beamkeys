@@ -18,7 +18,7 @@ try {
     const info = await page.evaluate((s) => {
       const { lab } = window; lab.show.allUp(); lab.cam(s.cam ?? 'crowd'); if (s.amb !== undefined) lab.show.ambience = s.amb; if (s.clock !== undefined) lab.show.engine.sunClock = s.clock;
       if (s.pos) { lab.show.engine.rig.manual = true; const c = lab.show.engine.rig.camera; c.position.set(...s.pos); c.fov = s.fov ?? 40; c.lookAt(...s.look); c.updateProjectionMatrix(); } else lab.show.engine.rig.manual = false;
-      lab.run(1.2); if (s.flown) lab.show.engine.flown = s.flown; if (s.hour !== undefined) lab.show.engine.hour = s.hour; lab.keys(s.keys ?? []); lab.run(s.t ?? 2); lab.finish();
+      lab.run(1.2); if (s.flown) { lab.show.engine.flown = s.flown; if (!s.moving) lab.show.engine.flying.settle(s.flown); } if (s.hour !== undefined) lab.show.engine.hour = s.hour; lab.keys(s.keys ?? []); lab.run(s.t ?? 2); lab.finish();
       const e = lab.show.engine; return { calls: e.renderer.info.render.calls, tris: e.renderer.info.render.triangles, crowd: e.crowd.count, lights: lab.show.mixer.lights.length, overflow: e.field.overflow };
     }, s);
     // The buffer is read in the same task as the draw, so it is never blank.

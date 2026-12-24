@@ -36,6 +36,8 @@ export type StageId = 'festival' | 'arena' | 'club' | 'loops' | 'lattice' | 'str
 
 export interface Stage {
   id: StageId;
+  /** Grows when the built-in layout moves, so a saved copy knows it is behind. */
+  rev?: number;
   items: Item[];
 }
 

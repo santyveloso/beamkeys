@@ -1,7 +1,7 @@
 /** Saving: one JSON document in the browser, and the same document as a file. Media files live in IndexedDB. */
 import { ANIM_BY_ID } from './core/animations';
 import { defaultKeyMap } from './core/keymap';
-import { FIXTURE_KINDS, SFX_KINDS, type Item, type KeyMap, type Layer, type ShowDoc, type Take } from './core/types';
+import { FIXTURE_KINDS, SFX_KINDS, type Item, type KeyMap, type Layer, type ShowDoc, type Stage, type Take } from './core/types';
 import { STAGE_IDS, VENUES } from './stages';
 import type { StageId } from './core/types';
 
@@ -38,6 +38,19 @@ function readItem(v: unknown, used: Set<string>): Item | null {
   return it;
 }
 
+/** A copy saved before the built-in layout moved would leave its parts hanging in the air: the original pieces take their new places, copies made of them move along, and kinds of piece it never had are added. */
+function catchUp(id: StageId, items: Item[], rev: number): Stage {
+  const now = VENUES[id].build();
+  if ((now.rev ?? 0) <= rev) return { id, items, ...(now.rev ? { rev: now.rev } : {}) };
+  const own = new Map(now.items.map((i) => [i.id, i])), hung = VENUES[id].hung, was = items.find((i) => i.group === hung?.groups[0]), is = was && own.get(was.id), by = was && is ? is.p.map((v, k) => v - was.p[k]) : [0, 0, 0];
+  const known = new Set(items.map((i) => i.group)), added = now.items.filter((i) => !known.has(i.group));
+  return { id, rev: now.rev, items: [...items.map((i) => {
+    const o = own.get(i.id);
+    if (o && o.kind === i.kind) return { ...i, p: o.p, r: o.r, s: o.s, ...(o.aim ? { aim: o.aim } : {}) };
+    return hung?.groups.includes(i.group) ? { ...i, p: i.p.map((v, k) => v + by[k]) as Item['p'] } : i;
+  }), ...added] };
+}
+
 /** Accepts only what the app understands, so a damaged or edited file can never break it. */
 export function parseDoc(raw: unknown): ShowDoc | null {
   const o = obj(raw), st = obj(o?.stage);
@@ -52,7 +65,7 @@ export function parseDoc(raw: unknown): ShowDoc | null {
     const events = q.events.slice(0, 4000).map(obj).filter((e) => e && typeof e.code === 'string' && typeof e.down === 'boolean' && num(e.at, 0, length) !== null).map((e) => ({ at: e!.at as number, code: e!.code as string, down: e!.down as boolean }));
     takes.push({ id: q.id, name: typeof q.name === 'string' ? q.name.slice(0, 40) : 'Loop', length, events, muted: q.muted === true });
   }
-  return { version: 1, stage: { id: st.id as StageId, items }, keys, takes, bpm: num(o.bpm, 60, 200) ?? 126 };
+  return { version: 1, stage: catchUp(st.id as StageId, items, num(st.rev, 0, 999) ?? 0), keys, takes, bpm: num(o.bpm, 60, 200) ?? 126 };
 }
 
 export function loadLocal(): ShowDoc | null {
