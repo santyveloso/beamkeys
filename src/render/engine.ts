@@ -324,6 +324,7 @@ export class Engine {
     if (s.uScreenCount.value > 0) this.post.draw(this.visuals.material, this.visuals.target);
     if (this.crowd.count) this.post.draw(this.crowd.mapMaterial, this.crowd.mapTarget);
     this.crowd.updateDetail(cam);
+    this.crowd.animate(f.time, f.beat, s.uEnergy.value as number);
     this.renderShadows(mixer);
 
     s.uPixel.value = (2 * Math.tan((cam.fov * Math.PI) / 360)) / this.height;

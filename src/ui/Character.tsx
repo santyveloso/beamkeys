@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { character } from '../render/character';
+import { breathe, loadPeople } from '../render/model';
 import {
   change,
   compatible,
@@ -18,56 +19,98 @@ import {
 import { useController, useWords } from './context';
 import './Character.css';
 
-function Preview({ look }: { look: Look }) {
+/** Where to look while a piece is being chosen: height of the centre, half the height of the view. */
+const FRAMES: Partial<Record<Slot, [number, number]>> = Object.fromEntries([
+  ...['skin', 'face', 'hair', 'beard', 'hat', 'eyes', 'ears', 'glitter'].map((k) => [k, [1.6, .27]]),
+  ...['top', 'ink', 'bag', 'jewel', 'hand'].map((k) => [k, [1.25, .52]]),
+  ['bottom', [.62, .66]],
+  ['shoes', [.2, .3]],
+]);
+const WHOLE: [number, number] = [.93, 1.02];
+
+/** Skin, cloth, leather and metal each answer the light in their own way, as they do on stage. */
+function material() {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, side: THREE.DoubleSide });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('void main() {', 'attribute vec3 aSurface; varying vec3 vSurf; void main() { vSurf = aSurface;');
+    s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying vec3 vSurf; void main() {')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vSurf.x, 0.08, 1.0);')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;');
+  };
+  return m;
+}
+function room(renderer: THREE.WebGLRenderer) {
+  const s = new THREE.Scene(), box = (x: number, y: number, z: number, w: number, h: number, color: number, power: number) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power), side: THREE.DoubleSide }));
+    m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m);
+  };
+  s.background = new THREE.Color(0x39424f);
+  box(-3, 3, 3, 3, 3, 0xfff1e2, 7); box(4, 1, 1, 1.4, 4, 0xaecbff, 5); box(-1, 2, -4, 4, 1.2, 0xdde6ff, 6);
+  const maker = new THREE.PMREMGenerator(renderer), map = maker.fromScene(s, .03).texture;
+  maker.dispose(); s.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); o.material.dispose(); } });
+  return map;
+}
+function Preview({ look, slot }: { look: Look; slot: Slot | null }) {
   const { t } = useWords();
-  const canvas = useRef<HTMLCanvasElement>(null), angle = useRef(.25);
+  const canvas = useRef<HTMLCanvasElement>(null), angle = useRef(.3);
   const [spinning, spin] = useState(false), [zoom, setZoom] = useState(false), [desk, atDesk] = useState(false);
-  const model = useRef<THREE.Mesh | null>(null);
-  const settings = useRef({ spinning, zoom });
-  settings.current = { spinning, zoom };
+  const model = useRef<THREE.Mesh | null>(null), [ready, arrive] = useState(false);
+  useEffect(() => { void loadPeople().then(() => arrive(true)); }, []);
+  const settings = useRef({ spinning, zoom, slot, desk });
+  settings.current = { spinning, zoom, slot, desk };
   useEffect(() => {
-    const el = canvas.current!, scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .05, 12);
+    const el = canvas.current!, scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(20, 1, .1, 20);
     const renderer = new THREE.WebGLRenderer({ canvas: el, alpha: true, antialias: true });
     renderer.setPixelRatio(Math.min(2, devicePixelRatio));
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .71 });
-    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.shadowMap.enabled = true;
+    const mat = material(), mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
     model.current = mesh;
-    scene.add(mesh, new THREE.HemisphereLight(0xfffaff, 0xb7a6bf, 1.34));
-    const key = new THREE.DirectionalLight(0xffeddb, 2.1), rim = new THREE.DirectionalLight(0xb7ceff, 3);
-    key.position.set(-2, 3, 3);
-    rim.position.set(1, 2, -2);
-    scene.add(key, rim);
-    let frame = 0, last = 0, dirty = true;
-    const obs = new ResizeObserver(() => {
-      renderer.setSize(el.clientWidth, el.clientHeight, false);
-      dirty = true;
-    });
+    mesh.castShadow = mesh.receiveShadow = true;
+    scene.environment = room(renderer);
+    scene.environmentIntensity = .55;
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.ShadowMaterial({ opacity: .42 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    const key = new THREE.DirectionalLight(0xffeddb, 2.3), rim = new THREE.DirectionalLight(0xb7ceff, 2.6);
+    key.position.set(-1.7, 3.2, 2.6);
+    rim.position.set(1.6, 2.2, -2.2);
+    key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.radius = 5;
+    key.shadow.bias = -.0004;
+    key.shadow.normalBias = .012;
+    Object.assign(key.shadow.camera, { left: -1.2, right: 1.2, top: 2.1, bottom: -.4, near: .5, far: 8 });
+    scene.add(mesh, floor, key, rim);
+    let frame = 0, last = 0;
+    const view = [...WHOLE], obs = new ResizeObserver(() => renderer.setSize(el.clientWidth, el.clientHeight, false));
     obs.observe(el);
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);
-      const opts = settings.current;
-      if (opts.spinning) angle.current += Math.min(.05, (now - last) / 1000) * .78;
+      const opts = settings.current, dt = Math.min(.05, (now - last) / 1000), ratio = el.clientWidth / Math.max(1, el.clientHeight);
       last = now;
-      const ratio = el.clientWidth / Math.max(1, el.clientHeight);
-      const h = Math.max(opts.zoom ? .45 : 1.04, .42 / ratio);
-      if (!dirty && mesh.rotation.y === angle.current && cam.top === h && mesh.geometry === previous) return;
-      dirty = false;
-      previous = mesh.geometry;
+      if (opts.spinning) angle.current += dt * .78;
+      const [y, h] = opts.zoom ? FRAMES.face! : opts.slot && FRAMES[opts.slot] || WHOLE, ease = 1 - Math.exp(-dt * 6);
+      view[0] += (y - view[0]) * ease;
+      view[1] += (Math.max(h, h * .5 / ratio) - view[1]) * ease;
       mesh.rotation.y = angle.current;
-      cam.top = h;
-      cam.bottom = -h;
-      cam.right = h * ratio;
-      cam.left = -cam.right;
-      cam.position.set(0, opts.zoom ? 1.46 : .92, 4);
+      if (mesh.geometry.userData.figure) breathe(mesh.geometry, opts.desk ? 'dj' : 'idle', now / 1000);
+      const d = view[1] / Math.tan(cam.fov * Math.PI / 360);
+      cam.aspect = ratio;
+      cam.position.set(0, view[0] + d * .05, d);
+      cam.lookAt(0, view[0], 0);
       cam.updateProjectionMatrix();
       renderer.render(scene, cam);
     };
-    let previous: THREE.BufferGeometry | undefined;
     frame = requestAnimationFrame(draw);
     return () => {
       cancelAnimationFrame(frame);
       obs.disconnect();
       mesh.geometry.dispose();
+      floor.geometry.dispose();
+      floor.material.dispose();
+      scene.environment?.dispose();
+      key.dispose();
       mat.dispose();
       renderer.dispose();
       model.current = null;
@@ -77,7 +120,7 @@ function Preview({ look }: { look: Look }) {
     const m = model.current!;
     m.geometry.dispose();
     m.geometry = character(look, desk ? 'dj' : 'idle');
-  }, [look, desk]);
+  }, [look, desk, ready]);
   const controls = [[t('rotateDJ'), spinning, spin], [t('zoomDJ'), zoom, setZoom], [t('onDeck'), desk, atDesk]] as const;
   return (
     <div className='dj-view'>
@@ -107,7 +150,7 @@ const groups: Record<'appearance' | 'outfit' | 'accessories', Slot[]> = {
 export default function Character({ close }: { close: () => void }) {
   const ctl = useController(), { t, lang } = useWords(), dialog = useRef<HTMLDialogElement>(null);
   const [wardrobe, setWardrobe] = useState(() => loadWardrobe()), [look, setLook] = useState(wardrobe.active);
-  const [tab, select] = useState<keyof typeof groups>('appearance'), [error, fail] = useState(false);
+  const [tab, select] = useState<keyof typeof groups>('appearance'), [slot, focus] = useState<Slot | null>(null), [error, fail] = useState(false);
   const names = ['Festival', 'Techno', t('resident')], idx = lang === 'pt' ? 1 : 0;
   useEffect(() => {
     const el = dialog.current!;
@@ -136,10 +179,13 @@ export default function Character({ close }: { close: () => void }) {
         <button onClick={close} aria-label={t('close')}>×</button>
       </header>
       <div className='dj-work'>
-        <Preview look={look} />
+        <Preview look={look} slot={slot} />
         <div className='dj-options'>
           <div className='dj-choices'>
-            {presets.map((p, i) => <button key={i} onClick={() => setLook(p)}>{names[i]}</button>)}
+            {presets.map((p, i) => <button key={i} onClick={() => {
+                setLook(p);
+                focus(null);
+              }}>{names[i]}</button>)}
             <button onClick={() => setLook(outfit(Math.floor(Math.random() * 1e7), styles[Math.floor(Math.random() * 11)], true))}>
               {t('randomLook')}
             </button>
@@ -149,29 +195,33 @@ export default function Character({ close }: { close: () => void }) {
               <button
                 key={k}
                 aria-pressed={k === tab}
-                onClick={() => select(k)}
+                onClick={() => {
+                  select(k);
+                  focus(null);
+                }}
               >
                 {t(k)}
               </button>
             ))}
           </div>
           {groups[tab].map((k) => (
-            <div key={k} className='dj-field'>
-              <label>
-                {t(k)}
-                <select
-                  value={look[k]}
-                  disabled={parts[k].length === 1}
-                  onChange={(e) => setLook(change(look, k, parts[k].find((p) => p.id === e.target.value)!))}
-                >
+            <div key={k} className='dj-field' role='group' aria-label={t(k)} onPointerDown={() => focus(k)} onFocus={() => focus(k)}>
+              <h3>{t(k)}</h3>
+              {parts[k].length > 1 && (
+                <div className='dj-pieces'>
                   {parts[k].map((p) => (
-                    <option key={p.id} value={p.id} disabled={!compatible(look, k, p)}>
+                    <button
+                      key={p.id}
+                      aria-pressed={look[k] === p.id}
+                      disabled={!compatible(look, k, p)}
+                      title={compatible(look, k, p) ? undefined : t('incompatible')}
+                      onClick={() => setLook(change(look, k, p))}
+                    >
                       {p.name[idx]}
-                      {compatible(look, k, p) ? '' : ' · ' + t('incompatible')}
-                    </option>
+                    </button>
                   ))}
-                </select>
-              </label>
+                </div>
+              )}
               <div className='dj-swatches'>
                 {item(look, k).colors.map((c) => {
                   const hex = '#' + c.toString(16).padStart(6, '0');

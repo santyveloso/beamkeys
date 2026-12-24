@@ -37,11 +37,11 @@ def cargo(b, T, color, straps, puff=.020, z=.60):
     out = []; m = paint('pocket', color, .86)
     for k in (1,-1): x = b.j['thigh'][0]; out.append(pouch(T, (k*(x+.02), .005, z), (k, -.12, 0), .150, .165, puff, m)); 
     if straps:
-        for k in (1,-1): out.append(stripe(tree(*out[:2],), [[k*.24,-.045,z+.075],[k*.24,-.047,z-.09]], .018, lambda p, k=k: (k,-.35,0), paint('strap',(.012,.012,.013),.6), 'strap', n=16, across=2, lift=.002))
+        for k in (1,-1): out.append(stripe(tree(*out[:2]), [[k*.24,-.045,z+.075],[k*.24,-.047,z-.078]], .018, lambda p, k=k: (k,-.35,0), paint('strap',(.012,.012,.013),.6), 'strap', n=16, across=2, lift=.002))
     return out
 def seams(T, b, color, rise):
     th = paint('thread', color, .9); r = [stripe(T, [[0,-.12,rise-.015],[.003,-.13,rise-.08],[0,-.12,rise-.125]], .004, lambda p: (0,-1,0), th, n=16, across=1, thick=.0012)]
-    for k in (1,-1): r.append(stripe(T, [[k*.17,0,rise-.03],[k*.20,.0,.5],[k*.22,.02,.12]], .004, lambda p, k=k: (k,0,0), th, n=60, across=1, thick=.0012))
+    for k in (1,-1): r.append(stripe(T, [[k*.17,0,rise-.03],[k*(b.j['knee'][0]+.08),b.j['knee'][1],.5],[k*(b.j['ankle'][0]+.07),b.j['ankle'][1],.12]], .004, lambda p, k=k: (k,0,0), th, n=60, across=1, thick=.0012, far=.15))
     return r
 def techno(b, floor):
     tr = trousers(b, [.112,.128,.128,.116], rise=.95, grow=.06, drop=.04); collide(tr); tp = shirt(b, .80, 1.418, .10, (.222,.160), grow=.02); t = face(b, (.40,.215,.135), (.27,.10,.085), (.016,.011,.009), scalp=(.02,.014,.012), stubble=(.022,.015,.012), ink=tattoo, blush=.6); eyes(b, (.05,.025,.012))

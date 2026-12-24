@@ -54,23 +54,26 @@ def lathe(c, axis, profile, n=28):
     axis = Vector(axis).normalized(); a = axis.orthogonal().normalized(); b = axis.cross(a); v = [Vector(c)+axis*h+(a*math.cos(2*math.pi*k/n)+b*math.sin(2*math.pi*k/n))*r for h, r in profile for k in range(n)]
     f = [[i*n+k, i*n+(k+1)%n, (i+1)*n+(k+1)%n, (i+1)*n+k] for i in range(len(profile)-1) for k in range(n)]; return v, f+[list(range(n)), [(len(profile)-1)*n+k for k in range(n)]]
 
-def onto(t, p, d, lift, far=.35):
+def onto(t, p, d, lift, far=.35, back=0):
     """Where a ray that comes from outside along -d first meets the surface."""
-    d = Vector(d).normalized(); h = t.ray_cast(Vector(p)+d*far, -d, far*2); return (h[0]+h[1]*lift*(1 if h[1].dot(d) > 0 else -1), h[1] if h[1].dot(d) > 0 else -h[1]) if h[0] else (Vector(p), d)
-def decal(t, rows, mat, name, lift=.0016, thick=.0025):
+    # Keep far short where an arm, a head or the other leg could be in the way; with back the ray leaves from inside instead.
+    d = Vector(d).normalized(); p = Vector(p); h = t.ray_cast(p-d*back, d, back+.25) if back else t.ray_cast(p+d*far, -d, far*2)
+    if not h[0]: h = t.find_nearest(p)
+    n = h[1] if h[1].dot(d) > 0 else -h[1]; return h[0]+n*lift, n
+def decal(t, rows, mat, name, lift=.0016, thick=.0025, **far):
     """rows: list of rows of (point, outward direction). A thin sheet sewn onto the surface with real edges."""
     n = len(rows[0]); v, f = [], []
     for r in rows:
-        for p, d in r: q, m = onto(t, p, d, lift); v.append(q)
+        for p, d in r: v.append(onto(t, p, d, lift, **far)[0])
     for i in range(len(rows)-1):
         for k in range(n-1): f.append([i*n+k, i*n+k+1, (i+1)*n+k+1, (i+1)*n+k])
     o = mesh(name, v, f, mat); m = o.modifiers.new('s','SOLIDIFY'); m.thickness = thick; m.offset = 1; activate(o); bpy.ops.object.modifier_apply(modifier='s'); o.data.shade_smooth(); return o
-def stripe(t, path, width, out, mat, name='stripe', n=40, across=4, lift=.0016, thick=.002):
+def stripe(t, path, width, out, mat, name='stripe', n=40, across=4, lift=.0016, thick=.002, **far):
     """A band along a path. out(point) gives the outward direction."""
     p = np.array(path, float); d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]; u = np.linspace(0, d[-1], n); p = np.stack([np.interp(u, d, p[:,i]) for i in range(3)], 1); rows = []
     for i in range(n):
         g = Vector(p[min(n-1,i+1)]-p[max(0,i-1)]).normalized(); o = Vector(out(p[i])).normalized(); s = g.cross(o).normalized(); rows.append([(Vector(p[i])+s*width*(k/across-.5), o) for k in range(across+1)])
-    return decal(t, rows, mat, name, lift, thick)
+    return decal(t, rows, mat, name, lift, thick, **far)
 def pouch(t, c, out, w, h, puff, mat, name='pocket', n=9):
     """A stuffed pocket with a flap."""
     out = Vector(out).normalized(); s = out.cross(Vector((0,0,1))).normalized(); parts = []
@@ -114,19 +117,20 @@ def face(b, skin, lips, brow, scalp=None, stubble=None, lash=(.012,.008,.007), b
     dress(b.mesh, toned('skin', .52)); tone(b.mesh, col); t = tree(b.mesh); parts = []; ex, ez = F['eye']
     for s in (1,-1):
         for i in range(64):  # brow hairs lie outwards
-            u = i/63; px = .012+u*.036; pz = F['brow']+.0035*math.sin(min(1,u*1.35)*2.1)-.005*max(0,u-.65)/.35; hw = .0052*(1-.65*u); q = [onto(t, (s*(px+k*.0075), -.1, pz-hw*.6+random.random()*hw*1.3+k*(.004 if u < .6 else -.001)), (0,-1,0), .0009)[0] for k in (0,.5,1)]; parts.append(tube(q, lambda k: .0010*(1-.6*k), 4))
+            u = i/63; px = .012+u*.036; pz = F['brow']+.0035*math.sin(min(1,u*1.35)*2.1)-.005*max(0,u-.65)/.35; hw = (.0040 if b.sex == 'female' else .0052)*(1-.65*u); q = [onto(t, (s*(px+k*.0075), -.1, pz-hw*.6+random.random()*hw*1.3+k*(.004 if u < .6 else -.001)), (0,-1,0), .0009)[0] for k in (0,.5,1)]; parts.append(tube(q, lambda k: .0010*(1-.6*k), 4))
     br = bone(bundle('brows', parts, paint('brow', brow, .8)), 'head'); parts = []
     lid = tree(b.mesh)
     for s in (1,-1):  # lash line: the lid's lower rim, found by probing down until the eye opens
         rim = []
         for i in range(13):
-            u = i/12*2-1; px = s*(ex+u*.0135); best = None
+            u = i/12*2-1; px = s*(ex+u*.0122); best = None
             for k in range(40):
                 h = lid.ray_cast(Vector((px,-.3,ez+.012-k*.0005)), Vector((0,1,0)), .5)
                 if not h[0]: break
                 if best and h[0].y-best.y > .0022: break
                 best = h[0]
             if best: rim.append(best+Vector((0,-.0008,0)))
+        rim = [p for i, p in enumerate(rim) if 0 < i < len(rim)-1 and p.z > (rim[i-1].z+rim[i+1].z)/2-.0012 and p.z > max(k.z for k in rim)-.0075]
         if len(rim) > 5: parts.append(tube(rim, lambda k: .0009+.0006*math.sin(k*math.pi), 5))
         for i, r in enumerate(rim[2:]): d = Vector((s*(i/12-.25)*.004, -.0045, .0028)); parts.append(tube([r, r+d*.6, r+d+Vector((0,0,.0012))], lambda k: .00045*(1-.8*k), 3))
     if stubble:

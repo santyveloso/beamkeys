@@ -1,3 +1,4 @@
+import { person } from './model';
 import * as THREE from 'three';
 import type { Look } from '../core/wardrobe';
 import { pose, type PoseName } from './people';
@@ -10,6 +11,8 @@ const charcoal = 0x1d1b20, ivory = 0xebe4d9, silver = 0xabb4bb;
 /** Build a single indexed mesh. Clothes replace covered skin. All sleeves and props
  * use the same shoulder, elbow and wrist anchors as the distant silhouettes. */
 export function character(l: Look, name: PoseName = 'idle', fine = true) {
+  const model = person(l, name, fine);
+  if (model) return model;
   const pos: number[] = [], indices: number[] = [], colors: number[] = [], info: number[] = [], surfaces: number[] = [];
   const rgb = new THREE.Color();
   let raised = false, phone = false;

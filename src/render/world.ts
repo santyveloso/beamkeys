@@ -16,6 +16,7 @@ import type { VenueScene } from './springs';
 import { createLitMaterial, type Uniforms } from './lit';
 import * as M from './models';
 import { character } from './character';
+import { bend, loadPeople, ready } from './model';
 import { loadWardrobe, presets, type Look } from '../core/wardrobe';
 import { EYES } from '../explore/walk';
 import { createScreenMaterial } from './visuals';
@@ -76,6 +77,9 @@ export class World {
   private outfit = loadWardrobe().active;
   private reflection: THREE.Mesh | null = null;
   private onFoot = false;
+  private asked = false;
+  /** Where the reflected player last stood, and how far along the stride they are. */
+  private gait = { x: 0, z: 0, at: 0, phase: 0, amount: 0, still: true };
   set walking(on: boolean) {
     if (this.onFoot === on) return;
     this.onFoot = on;
@@ -84,6 +88,12 @@ export class World {
   // The resident takes the decks while the player is on the floor.
   private boothLook() {
     return this.onFoot ? presets[this.outfit.top === 'cut' ? 2 : 1] : this.outfit;
+  }
+  /** The modelled people arrive a moment after the stage. */
+  private async dressUp() {
+    await loadPeople();
+    this.updateDJ();
+    this.wear(this.outfit);
   }
   private updateDJ() {
     if (!this.dj) return;
@@ -105,7 +115,8 @@ export class World {
       return;
     }
     if (!this.reflection) {
-      this.reflection = new THREE.Mesh(character(this.outfit), this.lit);
+      this.reflection = new THREE.Mesh(character(this.outfit, 'idle', !ready()), this.lit);
+      this.gait.still = true;
       this.solids.add(this.reflection);
     }
     const m = this.reflection, d = cam.getWorldDirection(this._d);
@@ -113,7 +124,21 @@ export class World {
     m.position.copy(cam.position);
     m.position.y -= EYES;
     m.rotation.y = Math.atan2(d.x, d.z);
+    this.stepReflection(m, cam);
     m.updateMatrixWorld(true);
+  }
+  /** The reflection walks with the player's own steps and settles when they stop. */
+  private stepReflection(m: THREE.Mesh, cam: THREE.PerspectiveCamera) {
+    const g = this.gait, now = this.shared.uTime.value as number, dt = now - g.at;
+    if (dt === 0) return;
+    const went = Math.hypot(cam.position.x - g.x, cam.position.z - g.z), known = dt > 0 && dt < 0.25 && went < 1;
+    g.x = cam.position.x; g.z = cam.position.z; g.at = now;
+    if (!known || !m.geometry.userData.figure) return;
+    g.phase += went * 2.1;
+    g.amount += (Math.min(1, went / dt / 1.6) - g.amount) * (1 - Math.exp(-dt * 9));
+    if (g.amount < 0.01) { if (g.still) return; g.amount = 0; }
+    g.still = g.amount === 0;
+    bend(m.geometry, 'idle', g);
   }
   private dj: THREE.Mesh | null = null;
   private djBase = new THREE.Vector3();
@@ -391,6 +416,7 @@ export class World {
       this.casters.add(this.dj);
     }
     this.buildVenue(venue);
+    if (!this.asked) { this.asked = true; void this.dressUp(); }
   }
 
   private hang(h: NonNullable<Venue['hung']>, rootLit: THREE.BufferGeometry[], hungLit: THREE.BufferGeometry[]): Hung {

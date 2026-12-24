@@ -63,6 +63,21 @@ def settle(o, k=3):
         for v, c in new.items(): v.co = v.co.lerp(c, .45 if v.is_boundary else .3); v.co.z = max(v.co.z, .006)
     b.to_mesh(o.data); b.free()
 
+def clear(o, trees, margin=.008, belt=None, rounds=3, boots=0):
+    """Iron the cloth, then lift whatever ended up inside the body, the trousers or the belt."""
+    for r in range(rounds):
+        settle(o, 5 if r < rounds-1 else 1); p = coords(o)
+        for i, v in enumerate(p):
+            m = margin+(.012*max(0, 1-(max(0, abs(v[2]-belt)-.02))/.03) if belt else 0)+boots*float(np.clip((.42-v[2])/.10, 0, 1))
+            for j, t in enumerate(trees):
+                c, n, _, d = t.find_nearest(Vector(v), .06)
+                if c is None: continue
+                e = (Vector(v)-c).dot(n)
+                w = m+.010*(j > 0)  # room for pockets
+                if e < w and (e > 0 or d < .04): v += np.array(n)*(w-e)
+        put(o, p)
+    o.data.shade_smooth()
+
 def even(o, body, faces, smooth=6):
     """Clean, even quads with straight hems; bone weights come back from the body."""
     b = bmesh.new(); b.from_mesh(o.data)
@@ -77,20 +92,29 @@ def even(o, body, faces, smooth=6):
         near = t.find_n(v.co, 4); k = np.array([1/(d+1e-4) for _, _, d in near]); w = (k[:,None]*body.W[[i for _, i, _ in near]]).sum(0)/k.sum()
         for n in np.nonzero(w > .01)[0]: g[n].add([v.index], float(w[n]), 'REPLACE')
 
-def trousers(b, wide, rise=.985, drop=.03, grow=.045, frames=50, hem=.08, wind=0):
+def trousers(b, wide, rise=.985, drop=.03, grow=.045, frames=50, hem=.08, cuff=0, boots=0):
     P = b.P; o = carve(b, [P[:,2]-rise-.12*P[:,1]*0, b.arms-.3, hem-P[:,2]], 'trousers'); even(o, b, 2600); q = coords(o); n = normals(o); s = side(q); m = q.copy(); m[:,0] *= s
     a, k = np.array(b.j['thigh'])+[.012,0,0], np.array(b.j['ankle'])+[.012,-.01,0]
     leg = around(m, a, k, lambda t: lerp(t, [0,.3,.7,1], wide)); bl = np.clip((.87-m[:,2])/.14, 0, 1); bl = (bl*bl*(3-2*bl))[:,None]
     h = q+n*[.012,.012,.003]; h[:,0] *= s; m2 = h*(1-bl)+leg*bl; low = q[:,2] < .79; m2[low,0] = np.maximum(m2[low,0], .007); m2[:,0] *= s
     m2[:,2] -= drop*np.clip((.75-q[:,2])/.65, 0, 1); m2[:,2] = np.maximum(m2[:,2], .014); put(o, m2)
-    drape(o, q[:,2] > rise-.03, frames=frames, grow=grow); settle(o); return o
+    drape(o, (q[:,2] > rise-.03)|(q[:,2] < hem+cuff-.001), frames=frames, grow=grow); settle(o)
+    if boots: clear(o, [body_tree(b)], .007, None, 3, boots)
+    return o
 
-def shirt(b, hem, neck, sleeve, body, arm=None, scoop=.35, frames=45, grow=.02, tight=False, gap=None, faces=None, levels=1):
+def body_tree(b):
+    from mathutils.bvhtree import BVHTree
+    return BVHTree.FromPolygons([Vector(p) for p in b.P], [tuple(f.vertices) for f in b.mesh.data.polygons])
+
+def shirt(b, hem, neck, sleeve, body, arm=None, scoop=.35, frames=45, grow=.02, tight=False, gap=None, faces=None, levels=1, strap=None, armhole=.10, dip=0):
     """sleeve: length along the upper arm (1 = elbow, 2 = wrist). body: half width and half depth that the hem falls from."""
     P = b.P; ua, fa = b.along('shoulder','elbow'), b.along('elbow','wrist'); arms = b.arms
     cut = np.minimum((ua-sleeve) if sleeve <= 1 else (fa-(sleeve-1)), arms-(.5 if sleeve > .3 else .25))
+    if strap:  # no sleeves: the opening runs over the shoulder, not down the arm
+        z = b.j['shoulder'][2]; cut = np.maximum(arms-.45, np.abs(P[:,0])-lerp(P[:,2], [z-armhole,z-armhole*.45,z+.02], [.40,strap+.012,strap]))
+    u = np.clip((np.abs(P[:,0])-.040)/.032, 0, 1); u = u*u*(3-2*u); low = neck-dip*(1-u)+.045*u if dip else neck  # a deep round neckline that leaves two straps
     front = [np.where((P[:,1] < .0)&(arms < .3), gap(P[:,2])-np.abs(P[:,0]), -1.)] if gap else []
-    o = carve(b, front+[np.minimum(hem-P[:,2], .5-arms), np.minimum(P[:,2]-scoop*P[:,1]-neck, .45-arms), cut], 'top'); even(o, b, faces or (2600 if sleeve > .3 else 2000)); q = coords(o); n = normals(o); s = side(q)
+    o = carve(b, front+[np.minimum(hem-P[:,2], .5-arms), np.minimum(P[:,2]-scoop*P[:,1]-low, .45-arms), cut], 'top'); even(o, b, faces or (2600 if sleeve > .3 else 2000)); q = coords(o); n = normals(o); s = side(q)
     g = {x.index: x.name for x in o.vertex_groups}; aw = np.array([sum(e.weight for e in v.groups if g[e.group].split('.')[0] in ('upper','fore','hand')) for v in o.data.vertices]); aw = np.clip(aw, 0, 1)[:,None]
     if tight: m = q+n*.0065
     else:
@@ -103,8 +127,8 @@ def shirt(b, hem, neck, sleeve, body, arm=None, scoop=.35, frames=45, grow=.02, 
             av[:,0] *= s
         else: av = m
         m = torso*(1-aw)+av*aw
-    put(o, m); top = q[:,2]-scoop*q[:,1] > neck-.018
+    put(o, m); top = q[:,2]-scoop*q[:,1] > neck-.018-dip*.4*(np.abs(q[:,0]) > .05)
     if tight: top |= (q[:,2] < hem+.02) & (aw[:,0] < .3)
     if sleeve > 1: 
         f = np.abs(q[:,:1])*[1,0,0]+q*[0,1,1]; A, B = np.array(b.j['elbow']), np.array(b.j['wrist']); d = B-A; top |= (f-A)@d/(d@d) > sleeve-1-.12
-    drape(o, top, frames=frames, grow=grow, bend=.25 if not tight else .15, gravity=1 if not tight else .5, levels=levels); settle(o); return o
+    drape(o, top, frames=frames, grow=grow, bend=.9 if not tight else .15, gravity=1 if not tight else .5, levels=levels); settle(o); return o

@@ -26,19 +26,23 @@ class Kit:
     def tee(s):
         if not s._tee: s._tee = s.stage('teefit', lambda: s.top(.72, arm=[.075,.098,.112])); s._tee.hide_render = True; s.before = names()
         return s._tee
-    def top(s, sleeve, hem=None, neck=None, body=(.222,.172), **k): return shirt(s.b, hem or (.81 if s.f else .80), neck or s.neck, sleeve, body, grow=k.pop('grow',.02), **k)
+    def top(s, sleeve, hem=None, neck=None, body=(.222,.172), **k):
+        slim = .93 if s.f else 1; o = shirt(s.b, hem or (.81 if s.f else .80), neck or s.neck, sleeve, (body[0]*slim, body[1]*(.97 if s.f else 1)), grow=k.pop('grow', .0 if s.f else .015), **k)
+        clear(o, [s.skin, tree(s.legs)] if hasattr(s, 'legs') else [s.skin], belt=s.rise-.015); return o
     def save(s, name, slot, tris, hide='', cover=True, cloth=()):
         """Join what was made since the last save, shade its folds and write both levels of detail."""
         for o in cloth: finish(o)
         objs = [o for o in bpy.context.scene.objects if o.type == 'MESH' and o.name not in s.before and not o.hide_render]
-        o = gather(objs); shade_folds(o, [s.b.mesh]+([s.legs] if slot == 'top' else []) if cover else []); d = {}; total = sum(len(p.vertices)-2 for p in o.data.polygons)
+        o = gather(objs, slot not in ('bottom','bag')); shade_folds(o, [s.b.mesh]+([s.legs] if slot == 'top' else []) if cover else []); d = {}; total = sum(len(p.vertices)-2 for p in o.data.polygons)
         for i, t in enumerate(tris):
             for k, a in zip('P N alb srf idx wt tri'.split(), level(o, min(1, t/total))): d[f'{k}{i}'] = a
         np.savez(f'{s.out}/{s.sex}-{slot}-{name}.npz', slot=slot, name=name, hide=hide, **d); print('PART', s.sex, slot, name, total, [len(d[f'tri{i}'])//3 for i in range(len(tris))]); bpy.data.objects.remove(o)
         for x in [x for x in bpy.context.scene.objects if x.name not in s.before]: bpy.data.objects.remove(x)
 
-def gather(objs):
+def gather(objs, arms=True):
     for o in objs:
+        if not arms:
+            for g in [g for g in o.vertex_groups if g.name.split('.')[0] in ('upper','fore','hand')]: o.vertex_groups.remove(g)
         for m in list(o.modifiers): o.modifiers.remove(m)
         o.parent = None; me = o.data; n = len(me.vertices); mt = me.materials[0]; mat = mt.node_tree.nodes['Principled BSDF'].inputs; c = np.tile(np.array(mat['Base Color'].default_value[:3]), (n,1))
         if 'Tone' in me.color_attributes: a = np.empty(n*4, np.float32); me.color_attributes['Tone'].data.foreach_get('color', a); c = a.reshape(-1,4)[:,:3]
@@ -83,7 +87,7 @@ def skin(K):
     jaw = np.clip((F['nose']-.004-z)/.006,0,1)*np.clip((z-F['chin']+.03)/.015,0,1)*(hd+b.w('neck') > .8); sd = np.clip((x-.052)/.01,0,1)*np.clip((F['eye'][1]-z)/.01,0,1)*np.clip((.02-y)/.02,0,1)*(hd > .6); near = np.clip((-y-.02)/.04,0,1); q = np.maximum(jaw*np.maximum(near,sd), sd*(x < F['ear']*.9)); q *= 1-np.clip(a*3+.6,0,1)*(x < w)
     beard = np.clip(q*.52+.35*g(x, z-F['chin']-.012, .022, .018)+.3*g(x, z-(F['lip']+F['nose'])/2-.001, .026, .006), 0, .8)*front
     ink = 1-tattoo(b, np.ones((len(P),3)))[:,0]; mask = np.where(b.arms > .5, ink, beard); at = b.mesh.data.color_attributes.new('Mask','FLOAT_COLOR','POINT'); at.data.foreach_set('color', np.repeat(mask[:,None],4,1).astype(np.float32).ravel())
-    c = b.mesh.copy(); c.data = b.mesh.data.copy(); c.name = 'skin'; c.parent = None; bpy.context.scene.collection.objects.link(c); K.save('skin', 'skin', (15000, 4200), cover=False)
+    c = b.mesh.copy(); c.data = b.mesh.data.copy(); c.name = 'skin'; c.parent = None; bpy.context.scene.collection.objects.link(c); K.save('skin', 'skin', (18000, 6000), cover=False)
     p = f'{K.out}/{K.sex}-skin-skin.npz'; d = dict(np.load(p)); fold = lambda Q: np.abs(Q[:,:1])*[1,0,0]+Q*[0,1,1]
     for i in (0,1):  # sort triangles by the part of the body, so that covered skin can be left out
         t = d[f'tri{i}'].reshape(-1,3); Q = d[f'P{i}']; lo, hi = Q[t].min(1), Q[t].max(1); wt, ix = d[f'wt{i}'], d[f'idx{i}']; W = np.zeros((len(Q), len(ORDER))); np.add.at(W, (np.arange(len(Q))[:,None], ix), wt); arm = W[:,[k for k, n in enumerate(ORDER) if n.split('.')[0] in ('upper','fore','hand')]].sum(1); foot = W[:,[k for k, n in enumerate(ORDER) if n.startswith('foot')]].sum(1)
@@ -131,107 +135,118 @@ def waves(K, t):
             for k in range(1, m+1):
                 u = k/m; p = Vector((last.x*(1-.10*u), last.y, last.z+(end-last.z)*u))+out*(.010*math.sin(u*2.4)+.009*math.sin(u*11+ph0)*u**.5)+Vector((.008*math.sin(u*10+ph0+1.5)*u**.5,0,0)); path.append(away(K, p, 'back' if last.y > -.055 else 'front', .010+.007*layer))
             g[(i+layer)%4].append(lock(path, w*random.uniform(.85,1.2), .42, tip=.2))
-    cap(b, lambda P: F['brow']+.050-P[:,2]-np.clip(P[:,1]+.07,0,.12)*1.1, tint('capw',.45,.7), .006); shadesof(strands('waves', g, (1,1,1), .5))
+    for i in range(64):
+        s = 1 if i%2 else -1; u = (i//2+.5)/32; x0 = .002+u*.062; q0, n = onto(t, (s*x0, -.12, F['brow']+.046-4*x0*x0+random.uniform(-.003,.004)), (0,-1,.25), -.001); path = [q0]; W_ = F['ear']+.012; end = 1.30-.05*random.random()
+        for k in range(1,8): v = k/7; d = Vector((s*lerp(v,[0,.35,1],[x0+.006, x0+(W_-x0)*.55, W_]), q0.y-C.y+.055*v**1.5+.004, lerp(v,[0,.22,.5,1],[q0.z-C.z+.010, q0.z-C.z+.016, q0.z-C.z+.002, F['eye'][1]-C.z-.02]))); h = t.ray_cast(C, d.normalized(), .4); p = C+d; surf = h[0]+d.normalized()*(.010+.010*v) if h[0] else p; path.append(surf if (surf-C).length > d.length else p)
+        last = path[-1]
+        for k in range(1,11): v = k/10; path.append(away(K, Vector((last.x*(1-.12*v)+.007*math.sin(v*10+i), last.y-.004*v+.006*math.sin(v*9+i*.7), last.z+(end-last.z)*v)), 'front', .012))
+        g[i%4].append(lock(path, .0098*random.uniform(.8,1.15), .42, tip=.2, root=.25))
+    cap(b, lambda P: F['brow']+.056-4*P[:,0]**2-P[:,2]-np.clip(P[:,1]+.07,0,.12)*1.1, tint('capw',.2,.7), .003); shadesof(strands('waves', g, (1,1,1), .5))
 def braids(K, t):
     b, F = K.b, FACE[K.sex]; C = Vector(F['c']); random.seed(21); g = [[],[],[],[]]
-    for i in range(74):
-        u = (i+.5)/74; ph0 = math.acos(1-.98*u); a = i*2.39996; f = ((a+math.pi)%(2*math.pi))-math.pi; s = 1 if f >= 0 else -1; back = abs(f) > 1.6; path = []; q0, n = onto(t, C, (math.sin(a)*math.sin(ph0), -math.cos(a)*math.sin(ph0), math.cos(ph0)), .002)
-        if q0.z < F['brow']+.052-1.0*max(0,min(.11,q0.y+.07)) : continue
+    for i in range(104):
+        u = (i+.5)/104; ph0 = math.acos(1-.98*u); a = i*2.39996; f = ((a+math.pi)%(2*math.pi))-math.pi; s = 1 if f >= 0 else -1; back = abs(f) > 1.6; path = []; q0, n = onto(t, C, (math.sin(a)*math.sin(ph0), -math.cos(a)*math.sin(ph0), math.cos(ph0)), .002)
+        if q0.z < F['brow']+.050-4*q0.x**2-1.0*max(0,min(.11,q0.y+.07)) : continue
         for k in range(7):
             v = k/6; ph = ph0+(1.66-ph0)*v; az = f if abs(f) > 1.25 else s*(abs(f)+(1.35-abs(f))*min(1,v*1.3)); d = Vector((math.sin(az)*math.sin(ph), -math.cos(az)*math.sin(ph), math.cos(ph))); q, n = onto(t, C, d, .002+.010*min(1,k)+.006*(1-u)); path.append(q)
         last = path[-1]; end = (1.18 if back else 1.27)+random.uniform(-.04,.03); m = 15; out = Vector((last.x, last.y-C.y, 0)).normalized()
         for k in range(1, m+1): v = k/m; path.append(away(K, Vector((last.x*(1-.05*v), last.y, last.z+(end-last.z)*v))+out*.012*math.sin(v*2.6)+Vector((random.uniform(-.002,.002),0,0)), 'back' if last.y > -.05 else 'front', .008+.010*(i%3)))
         # Resample so that every plait is as long as wide.
-        P = np.array(path); L = np.r_[0,np.cumsum(np.linalg.norm(np.diff(P,axis=0),axis=1))]; x = np.arange(0, L[-1], .0105); R = np.stack([np.interp(x, L, P[:,j]) for j in range(3)],1); g[i%4].append(tube([Vector(r)+Vector((.0011*(-1)**k,0,0)) for k, r in enumerate(R)], lambda k, m=len(R): .0062*(1+.22*(-1)**round(k*(m-1)))*(1-.35*k), 5, .8))
-    cap(b, lambda P: F['brow']+.050-1.0*np.clip(P[:,1]+.07,0,.11)-P[:,2], tint('capb',.35,.8), .003); shadesof(strands('braids', g, (1,1,1), .62))
+        P = np.array(path); L = np.r_[0,np.cumsum(np.linalg.norm(np.diff(P,axis=0),axis=1))]; x = np.arange(0, L[-1], .0105); R = np.stack([np.interp(x, L, P[:,j]) for j in range(3)],1); g[i%4].append(tube([Vector(r)+Vector((.0011*(-1)**k,0,0)) for k, r in enumerate(R)], lambda k, m=len(R): .0058*(1+.22*(-1)**round(k*(m-1)))*(1-.35*k), 5, .8))
+    cap(b, lambda P: F['brow']+.058-4*P[:,0]**2-1.0*np.clip(P[:,1]+.07,0,.11)-P[:,2], tint('capb',.35,.8), .0015); shadesof(strands('braids', g, (1,1,1), .62))
 def curls(K, t):
-    b, F = K.b, FACE[K.sex]; C = Vector(F['c']); random.seed(31); g = [[],[],[],[]]; N = 520
+    b, F = K.b, FACE[K.sex]; C = Vector(F['c']); random.seed(31); g = [[],[],[],[]]; N = 900
     for i in range(N):
         u = (i+.5)/N; ph = math.acos(1-1.25*u); a = i*2.39996; q, n = onto(t, C, (math.sin(a)*math.sin(ph), -math.cos(a)*math.sin(ph), math.cos(ph)), 0); line = F['brow']+.040-1.0*max(0,min(.12,q.y+.07))
         if q.z < line: continue
         layer = i%3; L = (.018,.034,.046)[layer]*min(1,.35+(q.z-line)/.03); d = (q-C).normalized(); c = q+d*L*.5; s = d.orthogonal().normalized(); s.rotate(Quaternion(d, random.random()*6.28)); w = d.cross(s); r = random.uniform(.008,.012); turns = random.uniform(1.0,1.7); m = 10
-        pts = [q+d*L*(k/m)**.8+(s*math.cos(k/m*6.28*turns)+w*math.sin(k/m*6.28*turns))*r*min(1,k/2)+Vector((0,0,-.010*(k/m)**2)) for k in range(m+1)]; g[i%4].append(tube(pts, lambda k: .0052*(1-.55*k), 4, .7))
+        pts = [q+d*L*(k/m)**.8+(s*math.cos(k/m*6.28*turns)+w*math.sin(k/m*6.28*turns))*r*min(1,k/2)+Vector((0,0,-.010*(k/m)**2)) for k in range(m+1)]; g[i%4].append(tube(pts, lambda k: .0060*(1-.5*k), 4, .7))
     cap(b, lambda P: F['brow']+.040-1.0*np.clip(P[:,1]+.07,0,.12)-P[:,2], tint('capc',.4,.85), .010); shadesof(strands('curls', g, (1,1,1), .7))
 def hairs(K):
     b = K.b; t = K.skin; K.body = tree(b.mesh, K.tee); W = (1,1,1)
     for name, make in (('bob', lambda: bob(b,t,W)), ('crop', lambda: crop(b,t,W)), ('bun', lambda: updo(b,t,W)), ('waves', lambda: waves(K,t)), ('braids', lambda: braids(K,t)), ('curls', lambda: curls(K,t))):
-        make(); [shadesof(o) for o in bpy.context.scene.objects if o.name not in K.before and o.type == 'MESH']; K.save(name, 'hair', (9000 if name in ('waves','braids','curls') else 7600, 1700), cover=False)
+        make(); [shadesof(o) for o in bpy.context.scene.objects if o.name not in K.before and o.type == 'MESH']; K.save(name, 'hair', (11000 if name in ('waves','braids','curls') else 9000, 2600), cover=False)
 
 # ---- Tops ------------------------------------------------------------------
 IV, DARK = (.62,.55,.42), (.018,.018,.020)
 def speckle(o, seed=2, amp=.45, rough=.92, name='cotton'):
     """Uneven dye, a little lighter where cloth rubs."""
     q = coords(o); w = .5+.5*np.sin(q[:,0]*45+3*np.sin(q[:,2]*34))*np.sin(q[:,2]*36+2*np.sin(q[:,1]*28)); dress(o, tinted(name, rough)); r = np.random.default_rng(seed).random(len(q)); tone(o, np.repeat((1-amp*.42+amp*w+.12*r)[:,None],3,1))
-def collar(K, S, mat, z=0, w=.015, thick=.002):
-    n = K.neck; k = 1 if K.f else 1.10; c = [[math.cos(a)*.075*k, math.sin(a)*.07*k-.002, n-.002+z+.35*(math.sin(a)*.07*k-.002)-.006] for a in np.linspace(0,2*math.pi,49)]; return follow(stripe(S, c, w, lambda p: (p[0],p[1],.12), mat, 'rib', n=49, across=2, lift=.0008, thick=thick), K.b)
+def collar(K, S, mat, z=0, w=.015, thick=.002, o=None, gap=0):
+    n = K.neck
+    if o:  # follow the opening itself
+        q = coords(o)[edge(o)]; q = q[(np.abs(q[:,0]) < .15)&(q[:,2] > n-.12)]; m = q.mean(0); az = np.arctan2(q[:,1]-m[1], q[:,0]-m[0]); c = []
+        for a in np.linspace(-math.pi/2+gap,1.5*math.pi-gap,49): d = np.abs((az-a+math.pi)%(2*math.pi)-math.pi); k = np.exp(-(d/.10)**2); p = (q*k[:,None]).sum(0)/k.sum(); g = p-m; g /= np.linalg.norm(g[:2]); c.append(p+np.array([g[0]*.30*w, g[1]*.30*w, -.30*w+z]))
+        return follow(stripe(S, c, w, lambda p: (p[0]-m[0],p[1]-m[1],.05), mat, 'rib', n=60, across=2, lift=.0010, thick=thick, far=.03), K.b)
+    k = 1 if K.f else 1.10; c = [[math.cos(a)*.075*k, math.sin(a)*.07*k-.002, n-.002+z+.35*(math.sin(a)*.07*k-.002)-.006] for a in np.linspace(0,2*math.pi,49)]; return follow(stripe(S, c, w, lambda p: (p[0],p[1],.12), mat, 'rib', n=49, across=2, lift=.0008, thick=thick), K.b)
 def arm3(K, k): return [np.array(K.b.j[x])*[k,1,1] for x in ('shoulder','elbow','wrist')]
 def sew(K, *o): return [follow(x, K.b) for x in o]
 def cuffs(K, S, at, mat, w=.02):
     for k in (1,-1):
-        A, E, W = arm3(K, k); p0, d = (A+(E-A)*at, E-A) if at <= 1 else (E+(W-E)*(at-1), W-E); d = Vector(d).normalized(); u = d.orthogonal().normalized(); v = d.cross(u); sew(K, stripe(S, [Vector(p0)+(u*math.cos(a)+v*math.sin(a))*.05 for a in np.linspace(0,2*math.pi,33)], w, lambda p, p0=Vector(p0): Vector(p)-p0, mat, 'cuff', n=33, across=2, thick=.002))
-def straps(K, S, paths, mat, w=.03, lift=.003, thick=.004, n=44):
-    for p, out in paths: sew(K, stripe(S, p, w, out, mat, 'strap', n=n, across=2, lift=lift, thick=thick))
-def under(K, col, neck=-.055, hem=.90, sleeve=-.02):
-    o = shirt(K.b, hem, K.neck+neck, sleeve, None, tight=True, grow=.02, frames=20); collide(o); dress(o, paint('inner', col, .9) if col else tint('inner',1,.9)); return o
-def top_tee(K): o = K.top(.72, arm=[.075,.098,.112]); speckle(o); collar(K, tree(o), tint('rib',.9,.92)); K.save('tee','top',(5600,1300),'chest belly',cloth=[o])
-def top_tank(K): o = K.top(.02, neck=K.neck-.075, body=(.205,.158), hem=.83); speckle(o, 3, .3); K.save('tank','top',(4600,1100),'belly',cloth=[o])
+        A, E, W = arm3(K, k); p0, d = (A+(E-A)*at, E-A) if at <= 1 else (E+(W-E)*(at-1), W-E); d = Vector(d).normalized(); u = d.orthogonal().normalized(); v = d.cross(u); sew(K, stripe(S, [Vector(p0)+(u*math.cos(a)+v*math.sin(a))*.05 for a in np.linspace(0,2*math.pi,33)], w, lambda p, p0=Vector(p0): Vector(p)-p0, mat, 'cuff', n=33, across=2, thick=.002, lift=.0024, back=.035))
+def straps(K, S, paths, mat, w=.03, lift=.003, thick=.004, n=44, **far):
+    for p, out in paths: sew(K, stripe(S, p, w, out, mat, 'strap', n=n, across=2, lift=lift, thick=thick, **(far or dict(far=.07))))
+def width(K, w): return w*(1 if K.f else 1.22)
+def under(K, col, neck=-.055, hem=None, sleeve=-.02):
+    o = shirt(K.b, hem or K.rise-.025, K.neck, sleeve, None, tight=True, strap=width(K,.112), dip=-neck, grow=.02, frames=20); collide(o); dress(o, paint('inner', col, .9) if col else tint('inner',1,.9)); return o
+def top_tee(K): o = K.top(.72, arm=[.075,.098,.112]); speckle(o); collar(K, tree(o), tint('rib',.9,.92), 0, .017, o=o); K.save('tee','top',(6800,2100),'chest belly',cloth=[o])
+def top_tank(K): o = K.top(.02, dip=.085, body=(.205,.158), hem=.83, strap=width(K,.108), armhole=.12); speckle(o, 3, .3); K.save('tank','top',(5800,1900),'belly',cloth=[o])
 def top_cut(K):
-    o = K.top(.10, body=(.222,.160)); speckle(o, 2, .9, .9, 'washed'); B = tree(o); ink = paint('print',(.50,.46,.38),.9)
+    o = K.top(.10, body=(.222,.168), strap=width(K,.142), armhole=.14); speckle(o, 2, .9, .9, 'washed'); B = tree(o); ink = paint('print',(.50,.46,.38),.9)
     for i in range(6):
         sew(K, stripe(B, [[x,.12,1.235-i*.017+.030*math.sin(x*31+i*.35)+.016*math.sin(x*67+i*.6)+x*.12] for x in np.linspace(-.10,.10,60)], .0048, lambda p: (0,1,0), ink, 'print', n=46, across=1, lift=.0012, thick=.0008)); sew(K, stripe(B, [[x,.12,1.055-i*.013+.026*math.sin(x*27+1.4+i*.4)+.018*math.sin(x*59+i*.5)+x*.1] for x in np.linspace(-.12,.12,60)], .0044, lambda p: (0,1,0), ink, 'print', n=46, across=1, lift=.0012, thick=.0008))
-    K.save('cut','top',(7000,1400),'belly',cloth=[o])
+    K.save('cut','top',(8200,2200),'belly',cloth=[o])
 def zipper(K, S, a, z): return sew(K, stripe(S, [[0,-.12,a],[0,-.14,(a+z)/2],[0,-.14,z]], .0065, lambda p: (0,-1,0), paint('zip',(.55,.55,.57),.3,.9), n=40, across=2, thick=.002))
 def top_racer(K):
-    hem = 1.115 if K.f else .94; o = shirt(K.b, hem, K.neck, 1.95, None, tight=True, grow=.03 if K.f else .05, frames=30); dress(o, tint('jersey',1.,.62)); S = tree(o, K.b.mesh); iv = paint('ivory', IV, .65); d = K.neck-1.385
+    hem = 1.115 if K.f else .895; o = shirt(K.b, hem, K.neck, 1.95, None, tight=True, grow=.03 if K.f else .05, frames=30); K.f or clear(o, [K.skin, tree(K.legs)], .006, K.rise-.015); dress(o, tint('jersey',1.,.62)); S = tree(o, K.b.mesh); iv = paint('ivory', IV, .65); d = K.neck-1.385
     for k in (1,-1):
         A, E, W = arm3(K, k); out = lambda p, k=k: (k,0,.75); sew(K, stripe(S, [A+[k*-.045,0,.03], A+[k*.02,0,0], E, E+(W-E)*.86], .030, out, iv, n=50), stripe(S, [A+[k*-.03,-.06,.03],[k*.075,-.12,1.30+d],[k*.028,-.14,1.262+d]], .026, lambda p: (0,-1,.25), iv, n=26), stripe(S, [A+[k*-.03,.05,.03],[k*.075,.08,1.31+d],[k*.03,.09,1.27+d]], .022, lambda p: (0,1,.2), iv, n=26))
-    zipper(K, S, K.neck-.013, hem+.005); K.save('racer','top',(6800,1500),'chest sleeve fore'+('' if K.f else ' belly'),cloth=[o])
+    zipper(K, S, K.neck-.013, hem+.005); K.save('racer','top',(8000,2300),'chest sleeve fore'+('' if K.f else ' belly'),cloth=[o])
 def digits(K, S, text, c, h, mat, out, w=.018):
     seg = {'0':[[(0,0),(1,0),(1,1),(0,1),(0,0)]],'7':[[(0,1),(1,1),(.35,0)]],'9':[[(1,.5),(0,.5),(0,1),(1,1),(1,0),(0,0)]],'2':[[(0,1),(1,1),(1,.5),(0,.5),(0,0),(1,0)]]}
     for i, ch in enumerate(text):
         for ln in seg[ch]:
             for a, b in zip(ln, ln[1:]):
-                q = [[c[0]+out*-1*((i-(len(text)-1)/2)*h*.78+(x-.5)*h*.5), .12*out, c[1]+(y-.5)*h] for x, y in (a, b)]; e = np.array(q[1])-q[0]; e /= np.linalg.norm(e); q = [np.array(q[0])-e*w*.5, np.array(q[1])+e*w*.5]; sew(K, stripe(S, q, w, lambda p: (0,out,0), mat, 'digit', n=8, across=2, lift=.0014, thick=.0008))
+                q = [[c[0]+out*-1*((i-(len(text)-1)/2)*h*.78+(x-.5)*h*.5), .12*out, c[1]+(y-.5)*h] for x, y in (a, b)]; e = np.array(q[1])-q[0]; e /= np.linalg.norm(e); q = [np.array(q[0])-e*w*.5, np.array(q[1])+e*w*.5]; sew(K, stripe(S, q, w, lambda p: (0,out,0), mat, 'digit', n=8, across=2, lift=.0028, thick=.0010))
 def top_jersey(K):
-    o = K.top(.86, arm=[.080,.108,.122], body=(.232,.180), hem=.79); dress(o, tint('jersey2',1,.6)); S = tree(o); iv = paint('ivory2',(.70,.68,.62),.7); collar(K, S, iv, 0, .018, .003); digits(K, S, '9', (0,1.13), .20, iv, 1, .026); digits(K, S, '9', (.075,1.245), .045, iv, -1, .008)
-    sew(K, stripe(S, [[x,-.16,1.12] for x in np.linspace(-.15,.15,20)], .034, lambda p: (p[0]*1.2,-1,0), iv, n=26, across=2, thick=.001)); cuffs(K, S, .74, iv, .016); K.save('jersey','top',(6800,1500),'chest belly',cloth=[o])
+    o = K.top(.86, arm=[.080,.108,.122], body=(.232,.180), hem=.79); dress(o, tint('jersey2',1,.6)); S = tree(o); iv = paint('ivory2',(.70,.68,.62),.7); collar(K, S, iv, 0, .020, .003, o=o); digits(K, S, '9', (0,1.13), .20, iv, 1, .026); digits(K, S, '9', (.075,1.245), .045, iv, -1, .008)
+    sew(K, stripe(S, [[x,-.16,1.12] for x in np.linspace(-.15,.15,20)], .034, lambda p: (p[0]*1.2,-1,0), iv, n=26, across=2, thick=.001)); cuffs(K, S, .74, iv, .016); K.save('jersey','top',(8000,2300),'chest belly',cloth=[o])
 def top_linen(K):
     u = under(K, (.66,.63,.57)); o = K.top(.80, neck=K.neck+.004, arm=[.080,.104,.118], body=(.236,.182), hem=.80, gap=lambda z: lerp(z,[.8,1.1,K.neck-.05],[.075,.060,.040])); speckle(o, 5, .3, .95, 'linen'); S = tree(o); n = K.neck
-    for k in (1,-1): sew(K, stripe(S, [[k*.074,.03,n+.012],[k*.088,-.01,n-.004],[k*.078,-.055,n-.045],[k*.062,-.09,n-.10]], .050, lambda p, k=k: (k*.5,-.6,.7), tint('lapel',1.06,.95), 'lapel', n=20, across=4, lift=.004, thick=.003))
-    collar(K, S, tint('band',1.05,.95), .010, .026, .003); K.save('linen','top',(6600,1500),'chest belly',cloth=[u,o])
+    collar(K, S, tint('band',1.05,.95), .004, .040, .004, o=o, gap=.55); K.save('linen','top',(7800,2300),'chest belly',cloth=[u,o])
 def top_mesh(K):
-    u = under(K, None); o = shirt(K.b, .87, K.neck, 1.95, None, tight=True, grow=.02, frames=16, faces=1150, levels=0); m = bmesh.new(); m.from_mesh(o.data); bmesh.ops.inset_individual(m, faces=list(m.faces), thickness=.0031, use_even_offset=True); b_ = [f for f in m.faces if f.select] ; m.to_mesh(o.data); m.free()
-    bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table(); hole = [f for f in bm.faces if all(len(v.link_edges) == 3 for v in f.verts)]; bmesh.ops.delete(bm, geom=hole, context='FACES_ONLY'); bm.to_mesh(o.data); bm.free(); dress(o, tint('net',.9,.7)); collar(K, tree(u, o, K.b.mesh), tint('band',.9,.8), 0, .012); K.save('mesh','top',(13000,3600),'',cloth=[u])
+    u = under(K, None); u.modifiers.clear(); o = shirt(K.b, .87, K.neck, 1.95, None, tight=True, grow=.02, frames=16, faces=1150, levels=0); clear(o, [K.skin, tree(K.legs)], .006, K.rise-.015); clear(o, [tree(u)], .004, None, 1); N_ = tree(o); collar(K, N_, tint('band',.9,.8), 0, .014, o=o); m = bmesh.new(); m.from_mesh(o.data); bmesh.ops.inset_individual(m, faces=list(m.faces), thickness=.0031, use_even_offset=True); b_ = [f for f in m.faces if f.select] ; m.to_mesh(o.data); m.free()
+    bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table(); hole = [f for f in bm.faces if all(len(v.link_edges) == 3 for v in f.verts)]; bmesh.ops.delete(bm, geom=hole, context='FACES_ONLY'); bm.to_mesh(o.data); bm.free(); dress(o, tint('net',.9,.7)); K.save('mesh','top',(13000,3600),'',cloth=[u])
 def top_leather(K):
-    u = under(K, (.022,.022,.024), -.05, .86); S = tree(u, K.b.mesh); lea = tint('leather',1,.35); st = paint('steel',(.6,.6,.62),.25,.95); d = K.neck-1.385; y = 1.215+d; ringat = [(0,-.14,y),(0,.12,y+.02)]
-    loop = [[math.cos(a)*.15, math.sin(a)*.12, y-.035-.02*math.sin(a)] for a in np.linspace(0,2*math.pi,61)]; P = [(loop, lambda p: (p[0],p[1],0))]
+    u = under(K, (.022,.022,.024), -.05, K.rise-.03); S = tree(u, K.b.mesh); lea = tint('leather',1,.35); st = paint('steel',(.6,.6,.62),.25,.95); d = K.neck-1.385; y = 1.215+d; ringat = [(0,-.14,y),(0,.12,y+.02)]
+    loop = [[math.cos(a)*.15, math.sin(a)*.12, y-.035-.02*math.sin(a)] for a in np.linspace(0,2*math.pi,61)]; straps(K, tree(u), [(loop, lambda p: (p[0],p[1],0))], lea, .026, n=61, back=.08); P = []
     for k in (1,-1): P += [([[0,-.14,y],[k*.075,-.10,K.neck-.055],[k*.095,-.02,K.neck+.005],[k*.095,.05,K.neck-.01],[k*.06,.12,y+.08],[0,.12,y+.02]], lambda p: (0, p[1]*9+.05, .9 if abs(p[1]+.0) < .06 else .1))]
     P += [([[0,-.14,y],[0,-.14,y-.04]], lambda p: (0,-1,0)), ([[0,.12,y+.02],[0,.12,y-.05]], lambda p: (0,1,0))]; straps(K, S, P, lea, .026)
     for c in ringat: q, n = onto(S, c, (0,-1 if c[1] < 0 else 1,0), .008); follow(bundle('ring', [ring(q, n, .021, .0032, 24, 7)], st), K.b)
-    for a in np.linspace(.3,6.0,16): q, n = onto(S, (math.cos(a)*.15, math.sin(a)*.12, y-.035-.02*math.sin(a)), (math.cos(a),math.sin(a),0), .007); follow(bundle('stud', [lathe(q, n, [(-.002,.0045),(.001,.0040),(.0028,.0015)], 8)], st), K.b)
-    K.save('leather','top',(6200,1300),'chest belly',cloth=[u])
+    for a in np.linspace(.3,6.0,16): q, n = onto(tree(u), (math.cos(a)*.15, math.sin(a)*.12, y-.035-.02*math.sin(a)), (math.cos(a),math.sin(a),0), .007, back=.08); follow(bundle('stud', [lathe(q, n, [(-.002,.0045),(.001,.0040),(.0028,.0015)], 8)], st), K.b)
+    K.save('leather','top',(7400,2100),'chest belly',cloth=[u])
 def top_track(K):
-    o = K.top(1.95, neck=K.neck+.012, arm=[.074,.080,.080], body=(.200,.160), hem=.845, grow=.04); dress(o, tint('nylon',1,.42)); S = tree(o); iv = paint('ivory3',(.72,.70,.66),.6); collar(K, S, tint('neck',.92,.5), .022, .040, .004); zipper(K, S, K.neck-.005, .87)
+    o = K.top(1.95, neck=K.neck+.012, arm=[.074,.080,.080], body=(.200,.160), hem=.845, grow=.04); dress(o, tint('nylon',1,.42)); S = tree(o); iv = paint('ivory3',(.72,.70,.66),.6); collar(K, S, tint('neck',.92,.5), .012, .040, .004, o=o); zipper(K, S, K.neck-.005, .87)
     for k in (1,-1):
         A, E, W = arm3(K, k)
         for s in (-1,0,1): sew(K, stripe(S, [A+[k*-.07,s*.016,.05], A+[k*.02,s*.016,0], E+[0,s*.016,0], E+(W-E)*.88+[0,s*.014,0]], .0075, lambda p, k=k: (k,0,.75), iv, n=50, across=1, thick=.001))
-    c = [[math.cos(a)*.21, math.sin(a)*.17, .865] for a in np.linspace(0,2*math.pi,61)]; sew(K, stripe(S, c, .036, lambda p: (p[0],p[1],0), tint('hemband',.85,.7), 'hemband', n=61, across=2, thick=.003)); K.save('track','top',(7400,1600),'chest belly sleeve fore',cloth=[o])
+    c = [[math.cos(a)*.21, math.sin(a)*.17, .865] for a in np.linspace(0,2*math.pi,61)]; sew(K, stripe(S, c, .036, lambda p: (p[0],p[1],0), tint('hemband',.85,.7), 'hemband', n=61, across=2, thick=.003, back=.09)); K.save('track','top',(8600,2400),'chest belly sleeve fore',cloth=[o])
 def top_vest(K):
-    u = K.top(.66, arm=[.072,.092,.104], body=(.205,.158), hem=.83); dress(u, paint('inner2',(.030,.031,.034),.9)); collide(u); o = K.top(.06, neck=K.neck-.05, body=(.236,.186), hem=.82, gap=lambda z: 0*z+.012); dress(o, tint('hivis',1,.6)); S = tree(o); re = paint('reflect',(.62,.63,.64),.28,.35)
-    for z in (1.10,.95): sew(K, stripe(S, [[math.cos(a)*.22, math.sin(a)*.17, z] for a in np.linspace(-math.pi/2+.10,1.5*math.pi-.10,60)], .042, lambda p: (p[0],p[1],0), re, 'hi', n=60, across=2, thick=.001))
-    for k in (1,-1): sew(K, stripe(S, [[k*.105,-.12,1.10],[k*.105,-.10,K.neck-.10],[k*.11,-.01,K.neck-.01],[k*.105,.08,K.neck-.09],[k*.10,.12,1.10]], .040, lambda p: (0,p[1]*8,.9 if abs(p[1]) < .07 else .15), re, 'hi', n=44, across=2, thick=.001))
-    K.save('vest','top',(7200,1600),'chest belly',cloth=[u,o])
+    u = K.top(.66, arm=[.072,.092,.104], body=(.205,.158), hem=.83); dress(u, paint('inner2',(.030,.031,.034),.9)); collide(u); o = K.top(.06, neck=K.neck-.05, body=(.236,.186), hem=.82, strap=width(K,.132), armhole=.13, gap=lambda z: 0*z+.012); clear(o, [tree(u)], .009, None, 2); dress(o, tint('hivis',1,.6)); S = tree(o); re = paint('reflect',(.62,.63,.64),.28,.35)
+    for z in (1.10,.95): sew(K, stripe(S, [[math.cos(a)*.22, math.sin(a)*.17, z] for a in np.linspace(-math.pi/2+.10,1.5*math.pi-.10,60)], .042, lambda p: (p[0],p[1],0), re, 'hi', n=60, across=2, thick=.001, lift=.003, back=.09))
+    for k in (1,-1): sew(K, stripe(S, [[k*.105,-.12,1.10],[k*.105,-.10,K.neck-.10],[k*.11,-.01,K.neck-.01],[k*.105,.08,K.neck-.09],[k*.10,.12,1.10]], .040, lambda p: (0,p[1]*8,.9 if abs(p[1]) < .07 else .15), re, 'hi', n=44, across=2, thick=.001, lift=.003, far=.07))
+    K.save('vest','top',(8400,2400),'chest belly',cloth=[u,o])
 def top_apron(K):
     u = K.top(.72, arm=[.072,.092,.104], body=(.205,.158), hem=.83); dress(u, paint('inner3',(.55,.54,.51),.92)); S = tree(u, K.legs); n = K.neck; rows = []
     for v in np.linspace(0,1,26):
         z = n-.115-v*(n-.115-.50); w = lerp(z,[.5,.95,1.10,1.18,1.30],[.17,.185,.165,.110,.092]); rows.append([(Vector((x*w,-.10,z)), Vector((x*.55,-1,0))) for x in np.linspace(-1,1,13)])
-    A = decal(S, rows, tint('canvas',1,.92), 'apron', .010, .003); settle(A, 2); sew(K, A); T = tree(A); sew(K, pouch(T, (0,-.12,.86), (0,-1,0), .22, .13, .008, tint('pocket2',.93,.92)))
+    A = decal(S, rows, tint('canvas',1,.92), 'apron', .010, .003); settle(A, 2); q = coords(A); t = np.clip((.92-q[:,2])/.12, 0, 1); q[:,1] = q[:,1]*(1-t)+np.minimum(q[:,1], 1.1*q[:,0]**2-.192-.02*np.clip((.80-q[:,2])/.3, 0, 1))*t; put(A, q); sew(K, A); T = tree(A); sew(K, pouch(T, (0,-.12,.86), (0,-1,0), .22, .13, .008, tint('pocket2',.93,.92)))
     for k in (1,-1): straps(K, S, [([[k*.085,-.10,n-.12],[k*.095,-.05,n-.03],[k*.085,.02,n+.012],[k*.05,.07,n+.005],[0,.09,n-.002]], lambda p: (p[0]*3,p[1]*7,.8))], tint('tie',.8,.9), .020, .005, .003)
-    straps(K, S, [([[math.cos(a)*.21, math.sin(a)*.17, 1.0] for a in np.linspace(-.35,math.pi+.35,40)], lambda p: (p[0],p[1],0))], tint('tie2',.8,.9), .022, .004, .003); K.save('apron','top',(6600,1500),'chest belly',cloth=[u])
+    straps(K, S, [([[math.cos(a)*.21, math.sin(a)*.17, 1.0] for a in np.linspace(-.35,math.pi+.35,40)], lambda p: (p[0],p[1],0))], tint('tie2',.8,.9), .022, .004, .003, back=.09); K.save('apron','top',(7800,2300),'chest belly',cloth=[u])
 def top_crew(K):
-    o = K.top(.66, arm=[.070,.090,.102], body=(.208,.162), hem=.83); speckle(o, 8, .18, .9, 'pique'); S = tree(o); n = K.neck; collar(K, S, tint('polo',1.35,.92), .012, .032, .004); sew(K, stripe(S, [[0,-.12,n-.03],[0,-.13,n-.13]], .026, lambda p: (0,-1,.1), tint('placket',1.2,.9), n=14, across=2, thick=.0015))
+    o = K.top(.66, arm=[.070,.090,.102], body=(.208,.162), hem=.83); speckle(o, 8, .18, .9, 'pique'); S = tree(o); n = K.neck; collar(K, S, tint('polo',1.35,.92), .006, .034, .004, o=o); sew(K, stripe(S, [[0,-.12,n-.03],[0,-.13,n-.13]], .026, lambda p: (0,-1,.1), tint('placket',1.2,.9), n=14, across=2, thick=.0015))
     for i in range(3): q, m = onto(S, (0,-.12,n-.05-i*.032), (0,-1,.1), .002); follow(bundle('btn', [lathe(q, m, [(0,.0045),(.0012,.0040)], 10)], paint('btn',(.4,.4,.4),.4)), K.b)
-    re = paint('reflect2',(.62,.63,.64),.3,.3); sew(K, stripe(S, [[x,.14,1.24] for x in np.linspace(.11,-.11,20)], .046, lambda p: (p[0],1,0), re, n=20, across=2, thick=.001)); sew(K, stripe(S, [[x,-.14,1.23] for x in np.linspace(.05,.10,8)], .020, lambda p: (.3,-1,0), re, n=8, across=2, thick=.001)); K.save('crew','top',(5800,1300),'chest belly',cloth=[o])
+    re = paint('reflect2',(.62,.63,.64),.3,.3); sew(K, stripe(S, [[x,.14,1.24] for x in np.linspace(.11,-.11,20)], .046, lambda p: (p[0],1,0), re, n=20, across=2, thick=.001)); sew(K, stripe(S, [[x,-.14,1.23] for x in np.linspace(.05,.10,8)], .020, lambda p: (.3,-1,0), re, n=8, across=2, thick=.001)); K.save('crew','top',(7000,2100),'chest belly',cloth=[o])
 
 # ---- Bottoms ---------------------------------------------------------------
 def belt(K, T, z, steel=True):
@@ -244,30 +259,30 @@ LONG = 'hips thigh shin'
 def bot_jeans(K):
     r = K.rise; o = trousers(K.b, [.105,.122,.142,.158] if K.f else [.112,.130,.145,.155], rise=r); T = tree(o); q = coords(o); n = normals(o); fade = np.exp(-((np.abs(q[:,0])-.13)/.05)**2)*np.clip(-n[:,1]*1.3,0,1)*lerp(q[:,2],[.1,.3,.6,.85,.93],[.35,.7,.9,.5,0]); back = np.clip(n[:,1],0,1)*lerp(q[:,2],[.1,.5,.8,.9],[.2,.55,.6,.1]); k = np.maximum(fade,back*.8)[:,None]; g = np.random.default_rng(1).random((len(q),1)); dress(o, tinted('denim',.88)); tone(o, (np.array([.62,.66,.72])*(1-k)+np.array([2.6,2.3,1.9])*k)*(.9+.2*g)); [sew(K, x) for x in seams(T, K.b, (.03,.04,.06), r)]
     for s in (1,-1): sew(K, stripe(T, [[s*.085,-.1,r-.02],[s*.10,-.1,r-.05],[s*.15,-.08,r-.07]], .0035, lambda p, s=s: (s*.35,-1,0), dark('thread',.4), n=16, across=1, thick=.0012), decal(T, [[(Vector((s*(.045+.075*u),.1,.87-.085*v-(.018*(1-abs(2*u-1)) if v == 1 else 0))),(0,1,0)) for u in np.linspace(0,1,7)] for v in np.linspace(0,1,7)], tint('patch',.85,.9), 'patch', .001, .0022))
-    belt(K, T, r-.015); K.save('jeans','bottom',(6000,1300),LONG,cloth=[o])
+    belt(K, T, r-.015); K.save('jeans','bottom',(7200,2100),LONG,cloth=[o])
 def bot_cargo(K):
-    o = trousers(K.b, [.112,.128,.128,.116], rise=.95, grow=.06, drop=.04); speckle(o, 4, .15, .86, 'twill'); T = tree(o); a = cargo(K.b, T, (1,1,1), True); [x.data.materials[0].__setitem__('tint',1) for x in a[:2]]; [sew(K, x) for x in a+seams(T, K.b, (.6,.6,.6), .95)]; [x.data.materials[0].__setitem__('tint',1) for x in bpy.context.scene.objects if x.name.startswith('stripe') and x.name not in K.before]; belt(K, T, .935, False); K.save('cargo','bottom',(6000,1300),LONG,cloth=[o])
+    o = trousers(K.b, [.112,.128,.128,.116], rise=.95, grow=.06, drop=.04); speckle(o, 4, .15, .86, 'twill'); T = tree(o); a = cargo(K.b, T, (1,1,1), True); [x.data.materials[0].__setitem__('tint',1) for x in a[:2]]; [sew(K, x) for x in a+seams(T, K.b, (.6,.6,.6), .95)]; [x.data.materials[0].__setitem__('tint',1) for x in bpy.context.scene.objects if x.name.startswith('stripe') and x.name not in K.before]; belt(K, T, .935, False); K.save('cargo','bottom',(7200,2100),LONG,cloth=[o])
 def bot_jog(K):
-    o = trousers(K.b, [.104,.108,.098,.078], rise=.95, grow=.05, drop=.02, hem=.10); dress(o, tint('nylon2',1,.45)); T = tree(o); iv = paint('ivory4',(.72,.70,.66),.6)
+    o = trousers(K.b, [.104,.108,.098,.074], rise=.95, grow=.02, drop=.01, hem=.11, cuff=.035, boots=.012); dress(o, tint('nylon2',1,.45)); T = tree(o); iv = paint('ivory4',(.72,.70,.66),.6)
     for k in (1,-1):
-        for s in (-1,0,1): sew(K, stripe(T, [[k*.17,s*.016,.93],[k*.20,s*.016,.5],[k*.22,.02+s*.015,.14]], .0075, lambda p, k=k: (k,0,0), iv, n=56, across=1, thick=.001))
+        for s in (-1,0,1): sew(K, stripe(T, [[k*.17,s*.016,.93],[k*(K.b.j['knee'][0]+.08),K.b.j['knee'][1]+s*.016,.5],[k*(K.b.j['ankle'][0]+.05),K.b.j['ankle'][1]+s*.014,.15]], .0075, lambda p, k=k: (k,0,0), iv, n=56, across=1, thick=.001, lift=.0024, far=.13))
         sew(K, tubeobj([(k*.018,-.115,.93),(k*.024,-.128,.88),(k*.020,-.130,.83)], .0022, iv, T))
-    sew(K, stripe(T, [[math.cos(a)*.15, math.sin(a)*.12, .933] for a in np.linspace(0,2*math.pi,60)], .032, lambda p: (p[0],p[1],0), tint('waist',.8,.7), 'waist', n=60, across=2, thick=.003)); K.save('jog','bottom',(6000,1300),LONG,cloth=[o])
+    sew(K, stripe(T, [[math.cos(a)*.15, math.sin(a)*.12, .933] for a in np.linspace(0,2*math.pi,60)], .032, lambda p: (p[0],p[1],0), tint('waist',.8,.7), 'waist', n=60, across=2, thick=.003)); K.save('jog','bottom',(7200,2100),LONG,cloth=[o])
 def tubeobj(pts, w, mat, T): return bundle('cord', [tube([onto(T, p, (0,-1,0), w)[0] for p in pts], w, 6)], mat)
 def bot_linen(K):
-    o = trousers(K.b, [.104,.114,.114,.108], rise=.965, grow=.02, drop=.0, hem=.095); dress(o, tint('wool',1,.88)); T = tree(o)
+    o = trousers(K.b, [.104,.114,.114,.108], rise=.965, grow=.0, drop=.0, hem=.105, boots=.018); dress(o, tint('wool',1,.88)); T = tree(o)
     for k in (1,-1):
-        for y, out in ((-.12,-1),(.12,1)): sew(K, stripe(T, [[k*.105,y,.88],[k*.125,y,.5],[k*.150,y,.13]], .005, lambda p, out=out: (0,out,0), tint('crease',1.25,.8), n=56, across=1, lift=.0022, thick=.0006))
-    belt(K, T, .945, False); K.save('linenPants','bottom',(5400,1200),LONG,cloth=[o])
+        for y, out in ((-.12,-1),(.12,1)): sew(K, stripe(T, [[k*.105,y,.88],[k*K.b.j['knee'][0],y,.5],[k*K.b.j['ankle'][0],y,.13]], .005, lambda p, out=out: (0,out,0), tint('crease',1.25,.8), n=56, across=1, lift=.0022, thick=.0006))
+    belt(K, T, .945, False); K.save('linenPants','bottom',(6400,1900),LONG,cloth=[o])
 def bot_shorts(K):
-    o = trousers(K.b, [.114,.150,.165,.17], rise=.95, grow=.05, drop=.02, hem=.50); speckle(o, 7, .2, .9, 'short'); T = tree(o); [sew(K, tubeobj([(k*.018,-.115,.93),(k*.026,-.128,.88),(k*.020,-.130,.83)], .0022, paint('cord',(.6,.58,.54),.8), T)) for k in (1,-1)]
+    o = trousers(K.b, [.114,.150,.165,.17], rise=.95, grow=.01, drop=.0, hem=.50, boots=.001); speckle(o, 7, .2, .9, 'short'); T = tree(o); [sew(K, tubeobj([(k*.018,-.115,.93),(k*.026,-.128,.88),(k*.020,-.130,.83)], .0022, paint('cord',(.6,.58,.54),.8), T)) for k in (1,-1)]
     sew(K, stripe(T, [[math.cos(a)*.15, math.sin(a)*.12, .933] for a in np.linspace(0,2*math.pi,60)], .032, lambda p: (p[0],p[1],0), tint('waist2',.85,.9), 'waist', n=60, across=2, thick=.003)); K.save('shorts','bottom',(3800,900),'hips thigh',cloth=[o])
 def bot_wrap(K):
     b = K.b; n, m = 72, 30; v, f = [], []; hull = tree(b.mesh)
     for i in range(m):
         z = .955-i/(m-1)*.50
         for k in range(n):
-            a = 2*math.pi*k/n; d = Vector((math.cos(a), math.sin(a), 0)); c = Vector((0,-.005,z)); h = hull.ray_cast(c+d*.5, -d, .5); r = (h[0]-c).length if h[0] else .1; r = max(r+.008, lerp(z,[.45,.75,.90,.955],[.235,.195,.165,.10])); v.append(c+d*r)
+            a = 2*math.pi*k/n; d = Vector((math.cos(a), math.sin(a), 0)); c = Vector((0,-.005,z)); h = hull.ray_cast(c+d*.232, -d, .232); r = (h[0]-c).length if h[0] else .1; r = max(r+.008, lerp(z,[.45,.75,.90,.955],[.235,.195,.165,.10])); v.append(c+d*r)
     for i in range(m-1):
         for k in range(n): f.append([i*n+k, i*n+(k+1)%n, (i+1)*n+(k+1)%n, (i+1)*n+k])
     o = mesh('skirt', v, f, tint('viscose',1,.75)); follow(o, b); drape(o, coords(o)[:,2] > .935, frames=45, grow=.05, levels=1); settle(o); T = tree(o)
@@ -303,20 +318,23 @@ def feet(K):
 # ---- Everything on the head ------------------------------------------------
 def dome(b, line, lift, mat):
     F = FACE[b.sex]; o = carve(b, [line(b.P), .8-b.w('head')], 'dome'); even(o, b, 700); q = coords(o); c = np.array(F['c']); d = q-c; d /= np.linalg.norm(d,axis=1)[:,None]; put(o, q+d*lift); settle(o, 4); m = o.modifiers.new('s','SOLIDIFY'); m.thickness = .003; m.offset = 1; activate(o); bpy.ops.object.modifier_apply(modifier='s'); o.data.shade_smooth(); dress(o, mat); return bone(o, 'head')
+def rim(o, c, a, w=.12):
+    """The lower edge of a dome in one direction (a = 0 is the face)."""
+    q = coords(o); az = np.arctan2(q[:,0]-c[0], -(q[:,1]-c[1])); d = np.abs((az-a+math.pi)%(2*math.pi)-math.pi); k = q[d < w]; e = k[np.argsort(k[:,2])[:6]]; return Vector((c[0]+math.sin(a)*np.hypot(e[:,0]-c[0], e[:,1]-c[1]).mean(), c[1]-math.cos(a)*np.hypot(e[:,0]-c[0], e[:,1]-c[1]).mean(), e[:,2].mean()))
 def headband(K, S, z0, slope, w, mat, lift=.004, thick=.003, n=64):
     F = FACE[K.sex]; c = F['c']; return bone(stripe(S, [[math.sin(a)*.1, c[1]-math.cos(a)*.11, z0-slope*(.5-.5*math.cos(a))] for a in np.linspace(0,2*math.pi,n)], w, lambda p: (p[0], p[1]-c[1], 0), mat, 'headband', n=n, across=2, lift=lift, thick=thick), 'head')
 def head(K):
-    b, S = K.b, K.skin; F = FACE[K.sex]; ex, ez = F['eye']; c = F['c']; line = lambda P: F['brow']+.030-.35*np.clip(P[:,1]+.07,0,.14)-P[:,2]
+    b, S = K.b, K.skin; F = FACE[K.sex]; ex, ez = F['eye']; c = F['c']; line = lambda P: F['brow']+.026-.52*np.clip(P[:,1]+.07,0,.14)-P[:,2]
     o = dome(b, line, .024, tint('cap',1,.85)); T = tree(o); st = [stripe(T, [[math.sin(a)*x, c[1]-math.cos(a)*x, c[2]+math.cos(x/.1*1.25)*.11] for x in np.linspace(.01,.098,10)], .003, lambda p: (p[0],p[1]-c[1],(p[2]-c[2])), tint('stitch',.7,.9), n=14, across=1, thick=.001) for a in np.linspace(0,2*math.pi,6,endpoint=False)]; [bone(x,'head') for x in st]; q, n = onto(T, (c[0],c[1],c[2]+.2), (0,0,1), 0); bone(bundle('knob', [lathe(q, (0,0,1), [(-.002,.008),(.003,.006),(.005,.002)], 10)], tint('knob',.8,.8)), 'head')
-    v, f = [], []; m, r = 21, 6; back = F['brow']+.030-.35*.14  # the peak points backwards
+    v, f = [], []; m, r = 21, 6; rims = [rim(o, c, math.pi-(k/(m-1)-.5)*1.9)+Vector((0,-.002,.004)) for k in range(m)]  # the peak points backwards
     for i in range(r):
-        for k in range(m): a = (k/(m-1)-.5)*1.9; p, _ = onto(T, (math.sin(a)*.1, c[1]+math.cos(a)*.1, back+.006), (math.sin(a), math.cos(a), 0), -.001); L = .068*i/(r-1)*(1-.55*abs(a/.95)**3); v.append(p+Vector((math.sin(a)*L*.35, L, -.20*L-.035*(a/.95)**2*i/(r-1)*.6)))
+        for k in range(m): a = (k/(m-1)-.5)*1.9; p = rims[k]; L = .068*i/(r-1)*(1-.55*abs(a/.95)**3); v.append(p+Vector((math.sin(a)*L*.35, L, -.20*L-.035*(a/.95)**2*i/(r-1)*.6)))
     for i in range(r-1):
         for k in range(m-1): f.append([i*m+k,i*m+k+1,(i+1)*m+k+1,(i+1)*m+k])
     p = mesh('peak', v, f, tint('peak',.9,.85)); md = p.modifiers.new('s','SOLIDIFY'); md.thickness = .004; activate(p); bpy.ops.object.modifier_apply(modifier='s'); bone(p,'head'); K.save('cap','hat',(2600,560),cover=False)
-    o = dome(b, line, .025, tint('bucket',1,.9)); T = tree(o); v, f = [], []; m = 48
+    o = dome(b, line, .025, tint('bucket',1,.9)); T = tree(o); v, f = [], []; m = 48; rims = [rim(o, c, 2*math.pi*k/m) for k in range(m)]
     for i in range(7):
-        for k in range(m): a = 2*math.pi*k/m; d = Vector((math.sin(a), -math.cos(a), 0)); z0 = F['brow']+.032-.049*(.5-.5*math.cos(a)); p, _ = onto(T, Vector((0,c[1],z0+.010))+d*.1, d, .001); u = i/6; v.append(p+d*.052*u+Vector((0,0,-.040*u-.010+.0025*math.sin(a*5)*u)))
+        for k in range(m): a = 2*math.pi*k/m; d = Vector((math.sin(a), -math.cos(a), 0)); p = rims[k]; u = i/6; v.append(p+d*(.052*u-.001)+Vector((0,0,.004-.042*u+.0025*math.sin(a*5)*u)))
     for i in range(6):
         for k in range(m): f.append([i*m+k,i*m+(k+1)%m,(i+1)*m+(k+1)%m,(i+1)*m+k])
     p = mesh('brim', v, f, tint('brim',1,.9)); md = p.modifiers.new('s','SOLIDIFY'); md.thickness = .003; activate(p); bpy.ops.object.modifier_apply(modifier='s'); bone(p,'head'); K.save('bucket','hat',(2600,560),cover=False)
