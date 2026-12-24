@@ -110,6 +110,22 @@ export class Drone {
   stop() { const l = this.live; if (!l) return; this.live = null; const t = l.ctx.currentTime; l.g.gain.setTargetAtTime(0, t, 0.2); l.o.forEach((o) => { o.stop(t + 1); }); }
 }
 
+let hiss: AudioBuffer | null = null;
+/** Moving air: noise through one band. Many wings, or wind. */
+export class Air {
+  private live: { ctx: AudioContext; s: AudioBufferSourceNode; f: BiquadFilterNode; g: GainNode } | null = null;
+  constructor(private sound: Sound | null, private q = 0.7) {}
+  set(gain: number, freq: number) {
+    const w = this.sound?.open; if (!w || (gain < 1e-3 && !this.live)) { if (!w) this.stop(); return; }
+    if (!this.live) {
+      const { ctx } = w; if (!hiss || hiss.sampleRate !== ctx.sampleRate) { hiss = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate); const d = hiss.getChannelData(0); let a = 0; for (let i = 0; i < d.length; i++) { const x = Math.random() * 2 - 1; a = a * 0.86 + x * 0.14; d[i] = a * 2.4; } }
+      const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = hiss; s.loop = true; f.type = 'bandpass'; f.Q.value = this.q; f.frequency.value = freq; g.gain.value = 0; s.connect(f).connect(g).connect(w.out); s.start(0, Math.random() * 2); this.live = { ctx, s, f, g };
+    }
+    const l = this.live, t = l.ctx.currentTime; l.g.gain.setTargetAtTime(gain, t, 0.12); l.f.frequency.setTargetAtTime(freq, t, 0.12);
+  }
+  stop() { const l = this.live; if (!l) return; this.live = null; const t = l.ctx.currentTime; l.g.gain.setTargetAtTime(0, t, 0.2); l.s.stop(t + 1); }
+}
+
 interface Disc { length: number; events: TakeEvent[] }
 /** What there is to play: the last recording, or else the last bars you played. */
 export function record(takes: readonly Take[], played: Here['played'], beat: number): Disc | null {

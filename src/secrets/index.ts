@@ -58,6 +58,7 @@ export type Make = (h: Here) => Secret;
 
 const PLACES: Partial<Record<StageId, () => Promise<{ make: Make }>>> = {
   arena: () => import('./arena'),
+  bando: () => import('./bando'),
   cafe: () => import('./cafe'),
   cellar: () => import('./cellar'),
   champagne: () => import('./champagne'),

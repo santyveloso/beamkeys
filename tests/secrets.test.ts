@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { STAGE_IDS } from '../src/stages';
+import { STAGE_IDS, VENUES } from '../src/stages';
+import { CALLS, SITES, gapTo } from '../src/secrets/bando';
 import { PIERCED, PIECES } from '../src/atlas/atlas';
 import { SPOTS } from '../src/atlas/land';
 import { ALL_KEYS, HOLES, KEY_OF, LETTERS, TOP, WORLD_KEYS, cellAt } from '../src/secrets/board';
@@ -13,6 +14,10 @@ describe('board', () => {
   });
   it('gives every letter a place and every place a letter', () => { const k = new Set(LETTERS.map((c) => KEY_OF[c])); expect(k.size).toBe(STAGE_IDS.length); expect(Math.max(...Object.values(KEY_OF))).toBeLessThan(ALL_KEYS.length); expect(ALL_KEYS.length).toBeLessThanOrEqual(PIECES); });
   it('has one hole for each thing there is to find', () => { expect(HOLES.length).toBe(PIERCED); expect(new Set(HOLES.map((o) => `${o.x},${o.y}`)).size).toBe(PIERCED); });
+});
+describe('seven by seven', () => {
+  it('leaves everybody room: no lot sits on the crowd or past the edge of the walk', () => { const [x0, z0, x1, z1] = VENUES.bando.walk!; for (const [x, z, a, b] of SITES) { expect(x - a > 80 || z - b > 145).toBe(true); expect(x).toBeGreaterThan(x0); expect(x).toBeLessThan(x1); expect(z).toBeGreaterThan(z0); expect(z).toBeLessThan(z1); } CALLS.forEach((n, i) => expect(n).toBe(7 ** i)); });
+  it('knows how far you are from the edge of a lot', () => { expect(gapTo(3, 100, 92)).toBeLessThan(0); expect(gapTo(3, 100, 134)).toBeCloseTo(10); expect(gapTo(0, 1.5, 152.2)).toBeCloseTo(3); });
 });
 describe('habits', () => {
   const s = (code: string, gap = 0.5, hold = 0.4): Stroke => ({ code, gap, hold });
