@@ -1,10 +1,15 @@
 /** The one surface material. Colour, roughness, metalness and emission come from vertex attributes. */
 import * as THREE from 'three';
-import { LIGHTS_GLSL } from './glsl';
+import { LIGHTS_GLSL, SKY_GLSL } from './glsl';
 
 const VERT = /* glsl */ `
 attribute vec3 aAlbedo;
 attribute vec3 aSurface; // roughness, metalness, emission
+#ifdef GLOW
+attribute vec3 aGlow; // hidden light: main colour, second colour, daylight
+uniform vec3 uGlowA, uGlowB, uGlowSky;
+varying vec3 vGlow;
+#endif
 #ifdef EMISSIVE
 attribute vec3 iEmit;
 varying vec3 vEmit;
@@ -24,6 +29,9 @@ void main() {
   vN = mat3(modelMatrix) * n;
   vAlbedo = aAlbedo;
   vSurface = aSurface;
+  #ifdef GLOW
+    vGlow = uGlowA * aGlow.x + uGlowB * aGlow.y + uGlowSky * aGlow.z;
+  #endif
   #ifdef EMISSIVE
     vEmit = iEmit * aSurface.z;
   #endif
@@ -36,10 +44,17 @@ varying vec3 vW, vN, vAlbedo, vSurface, vObj;
 #ifdef EMISSIVE
 varying vec3 vEmit;
 #endif
+#ifdef GLOW
+varying vec3 vGlow;
+#endif
 #ifdef MIRROR
 uniform sampler2D uReflection;
 uniform mat4 uReflectMatrix;
 uniform float uWet;
+#endif
+#ifdef LAKE
+${SKY_GLSL}
+uniform float uPlain;
 #endif
 uniform sampler2D uShadow;
 uniform mat4 uShadowMatrix[4];
@@ -88,6 +103,9 @@ void main() {
   #ifdef MATTE
     // Far walls and thin truss tubes: no visible highlight detail, so only the diffuse part is worth paying for.
     vec3 sum = ambientAt(vW) * (0.7 + 0.3 * N.y), L, E; float slot;
+    #ifdef GLOW
+      sum = sum * vSurface.z + vGlow;
+    #endif
     FOR_LIGHTS(vW, if (spotAt(li, vW, N, L, E, slot)) sum += E * max(dot(N, L), 0.0);)
     for (int i = 0; i < uPointCount; i++) { E = pointAt(i, vW, L); sum += E * max(dot(N, L), 0.0); }
     for (int i = 0; i < uScreenCount; i++) { E = screenAt(i, vW, N, L); sum += E * max(dot(N, L), 0.0); }
@@ -104,9 +122,14 @@ void main() {
   #ifdef MIRROR
     // Wet or lacquered floor: puddles are smoother and flatter than the surface around them.
     float puddle = smoothstep(0.42, 0.62, texture(uNoise, vW.xzx * vec3(0.045, 0.045, 0.0)).r) * uWet;
+    #ifdef LAKE
+    puddle = 0.55 + 0.45 * smoothstep(0.3, 0.55, texture(uNoise, vW.xzx * vec3(0.021, 0.021, 0.0)).r);
+    #endif
     rough = mix(rough, 0.13, puddle);
+    #ifndef LAKE
     vec2 seam = abs(fract(vW.xz / vec2(2.4, 1.2)) - 0.5);
     albedo *= 1.0 - 0.45 * smoothstep(0.492, 0.498, max(seam.x, seam.y)) * (1.0 - puddle);
+    #endif
   #endif
   vec3 F0 = mix(vec3(0.04), albedo, metal);
   float a = rough * rough, a2 = a * a;
@@ -121,9 +144,20 @@ void main() {
   #ifdef MIRROR
     vec4 rp = uReflectMatrix * vec4(vW, 1.0); vec2 uv = rp.xy / rp.w * 0.5 + 0.5;
     vec2 wob = (texture(uNoise, vec3(vW.xz * 0.35, uTime * 0.02)).rg - 0.5) * 0.02 * (0.3 + rough);
+    #ifdef LAKE
+      // Shallow water over white salt: slow ripples, and the sky wherever the picture ends.
+      vec2 rq = vW.xz * 1.1; float calm = 1.0 / (1.0 + dist * 0.09);
+      vec2 rip = vec2(texture(uNoise, vec3(rq * 0.55, uTime * 0.05)).r - 0.5, texture(uNoise, vec3(rq * 0.55 + 0.37, uTime * 0.05 + 0.5)).r - 0.5) + 0.5 * vec2(texture(uNoise, vec3(rq * 1.7, uTime * 0.09)).g - 0.5, texture(uNoise, vec3(rq * 1.7 + 0.6, uTime * 0.09)).g - 0.5);
+      vec3 R = reflect(-V, normalize(vec3(rip.x * 0.09 * calm, 1.0, rip.y * 0.09 * calm)));
+      vec2 st = uv + rip * vec2(0.022, 0.05) * calm; float inside = step(0.0, st.x) * step(st.x, 1.0) * step(0.0, st.y) * step(st.y, 1.0) * (1.0 - uPlain);
+      vec3 water = skyAt(normalize(vec3(R.x, max(R.y, 0.004), R.z)));
+      if (inside > 0.5) water = textureLod(uReflection, st, (1.0 - puddle) * 5.0).rgb;
+      col = col * 0.62 + water * (0.2 + 0.8 * pow(1.0 - max(dot(N, V), 0.0), 2.6)) * mix(0.72, 1.0, puddle);
+    #else
     float fres = 0.035 + 0.9 * pow(1.0 - max(dot(N, V), 0.0), 4.0);
     vec3 refl = textureLod(uReflection, vec2(uv.x, uv.y) + wob, rough * 7.0).rgb;
     col += refl * fres * mix(0.45, 1.0, puddle) * step(0.5, N.y);
+    #endif
   #endif
   #ifdef EMISSIVE
     col += vEmit;
@@ -134,10 +168,12 @@ void main() {
 
 export type Uniforms = Record<string, THREE.IUniform>;
 
-export function createLitMaterial(shared: Uniforms, opts: { emissive?: boolean; mirror?: boolean; matte?: boolean; doubleSided?: boolean } = {}) {
+export function createLitMaterial(shared: Uniforms, opts: { emissive?: boolean; mirror?: boolean; matte?: boolean; glow?: boolean; lake?: boolean; doubleSided?: boolean } = {}) {
   const defines: Record<string, string> = {};
   if (opts.emissive) defines.EMISSIVE = '';
   if (opts.mirror) defines.MIRROR = '';
   if (opts.matte) defines.MATTE = '';
+  if (opts.lake) defines.LAKE = '';
+  if (opts.glow) defines.GLOW = '';
   return new THREE.ShaderMaterial({ defines, uniforms: shared, vertexShader: VERT, fragmentShader: FRAG, side: opts.doubleSided ? THREE.DoubleSide : THREE.FrontSide });
 }

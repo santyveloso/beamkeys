@@ -8,13 +8,13 @@ import type { Voice } from '../core/voices';
 import { DOORS } from '../stages/doors';
 import { Winches } from '../core/winch';
 import { Fabric } from './fabric';
-import { VENUES, type Venue } from '../stages';
+import { HOUSE, VENUES, type Venue } from '../stages';
 import { quatOf } from '../stages/kit';
 import { createBeams } from './beams';
 import { CameraRig } from './camera';
 import { Colliders } from './collide';
 import { Crowd } from './crowd';
-import { MAX_LIGHTS, MAX_POINTS, MAX_SCREENS } from './glsl';
+import { MAX_LIGHTS, MAX_POINTS, MAX_SCREENS, SKY_GLSL } from './glsl';
 import { LightField, SLAB_HEIGHT } from './lightField';
 import type { Uniforms } from './lit';
 import { createNoiseVolume } from './noise';
@@ -79,6 +79,7 @@ export class Engine {
   private lastBeat = 0;
   private floorNormal = new THREE.Vector3();
   private floorPoint = new THREE.Vector3();
+  private wallView: THREE.WebGLRenderTarget | null = null;
   private mirrorCam = new THREE.PerspectiveCamera();
   private points: PointLight[] = [];
   private pointPos = new Float32Array(MAX_POINTS * 4).fill(1);
@@ -102,7 +103,7 @@ export class Engine {
       uPoint: u(this.pointPos), uPointColor: u(this.pointCol), uPointCount: u(0),
       uScreenPos: u(vec4s(MAX_SCREENS)), uScreenDir: u(vec4s(MAX_SCREENS)), uScreenUv: u(vec4s(MAX_SCREENS)), uScreenCount: u(0), uScreenLevel: u(1),
       uVisual: u(null), uNoise: u(noise), uTime: u(0), uSkyLight: u(new THREE.Vector3()), uDusk: u(0), uBeat: u(0), uEnergy: u(0), uAmbient: u(new THREE.Vector3()), uStageBox: u(new THREE.Vector4(0, 0, 30, 0)),
-      uClipY: u(-100), uReflection: u(null), uReflectMatrix: u(new THREE.Matrix4()), uWet: u(1), uShadow: u(this.shadow.depthTexture), uShadowMatrix: u([0, 1, 2, 3].map(() => new THREE.Matrix4())),
+      uGlowA: u(new THREE.Vector3()), uGlowB: u(new THREE.Vector3()), uGlowSky: u(new THREE.Vector3(1, 0.86, 0.76)), uWall: u(null), uWallMatrix: u(new THREE.Matrix4()), uPlain: u(0), uClipY: u(-100), uReflection: u(null), uReflectMatrix: u(new THREE.Matrix4()), uWet: u(1), uShadow: u(this.shadow.depthTexture), uShadowMatrix: u([0, 1, 2, 3].map(() => new THREE.Matrix4())),
       uDepth: u(null), uVolumeSize: u(new THREE.Vector2()), uInvViewProj: u(new THREE.Matrix4()), uHaze: u(0.05), uUseDepth: u(1), uPixel: u(0.001), uFogColor: u(new THREE.Vector3()),
     };
     this.visuals = new Visuals(noise, this.shared.uTime);
@@ -166,7 +167,7 @@ export class Engine {
     this.colliders.build(items, v);
     this.field.setBounds(...v.bounds);
     const floor = id + this.crowd.density + JSON.stringify(items.filter((i) => i.kind === 'deck' || i.group === 'towers' || (i.kind === 'speaker' && i.content === 'sub')).map((i) => [i.p, i.s]));
-    if (floor !== this.floorKey) this.crowd.build(v.crowd, (x, z, y) => DOORS[v.id].some((d) => Math.hypot(d.x - x, d.z - z) < 1.9) || this.colliders.insideDeck(items, x, z, 0.75, y));
+    if (floor !== this.floorKey) this.crowd.build(v.crowd, (x, z, y) => DOORS[v.id].some((d) => Math.hypot(d.x - x, d.z - z) < 1.9) || v.outside?.(x, z) || this.colliders.insideDeck(items, x, z, 0.75, y));
     this.floorKey = floor;
     this.particles.setItems(items, (i) => { const d = new THREE.Vector3(0, 1, 0).applyQuaternion(quatOf(i.r)); return [d.x, d.y, d.z]; });
     this.lastAim.fill(99);
@@ -175,8 +176,9 @@ export class Engine {
     this.shared.uHaze.value = v.haze;
     this.post.upsample.uniforms.uFog.value = v.fog;
     this.sky.visible = !v.room;
-    const dusk = v.sky === 'dusk' || v.sky === 'late';
-    this.shared.uDusk.value = v.sky === 'late' ? 2 : dusk ? 1 : 0;
+    const dusk = v.sky === 'dusk' || v.sky === 'late' || v.sky === 'rose';
+    this.shared.uDusk.value = v.sky === 'rose' ? 3 : v.sky === 'late' ? 2 : dusk ? 1 : 0;
+    this.crowd.all = !!v.mirrorWall;
     this.shared.uSkyLight.value.set(...(dusk ? v.skyLight ?? ([0.62, 0.37, 0.3] as const) : ([0, 0, 0] as const)));
     if (this.fabricOf !== id) {
       if (this.fabric) { this.world.solids.remove(this.fabric.mesh); this.fabric.dispose(); this.fabric = null; }
@@ -211,6 +213,11 @@ export class Engine {
       this.winches.update(f.dt, Math.min(1, Math.max(0, f.beat - this.lastBeat)), f.voices);
       this.fabric.update(f.dt, this.winches, amb.colors.map((c) => hexToLinear(c)), mixer.gate * f.intensity * (0.55 + 0.75 * mixer.total)); this.fabric.sort(this.rig.camera.position, f.dt);
     }
+    if (this.venue.glow) {
+      // The hidden light keeps the colours of the place until another ambience is chosen, and breathes with the show.
+      const own = f.ambience === HOUSE[this.venue.id], c = amb.colors.map((x) => hexToLinear(x)), k = mixer.gate * f.intensity * (0.75 + 0.6 * mixer.total);
+      s.uGlowA.value.set(...(own ? this.venue.glow[0] : c[0])).multiplyScalar(k); s.uGlowB.value.set(...(own ? this.venue.glow[1] : c[2 % c.length])).multiplyScalar(k);
+    }
     this.lastBeat = f.beat;
     const gate = mixer.gate, fire = (kind: string, i: number) => {
       let l = 0;
@@ -238,6 +245,7 @@ export class Engine {
     this.renderShadows(mixer);
 
     s.uPixel.value = (2 * Math.tan((cam.fov * Math.PI) / 360)) / this.height;
+    this.renderWall(cam);
     this.renderReflection(cam);
 
     s.uClipY.value = -100;
@@ -402,6 +410,34 @@ export class Engine {
     hidden.forEach((c) => (c.visible = true));
   }
 
+  /** A standing mirror: the scene once more, seen from behind the glass. */
+  private renderWall(cam: THREE.PerspectiveCamera) {
+    const w = this.venue.mirrorWall, mesh = this.world.wall, m = this.mirrorCam, s = this.shared, r = this.renderer;
+    if (!w || !mesh || cam.position.z <= w.z) return;
+    const look = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
+    m.position.set(cam.position.x, cam.position.y, 2 * w.z - cam.position.z);
+    m.up.set(0, 1, 0);
+    m.lookAt(m.position.x + look.x, m.position.y + look.y, m.position.z - look.z);
+    // The outer panels look inwards, so they need a wider picture than the one on screen.
+    const f = Math.min(150, cam.fov * 1.3), d = Math.max(0.1, w.z - m.position.z);
+    m.projectionMatrix.makePerspective(...frustum(f, cam.aspect, d), d, cam.far);
+    m.projectionMatrixInverse.copy(m.projectionMatrix).invert();
+    m.updateMatrixWorld();
+    (s.uWallMatrix.value as THREE.Matrix4).multiplyMatrices(m.projectionMatrix, m.matrixWorldInverse);
+    if (!this.wallView) this.wallView = new THREE.WebGLRenderTarget(4, 4, { ...PACKED, samples: 2 });
+    this.wallView.setSize(Math.ceil(this.width * this.detail.mirror * 1.5), Math.ceil(this.height * this.detail.mirror * 1.5));
+    s.uWall.value = null; s.uPlain.value = 1; s.uUseDepth.value = 0; s.uClipY.value = -100;
+    const smoke = this.particles.puffDraw.mesh, keep = s.uReflection.value;
+    s.uReflection.value = this.visuals.target.texture;
+    mesh.visible = false; if (this.world.shell) this.world.shell.visible = false; smoke.visible = false;
+    r.setRenderTarget(this.wallView);
+    r.setClearColor(0x000000, 1);
+    r.clear(true, true, false);
+    r.render(this.everything, m);
+    mesh.visible = true; if (this.world.shell) this.world.shell.visible = true; smoke.visible = this.particles.puffDraw.count > 0;
+    s.uReflection.value = keep; s.uPlain.value = 0; s.uWall.value = this.wallView.texture;
+  }
+
   private renderReflection(cam: THREE.PerspectiveCamera) {
     const y = this.venue.mirror.y, m = this.mirrorCam, s = this.shared, r = this.renderer;
     if (cam.position.y <= y + 0.05) return;
@@ -426,7 +462,7 @@ export class Engine {
     r.clear(true, true, false);
     // The dark walls of a hall never show up in the floor; people and confetti are not worth a second pass in a blurred floor, except in the club.
     const crowd = this.crowd.group.visible;
-    this.crowd.group.visible = this.small;
+    this.crowd.group.visible = this.small || !!this.venue.lake;
     this.particles.paperDraw.mesh.visible = false;
     this.particles.puffDraw.mesh.visible = false;
     const shell = this.world.shell, room = !['arena', 'hall'].includes(this.venue.room?.style ?? '');
@@ -441,6 +477,8 @@ export class Engine {
   dispose() { this.renderer.dispose(); }
 }
 
+/** Edges of the near plane for a field of view: left, right, top, bottom. */
+const frustum = (fov: number, aspect: number, near: number): [number, number, number, number] => { const h = near * Math.tan((fov * Math.PI) / 360); return [-h * aspect, h * aspect, h, -h]; };
 const vec4s = (n: number) => Array.from({ length: n }, () => new THREE.Vector4(0, 0, 1, 1));
 
 /** Laser diodes are pure colours: the most saturated tone of the ambience, pushed to full. */
@@ -458,28 +496,9 @@ function createSky(shared: Uniforms) {
     uniforms: shared, side: THREE.BackSide, depthWrite: false, depthFunc: THREE.LessEqualDepth,
     vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.0); }',
     fragmentShader: /* glsl */ `
-      varying vec3 vD; uniform vec3 uAmbient; uniform float uDusk, uTime; uniform highp sampler3D uNoise;
-      float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      void main() {
-        vec3 d = normalize(vD); float y = max(d.y, 0.0);
-        vec3 c = mix(vec3(0.0042, 0.0045, 0.0075), vec3(0.0007, 0.0009, 0.0018), smoothstep(0.0, 0.45, y)) + uAmbient * 0.045 * exp(-y * 9.0);
-        vec2 g = vec2(atan(d.x, d.z) * 90.0, d.y * 110.0), i = floor(g); float s = h(i);
-        c += step(0.988, s) * smoothstep(0.35, 0.0, length(fract(g) - 0.5)) * 0.07 * h(i + 3.0) * smoothstep(0.12, 0.4, y) * smoothstep(0.03, 0.008, uAmbient.b + uAmbient.r);
-        if (uDusk > 0.5) {
-          // Last light: ember where the sun goes down, violet above, long banks of cloud lit from below.
-          float sun = max(dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(-0.35, 0.0, -0.92))), 0.0), low = exp(-y * 4.2);
-          vec3 k = mix(vec3(0.2, 0.16, 0.25), vec3(0.62, 0.27, 0.16), exp(-y * 1.7));
-          k += vec3(1.25, 0.42, 0.05) * low * (0.3 + 0.9 * sun * sun);
-          k += vec3(3.0, 1.5, 0.5) * exp(-14.0 * length(vec2(acos(clamp(sun, 0.0, 1.0)), (y - 0.03) * 1.6))) * step(d.z, 0.0);
-          vec2 q = d.xz / (y + 0.13);
-          float n = texture(uNoise, vec3(q * vec2(0.075, 0.2), uTime * 0.0015)).r * 0.55 + texture(uNoise, vec3(q * vec2(0.19, 0.47) + 0.4, 0.3)).r * 0.3 + texture(uNoise, vec3(q * vec2(0.5, 1.1), 0.7)).r * 0.15;
-          float bank = smoothstep(0.45, 0.56, n) * smoothstep(0.02, 0.12, y), rimLit = smoothstep(0.42, 0.47, n) * (1.0 - smoothstep(0.47, 0.54, n));
-          k = mix(k, vec3(0.11, 0.075, 0.1) + vec3(0.42, 0.12, 0.05) * exp(-y * 2.4) * (0.25 + 0.75 * sun), bank * 0.88) + vec3(1.3, 0.5, 0.12) * rimLit * exp(-y * 2.0) * (0.2 + 0.8 * sun) * smoothstep(0.02, 0.12, y);
-          // Later: the glow sinks to the horizon and the blue comes down.
-          if (uDusk > 1.5) k = mix(k * vec3(0.62, 0.55, 0.6), vec3(0.045, 0.075, 0.17) * (0.55 + 0.9 * bank * 0.3), smoothstep(0.02, 0.5, y));
-          c = k;
-        }
-        gl_FragColor = vec4(c, 1.0);
+      varying vec3 vD; uniform vec3 uAmbient; uniform float uTime; uniform highp sampler3D uNoise;
+      ${SKY_GLSL}
+void main() { gl_FragColor = vec4(skyAt(normalize(vD)), 1.0);
       }`,
   }));
   m.frustumCulled = false;

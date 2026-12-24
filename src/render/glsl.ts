@@ -118,3 +118,37 @@ export const FULLSCREEN_VERT = /* glsl */ `
 varying vec2 vUv;
 void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
 `;
+
+/** Colour of the sky in a direction. Shared by the sky itself and by water that mirrors it. */
+export const SKY_GLSL = /* glsl */ `
+uniform float uDusk;
+float skyHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+vec3 skyAt(vec3 d) {
+  float y = max(d.y, 0.0);
+  vec3 c = mix(vec3(0.0042, 0.0045, 0.0075), vec3(0.0007, 0.0009, 0.0018), smoothstep(0.0, 0.45, y)) + uAmbient * 0.045 * exp(-y * 9.0);
+  vec2 g = vec2(atan(d.x, d.z) * 90.0, d.y * 110.0), i = floor(g); float s = skyHash(i);
+  c += step(0.988, s) * smoothstep(0.35, 0.0, length(fract(g) - 0.5)) * 0.07 * skyHash(i + 3.0) * smoothstep(0.12, 0.4, y) * smoothstep(0.03, 0.008, uAmbient.b + uAmbient.r);
+  if (uDusk > 0.5) {
+    // Last light: ember where the sun goes down, violet above, long banks of cloud lit from below.
+    float sun = max(dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(-0.35, 0.0, -0.92))), 0.0), low = exp(-y * 4.2);
+    vec3 k = mix(vec3(0.2, 0.16, 0.25), vec3(0.62, 0.27, 0.16), exp(-y * 1.7));
+    k += vec3(1.25, 0.42, 0.05) * low * (0.3 + 0.9 * sun * sun);
+    k += vec3(3.0, 1.5, 0.5) * exp(-14.0 * length(vec2(acos(clamp(sun, 0.0, 1.0)), (y - 0.03) * 1.6))) * step(d.z, 0.0);
+    vec2 q = d.xz / (y + 0.13);
+    float n = texture(uNoise, vec3(q * vec2(0.075, 0.2), uTime * 0.0015)).r * 0.55 + texture(uNoise, vec3(q * vec2(0.19, 0.47) + 0.4, 0.3)).r * 0.3 + texture(uNoise, vec3(q * vec2(0.5, 1.1), 0.7)).r * 0.15;
+    float bank = smoothstep(0.45, 0.56, n) * smoothstep(0.02, 0.12, y), rimLit = smoothstep(0.42, 0.47, n) * (1.0 - smoothstep(0.47, 0.54, n));
+    k = mix(k, vec3(0.11, 0.075, 0.1) + vec3(0.42, 0.12, 0.05) * exp(-y * 2.4) * (0.25 + 0.75 * sun), bank * 0.88) + vec3(1.3, 0.5, 0.12) * rimLit * exp(-y * 2.0) * (0.2 + 0.8 * sun) * smoothstep(0.02, 0.12, y);
+    // Later: the glow sinks to the horizon and the blue comes down.
+    if (uDusk > 1.5 && uDusk < 2.5) k = mix(k * vec3(0.62, 0.55, 0.6), vec3(0.045, 0.075, 0.17) * (0.55 + 0.9 * bank * 0.3), smoothstep(0.02, 0.5, y));
+    // Rose: after sunset on the salt. Peach at the horizon, pink cloud, lilac above.
+    if (uDusk > 2.5) {
+      vec3 r = mix(vec3(1.0, 0.45, 0.4), vec3(0.46, 0.27, 0.52), smoothstep(0.0, 0.24, y)); r = mix(r, vec3(0.2, 0.17, 0.42), smoothstep(0.2, 0.9, y));
+      r += vec3(0.75, 0.36, 0.12) * exp(-y * 9.0) * pow(max(dot(normalize(vec3(d.x, 0.0, d.z)), vec3(-0.83, 0.0, -0.55)), 0.0), 2.0);
+      float puff = smoothstep(0.4, 0.62, n) * smoothstep(0.015, 0.16, y);
+      k = mix(r, mix(vec3(0.95, 0.36, 0.38), vec3(0.62, 0.3, 0.5), smoothstep(0.1, 0.7, y)), puff * 0.85) * 0.85;
+    }
+    c = k;
+  }
+  return c;
+}
+`;

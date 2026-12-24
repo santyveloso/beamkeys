@@ -131,6 +131,8 @@ export class Crowd {
   count = 0;
   /** 1 = as designed. Fewer people leave gaps; more people stand closer together. */
   density = 1;
+  /** Keep people behind the camera too: a standing mirror shows them. */
+  all = false;
   private material: THREE.ShaderMaterial;
   private people: { place: Float32Array; look: Float32Array; levels: THREE.InstancedBufferGeometry[] }[] = [];
   private sortedAt = new THREE.Vector3(1e9, 0, 0);
@@ -205,7 +207,7 @@ export class Crowd {
       const n = p.levels.map(() => 0);
       for (let i = 0; i < p.place.length; i += 4) {
         const x = p.place[i] - p0.x, z = p.place[i + 2] - p0.z, dist = Math.hypot(x, z);
-        if (!steep && dist > 3 && (x * d.x + z * d.z) / (dist * fl) < Math.cos(half)) continue;
+        if (!this.all && !steep && dist > 3 && (x * d.x + z * d.z) / (dist * fl) < Math.cos(half)) continue;
         const lv = DETAIL.findIndex((q) => dist < q.to), g = p.levels[lv], k = n[lv]++ * 4;
         for (let c = 0; c < 4; c++) { (g.getAttribute('iPlace').array as Float32Array)[k + c] = p.place[i + c]; (g.getAttribute('iLook').array as Float32Array)[k + c] = p.look[i + c]; }
       }

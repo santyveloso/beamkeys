@@ -1,5 +1,6 @@
 /** Turns the list of stage items into instanced meshes, and moves the heads every frame. */
 import * as THREE from 'three';
+import { SKY_GLSL } from './glsl';
 import { hash } from '../core/math';
 import type { Mixer } from '../core/mixer';
 import { paletteColor } from '../core/palettes';
@@ -17,6 +18,30 @@ const geo = new Map<string, THREE.BufferGeometry>();
 const shape = (key: string, make: () => THREE.BufferGeometry) => { let g = geo.get(key); if (!g) geo.set(key, (g = make())); return g; };
 
 interface HeadSlot { /** A reflection, not a lamp: no body. */ bare: boolean; light: number; mount: THREE.Quaternion; inv: THREE.Quaternion; pos: THREE.Vector3; pan: number; yoke: THREE.InstancedMesh; body: THREE.InstancedMesh; slot: number }
+
+/**
+ * Mirror made of flat panels. The picture was drawn from behind the glass; each panel looks its own reflected ray up in it,
+ * so a curved wall bends the world the way it should.
+ */
+function createWallMaterial(shared: Uniforms) {
+  return new THREE.ShaderMaterial({
+    uniforms: shared,
+    vertexShader: 'varying vec3 vW, vN; varying vec2 vUv; void main() { vec4 p = modelMatrix * vec4(position, 1.0); vW = p.xyz; vN = normal; vUv = uv; gl_Position = projectionMatrix * viewMatrix * p; }',
+    fragmentShader: /* glsl */ `
+      varying vec3 vW, vN; varying vec2 vUv; uniform sampler2D uWall; uniform mat4 uWallMatrix; uniform vec3 uAmbient; uniform float uTime; uniform highp sampler3D uNoise;
+      ${SKY_GLSL}
+      void main() {
+        vec3 V = normalize(cameraPosition - vW), N = normalize(vN), R = reflect(-V, N);
+        // As if everything stood where the people are: each flat panel then shows an undistorted picture.
+        float t = clamp((7.0 - vW.z) / max(R.z, 0.05), 1.0, 60.0);
+        vec4 q = uWallMatrix * vec4(vW + R * t, 1.0); vec2 st = q.xy / q.w * 0.5 + 0.5, e = smoothstep(vec2(0.0), vec2(0.02), st) * smoothstep(vec2(1.0), vec2(0.98), st);
+        vec3 sky = skyAt(normalize(vec3(R.x, abs(R.y) + 0.004, R.z)));
+        vec3 c = mix(sky, texture2D(uWall, clamp(st, 0.0, 1.0)).rgb, q.w > 0.0 ? e.x * e.y : 0.0);
+        vec2 px = fwidth(vUv); float seam = min(min(smoothstep(0.0, px.x + 0.012, vUv.x), smoothstep(0.0, px.y + 0.012, vUv.y)), 1.0);
+        gl_FragColor = vec4(c * vec3(0.66, 0.69, 0.76) * (0.3 + 0.7 * seam) + uAmbient * 0.03, 1.0);
+      }`,
+  });
+}
 
 export class World {
   /** Opaque objects; `casters` is the simple subset that throws shadows. */
@@ -38,6 +63,11 @@ export class World {
   private dj: THREE.Mesh | null = null;
   private djBase = new THREE.Vector3();
   private root = new THREE.Group();
+  private clay: THREE.ShaderMaterial | null = null;
+  private water: THREE.ShaderMaterial | null = null;
+  private glassy: THREE.ShaderMaterial | null = null;
+  /** A standing mirror, if the venue has one. */
+  wall: THREE.Mesh | null = null;
   private strips: { mesh: THREE.InstancedMesh; at: number[]; gain: number[]; cell: Int16Array } | null = null;
   /** LED lines light their surroundings through a handful of merged sources. */
   readonly stripLamps: { x: number; y: number; z: number; radius: number; r: number; g: number; b: number; n: number }[] = [];
@@ -241,7 +271,10 @@ export class World {
       this.root.add(m);
     };
     const [x0, z0, x1, z1] = v.mirror.rect;
-    flat(x0, z0, x1, z1, v.mirror.y + 0.004, 0.018, 0.42, this.mirror);
+    if (v.lake) flat(x0, z0, x1, z1, v.mirror.y + 0.004, [0.5, 0.45, 0.47], 0.3, (this.water ??= createLitMaterial(this.shared, { mirror: true, lake: true })));
+    else flat(x0, z0, x1, z1, v.mirror.y + 0.004, 0.018, 0.42, this.mirror);
+    this.wall = null;
+    if (v.mirrorWall) { this.wall = new THREE.Mesh(v.mirrorWall.build(), (this.glassy ??= createWallMaterial(this.shared))); this.wall.frustumCulled = false; this.wall.renderOrder = 7; this.root.add(this.wall); }
     if (v.ground === 'field') flat(-420, -420, 420, 300, 0, v.soil ?? [0.028, 0.032, 0.017], 0.95, this.matte);
     else if (v.ground === 'street') flat(-60, -90, 60, 60, -0.02, 0.05, 0.8, this.matte);
     else if (v.mirror.y > 0) flat(-60, -40, 60, 90, 0, 0.05, 0.55, this.lit);
@@ -306,6 +339,7 @@ export class World {
       b.add(new THREE.BoxGeometry(2 * r.half, r.height, 0.3), con, [0, r.height / 2, r.back]).add(new THREE.BoxGeometry(2 * r.half, r.height, 0.3), con, [0, r.height / 2, r.front]);
     }
     this.furnish(v, b);
+    if (v.sculpture) { const m = new THREE.Mesh(v.sculpture(), (this.clay ??= createLitMaterial(this.shared, { matte: true, glow: true }))); m.frustumCulled = false; m.renderOrder = 4; this.root.add(m); }
     const shell = new THREE.Mesh(b.build(), v.ground === 'void' || ['club', 'plain', 'vault'].includes(v.room?.style ?? '') ? this.lit : this.matte);
     shell.frustumCulled = false;
     shell.renderOrder = 6;
