@@ -213,7 +213,7 @@ def top_jersey(K):
     sew(K, stripe(S, [[x,-.16,1.12] for x in np.linspace(-.15,.15,20)], .034, lambda p: (p[0]*1.2,-1,0), iv, n=26, across=2, thick=.001)); cuffs(K, S, .74, iv, .016); K.save('jersey','top',(8000,2300),'chest belly',cloth=[o])
 def top_linen(K):
     u = under(K, (.66,.63,.57)); o = K.top(.80, neck=K.neck+.004, arm=[.080,.104,.118], body=(.236,.182), hem=.80, gap=lambda z: lerp(z,[.8,1.1,K.neck-.05],[.075,.060,.040])); speckle(o, 5, .3, .95, 'linen'); S = tree(o); n = K.neck
-    collar(K, S, tint('band',1.05,.95), .004, .040, .004, o=o, gap=.55); K.save('linen','top',(7800,2300),'chest belly',cloth=[u,o])
+    collar(K, S, tint('band',1.05,.95), .004, .040, .004, o=o, gap=.55); K.save('linen','top',(7800,2300),'belly',cloth=[u,o])
 def top_mesh(K):
     u = under(K, None); u.modifiers.clear(); 
     for n in (1500, 1700, 1350, 1950, 2300):  # so coarse a net sometimes closes over the neck: take the first that stays open
@@ -229,7 +229,7 @@ def top_leather(K):
     P += [([[0,-.14,y],[0,-.14,y-.04]], lambda p: (0,-1,0)), ([[0,.12,y+.02],[0,.12,y-.05]], lambda p: (0,1,0))]; straps(K, S, P, lea, .026)
     for c in ringat: q, n = onto(S, c, (0,-1 if c[1] < 0 else 1,0), .008); follow(bundle('ring', [ring(q, n, .021, .0032, 24, 7)], st), K.b)
     for a in np.linspace(.3,6.0,16): q, n = onto(tree(u), (math.cos(a)*.15, math.sin(a)*.12, y-.035-.02*math.sin(a)), (math.cos(a),math.sin(a),0), .007, back=.08); follow(bundle('stud', [lathe(q, n, [(-.002,.0045),(.001,.0040),(.0028,.0015)], 8)], st), K.b)
-    K.save('leather','top',(7400,2100),'chest belly',cloth=[u])
+    K.save('leather','top',(7400,2100),'belly',cloth=[u])
 def top_track(K):
     o = K.top(1.95, neck=K.neck+.012, arm=[.074,.080,.080], body=(.200,.160), hem=.845, grow=.04); dress(o, tint('nylon',1,.42)); S = tree(o); iv = paint('ivory3',(.72,.70,.66),.6); collar(K, S, tint('neck',.92,.5), .012, .040, .004, o=o); zipper(K, S, K.neck-.005, .87)
     for k in (1,-1):

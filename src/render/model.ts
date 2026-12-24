@@ -76,7 +76,7 @@ const scalps = new WeakMap<Piece, Map<Piece, Uint8Array>>();
 function scalp(skin: Piece, hair: Piece, lv: number, lip: number) {
   let known = scalps.get(hair); if (!known) scalps.set(hair, known = new Map());
   const key = skin.levels[lv] as unknown as Piece, old = known.get(key); if (old) return old;
-  const s = skin.levels[lv], h = hair.levels[0], out = new Uint8Array(s.n), near = (0.014 * 4000) ** 2, top = (lip + 0.112) * 4000, low = (lip - 0.01) * 4000;
+  const s = skin.levels[lv], h = hair.levels[0], out = new Uint8Array(s.n), near = (0.014 * 4000) ** 2, top = (lip + 0.134) * 4000, low = (lip - 0.01) * 4000;
   for (let i = 0; i < s.n; i++) {
     const x = s.pos[i * 3], y = s.pos[i * 3 + 1], z = s.pos[i * 3 + 2];
     if (y < low || y < top && z > -80) continue;
@@ -139,7 +139,7 @@ export function dressUp(look: Look, fine: boolean) {
           over = ink;
           if (look.ink === 'sleeve') mask = m;
           else if (look.ink === 'bands') { const u = ((Math.abs(x) - elbow[0]) * (wrist[0] - elbow[0]) + (y - elbow[1]) * (wrist[1] - elbow[1]) + (z - elbow[2]) * (wrist[2] - elbow[2])) / ((wrist[0] - elbow[0]) ** 2 + (wrist[1] - elbow[1]) ** 2 + (wrist[2] - elbow[2]) ** 2); mask = (u > 0.18 && u < 0.3) || (u > 0.36 && u < 0.41) || (u > -0.5 && u < -0.36) ? 0.82 : 0; }
-        } else if (look.beard !== 'none' && look.beard !== 'moustache') mask = m;
+        } else if (look.beard !== 'none' && look.beard !== 'moustache') mask = m * (beard[1] > skin[1] ? 0.45 : 1); // pale stubble hardly shows
       }
       for (let q = 0; q < 3; q++) {
         const v = (l.col[i3 + q] / 127) ** 2, base = tinted ? Math.min(0.92, v * 3 * hue[q]) : v;

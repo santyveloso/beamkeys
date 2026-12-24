@@ -17,7 +17,7 @@ def fingers(sex, P, idx, wt):
     k = np.argsort(-out_w, axis=1, kind='stable'); return np.take_along_axis(out_i, k, 1), np.take_along_axis(out_w, k, 1)
 def neckline(sex, P, idx, wt):
     """A raised arm must not drag the collar along: close to the neck everything belongs to the chest."""
-    x, z = J[sex]['shoulder'][0], J[sex]['shoulder'][2]; k = np.clip((np.abs(P[:,0])-(x-.10))/.06, 0, 1); k = np.where(P[:,2] > z-.14, k*k*(3-2*k), 1)
+    x, z = J[sex]['shoulder'][0], J[sex]['shoulder'][2]; k = np.clip((np.abs(P[:,0])-(x-.11))/.10, 0, 1); k = np.where(P[:,2] > z-.14, k*k*(3-2*k), 1)
     chest = ORDER.index('chest'); arm = np.isin(idx, [i for i, n in enumerate(ORDER) if n.split('.')[0] in ('upper','fore','hand')]); idx, wt = idx.copy(), wt.copy(); lost = (wt*arm).sum(1)*(1-k); wt[arm] *= np.repeat(k[:,None], wt.shape[1], 1)[arm]
     for i in np.nonzero(lost > .004)[0]:
         j = next((j for j in range(4) if idx[i,j] == chest and wt[i,j] > 0), None)
