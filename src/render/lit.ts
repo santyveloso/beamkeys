@@ -60,7 +60,7 @@ uniform sampler2D uShadow;
 uniform mat4 uShadowMatrix[4];
 uniform float uClipY;
 #ifndef MATTE
-uniform sampler2D uBrickColor, uBrickNorm, uSlabTex, uBoardTex;
+uniform sampler2D uBrickColor, uBrickNorm, uSlabTex, uBoardTex, uMacroTex;
 #endif
 
 float shadowAt(int slot, vec3 P) {
@@ -77,12 +77,12 @@ float shadowAt(int slot, vec3 P) {
   return lit * 0.25;
 }
 
-void shadeFast(vec3 E, vec3 L, float nl, vec3 N, vec3 V, float a2, float a2InvPi, float gV, vec3 F0, inout vec3 diff, inout vec3 spec) {
+void shadeFast(mediump vec3 E, mediump vec3 L, mediump float nl, mediump vec3 N, mediump vec3 V, mediump float a2, mediump float a2InvPi, mediump float gV, mediump vec3 F0, inout mediump vec3 diff, inout mediump vec3 spec) {
   diff += E * nl;
-  vec3 H = normalize(L + V);
-  float nh = max(dot(N, H), 0.0), vh = max(dot(V, H), 0.0), d = nh * nh * (a2 - 1.0) + 1.0;
-  float D = a2InvPi / (d * d);
-  float f = 1.0 - vh, f2 = f * f, G = gV / mix(nl, 1.0, 0.3);
+  mediump vec3 H = normalize(L + V);
+  mediump float nh = max(dot(N, H), 0.0), vh = max(dot(V, H), 0.0), d = nh * nh * (a2 - 1.0) + 1.0;
+  mediump float D = a2InvPi / (d * d);
+  mediump float f = 1.0 - vh, f2 = f * f, G = gV / mix(nl, 1.0, 0.3);
   spec += E * nl * min(D * G, 60.0) * (F0 + (1.0 - F0) * f * f2 * f2);
 }
 
@@ -118,21 +118,26 @@ void main() {
     for (int i = 0; i < uScreenCount; i++) { E = screenAt(i, vW, N, L); sum += E * max(dot(N, L), 0.0); }
     gl_FragColor = vec4(vAlbedo * masonry(vW, N) * (0.62 + 0.42 * texture(uNoise, vObj * 0.17).r + 0.36 * texture(uNoise, vObj * vec3(0.9, 0.35, 0.9)).g) * sum * (0.3183 + 0.5 * vSurface.y), 1.0);
   #else
-  vec3 albedo = vAlbedo * (vSurface.x > 2.0 ? 1.0 : masonry(vW, N)), G0 = N; float crease = 1.0, damp = 0.0;
-  float rough = vSurface.x > 2.0 ? fract(vSurface.x) : vSurface.x, metal = vSurface.y;
-  vec4 n2 = texture(uNoise, vObj * vec3(0.21, 0.13, 0.17) + 0.3);
+  mediump vec3 albedo = vAlbedo * (vSurface.x > 2.0 ? 1.0 : masonry(vW, N)), G0 = N; mediump float crease = 1.0, damp = 0.0;
+  mediump float rough = vSurface.x > 2.0 ? fract(vSurface.x) : vSurface.x, metal = vSurface.y;
   bool bakedRelief = vSurface.x > 2.0 && vSurface.x <= 4.0;
+  #ifdef MIRROR
+  bool needN2 = !bakedRelief;
+  #else
+  bool needN2 = true;
+  #endif
+  mediump vec4 n2 = needN2 ? texture(uNoise, vObj * vec3(0.21, 0.13, 0.17) + 0.3) : vec4(0.5);
   if (!bakedRelief) {
     // Wear: fine scratches and dust from the shared noise volume, so nothing looks factory new.
-    vec4 n1 = texture(uNoise, vObj * vec3(0.9, 1.3, 0.9));
-    float scratch = smoothstep(0.62, 0.7, n1.g) * smoothstep(0.45, 0.6, n2.r);
+    mediump vec4 n1 = texture(uNoise, vObj * vec3(0.9, 1.3, 0.9));
+    mediump float scratch = smoothstep(0.62, 0.7, n1.g) * smoothstep(0.45, 0.6, n2.r);
     albedo *= 0.72 + 0.56 * n2.r;
     albedo = mix(albedo, vec3(0.32), scratch * 0.35 * metal);
     rough = clamp(rough + (n1.r - 0.5) * 0.28 - scratch * 0.12, 0.12, 1.0);
     #ifndef MIRROR
     if (vSurface.x > 4.0) {
       // Painted iron: worn to bright metal on some patches, rusted through on others.
-      float rust = smoothstep(0.5, 0.62, texture(uNoise, vW * vec3(0.7, 0.5, 0.7)).r + 0.22 * (n1.g - 0.5)), bare = smoothstep(0.6, 0.68, texture(uNoise, vW * vec3(4.0, 0.6, 4.0)).g) * (1.0 - rust);
+      mediump float rust = smoothstep(0.5, 0.62, texture(uNoise, vW * vec3(0.7, 0.5, 0.7)).r + 0.22 * (n1.g - 0.5)), bare = smoothstep(0.6, 0.68, texture(uNoise, vW * vec3(4.0, 0.6, 4.0)).g) * (1.0 - rust);
       albedo = mix(mix(albedo, vec3(0.4), bare), mix(vec3(0.16, 0.05, 0.016), vec3(0.28, 0.11, 0.035), n1.b), rust);
       metal = mix(mix(metal, 1.0, bare), 0.0, rust); rough = mix(mix(rough, 0.3, bare), 0.9, rust);
     }
@@ -143,29 +148,29 @@ void main() {
     // Timber boards from baked grain tile + analytic gaps and bevels so seams stay crisp up close.
     bool top = abs(N.y) > 0.6; vec3 T = vec3(1, 0, 0), B = top ? vec3(0, 0, 1) : vec3(0, 1, 0); vec2 p = vec2(vW.x, top ? vW.z : vW.y);
     if (abs(N.x) > 0.7) { T = vec3(0, 0, 1); p.x = vW.z; }
-    vec4 bt = texture(uBoardTex, p * (1.0 / 2.24));
-    float q = p.y / 0.14, id = floor(q), fq = fract(q) - 0.5, f = abs(fq), gap = smoothstep(0.468, 0.488, f);
-    float near = 1.0 - smoothstep(4.0, 13.0, dist), one = fract(sin(id * 39.3) * 24634.6);
-    float sgn = fq < 0.0 ? -1.0 : 1.0;
-    vec2 sl = (bt.rg - 0.5) * 2.0;
+    mediump vec4 bt = texture(uBoardTex, p * (1.0 / 2.24));
+    float q = p.y / 0.14, id = floor(q), fq = fract(q) - 0.5, f = abs(fq);
+    mediump float gap = smoothstep(0.468, 0.488, f), near = 1.0 - smoothstep(4.0, 13.0, dist), one = fract(sin(id * 39.3) * 24634.6);
+    mediump float sgn = fq < 0.0 ? -1.0 : 1.0;
+    mediump vec2 sl = (bt.rg - 0.5) * 2.0;
     sl.y += (-0.086 * f - 1.6 * smoothstep(0.455, 0.48, f) * (1.0 - smoothstep(0.48, 0.495, f))) * sgn;
     N = normalize(mix(N, normalize(N - T * sl.x - B * sl.y), near));
-    float worn = smoothstep(0.42, 0.64, n2.r);
+    mediump float worn = smoothstep(0.42, 0.64, n2.r);
     albedo = mix(vec3(0.07, 0.034, 0.017), vec3(0.17, 0.092, 0.05), bt.b) * (0.65 + 0.6 * one) * mix(1.0, 1.7, worn);
     crease = mix(1.0, 0.25, gap * near);
     rough = mix(0.42, 0.75, worn);
   } else {
-    // Aged brick courses from baked seamless tiles.
+    // Aged brick courses from baked seamless tiles + 2D noise slices for salt and damp.
     bool side = abs(N.z) > 0.7; vec3 T = side ? vec3(1, 0, 0) : vec3(0, 0, 1), B = normalize(cross(N, T)); vec2 p = vec2(side ? vW.x : vW.z, vSurface.z);
     if (dot(B, dFdx(vW)) * dFdx(p.y) + dot(B, dFdy(vW)) * dFdy(p.y) < 0.0) B = -B;
     vec2 buv = p * vec2(1.0 / 2.096, 1.0 / 2.112);
-    vec4 bc = texture(uBrickColor, buv), bn = texture(uBrickNorm, buv);
-    float near = 1.0 - smoothstep(5.0, 17.0, dist), mortar = bc.a;
-    vec2 sl = (bn.rg - 0.5) * 4.0;
+    mediump vec4 bc = texture(uBrickColor, buv), bn = texture(uBrickNorm, buv);
+    mediump float near = 1.0 - smoothstep(5.0, 17.0, dist), mortar = bc.a;
+    mediump vec2 sl = (bn.rg - 0.5) * 4.0;
     N = normalize(mix(N, normalize(N - T * sl.x - B * sl.y), near));
-    float soot = smoothstep(3.2, 6.0, vW.y + 1.6 * (n2.r - 0.5));
-    float salt = smoothstep(0.56, 0.7, texture(uNoise, vec3(p * 0.21, 0.9)).r + 0.05 * bn.b);
-    damp = smoothstep(1.5, 0.1, vW.y + 1.8 * (n2.r * 0.7 + n2.b * 0.3 - 0.5));
+    mediump float soot = smoothstep(3.2, 6.0, vW.y + 1.6 * (n2.r - 0.5));
+    mediump float salt = smoothstep(0.56, 0.7, texture(uMacroTex, p * 0.21).r + 0.05 * bn.b);
+    damp = smoothstep(1.5, 0.1, vW.y + 1.8 * (texture(uMacroTex, p * 0.3).b - 0.5));
     albedo = bc.rgb * bc.rgb;
     albedo = mix(albedo, vec3(0.46, 0.43, 0.39), salt * 0.42 * (1.0 - damp)) * (1.0 - 0.62 * soot) * (1.0 - 0.55 * damp) * (0.7 + 0.6 * n2.r);
     crease = mix(1.0, 0.42, mortar * near) * mix(1.0, 0.82, 1.0 - near);
@@ -174,19 +179,19 @@ void main() {
   #endif
   #ifdef MIRROR
     bool old = vSurface.x > 2.0;
-    float puddle = 0.0;
-    vec2 slabGrad = vec2(0.0);
+    mediump float puddle = 0.0;
+    mediump vec2 slabGrad = vec2(0.0);
     #ifdef LAKE
     puddle = 0.55 + 0.45 * smoothstep(0.3, 0.55, texture(uNoise, vW.xzx * vec3(0.021, 0.021, 0.0)).r);
     rough = mix(rough, 0.13, puddle);
     #else
     if (old) {
-      // Poured concrete from baked seamless tile, with macro puddle variation.
-      vec4 st = texture(uSlabTex, vW.xz * (1.0 / 6.4));
-      float low = st.b, grit = st.a, stain = n2.r;
-      puddle = smoothstep(0.6, 0.38, low + 0.6 * (texture(uNoise, vec3(vW.xz * 0.07, 0.1)).r - 0.5)) * uWet;
+      // Poured concrete from baked seamless tile + 2D noise slices for macro puddles and stains.
+      mediump vec4 st = texture(uSlabTex, vW.xz * (1.0 / 6.4));
+      mediump float low = st.b, grit = st.a, stain = texture(uMacroTex, vW.xz * 0.23).a;
+      puddle = smoothstep(0.6, 0.38, low + 0.6 * (texture(uMacroTex, vW.xz * 0.07).g - 0.5)) * uWet;
       slabGrad = st.rg - 0.5;
-      vec3 M = normalize(vec3(-slabGrad.x, 1.0, -slabGrad.y));
+      mediump vec3 M = normalize(vec3(-slabGrad.x, 1.0, -slabGrad.y));
       N = normalize(mix(N, M, (1.0 - puddle) * (1.0 - smoothstep(6.0, 20.0, dist))));
       albedo = vec3(0.052, 0.047, 0.043) * (0.45 + 0.9 * stain) * (0.75 + 0.5 * grit) * mix(1.0, 0.42, puddle);
       rough = mix(0.44 + 0.16 * grit + 0.12 * stain, 0.06, puddle);
@@ -198,15 +203,15 @@ void main() {
     }
     #endif
   #endif
-  vec3 F0 = mix(vec3(0.04), albedo, metal);
-  float a = rough * rough, a2 = a * a, a2InvPi = a2 * 0.31830989;
-  float nv = max(dot(N, V), 0.05), gV = 0.25 / mix(nv, 1.0, 0.3);
-  vec3 amb = ambientAt(vW);
+  mediump vec3 F0 = mix(vec3(0.04), albedo, metal);
+  mediump float a = rough * rough, a2 = a * a, a2InvPi = a2 * 0.31830989;
+  mediump float nv = max(dot(N, V), 0.05), gV = 0.25 / mix(nv, 1.0, 0.3);
+  mediump vec3 amb = ambientAt(vW);
   vec4 bR = vec4(0.0), bG = vec4(0.0), bB = vec4(0.0);
-  vec3 diff = amb * (0.55 + 0.45 * N.y), spec = vec3(0.0), L, E; float slot;
+  mediump vec3 diff = amb * (0.55 + 0.45 * N.y), spec = vec3(0.0); vec3 L, E; float slot;
   if (uBounce > 0.0) { bounceSample(vW, N, bR, bG, bB); diff += bounceEval(bR, bG, bB, N); }
   FOR_LIGHTS(vW, if (spotAt(li, vW, N, L, E, slot)) {
-    float nl = dot(N, L);
+    mediump float nl = dot(N, L);
     if (nl > 0.0) {
       if (slot > -0.5) E *= shadowAt(int(slot + 0.5), vW);
       shadeFast(E, L, nl, N, V, a2, a2InvPi, gV, F0, diff, spec);
@@ -217,28 +222,33 @@ void main() {
     vec3 d = uPoint[i].xyz - vW;
     float nd = dot(N, d);
     if (nd <= 0.0) continue;
-    float d2 = dot(d, d), inv = inversesqrt(d2 + 1e-4), nl = nd * inv;
-    vec3 Ep = uPointColor[i] / (d2 + uPoint[i].w * uPoint[i].w);
+    float d2 = dot(d, d);
+    mediump vec3 pc = uPointColor[i];
+    float pcMax = max(pc.r, max(pc.g, pc.b));
+    if (d2 > pcMax * 1200.0) continue;
+    float inv = inversesqrt(d2 + 1e-4);
+    mediump float nl = nd * inv;
+    mediump vec3 Ep = pc / (d2 + uPoint[i].w * uPoint[i].w);
     diff += Ep * nl;
     if (doPointSpec && (rough < 0.25 || metal > 0.05 || max(Ep.r, max(Ep.g, Ep.b)) > (rough < 0.6 ? 0.012 : 0.08))) {
-      vec3 H = normalize(d * inv + V);
-      float nh = max(dot(N, H), 0.0), vh = max(dot(V, H), 0.0), dm = nh * nh * (a2 - 1.0) + 1.0;
-      float D = a2InvPi / (dm * dm), f = 1.0 - vh, f2 = f * f;
+      mediump vec3 H = normalize(d * inv + V);
+      mediump float nh = max(dot(N, H), 0.0), vh = max(dot(V, H), 0.0), dm = nh * nh * (a2 - 1.0) + 1.0;
+      mediump float D = a2InvPi / (dm * dm), f = 1.0 - vh, f2 = f * f;
       spec += Ep * nl * min(D * gV / mix(nl, 1.0, 0.3), 60.0) * (F0 + (1.0 - F0) * f * f2 * f2);
     }
   }
-  float sa2 = max(a2, 0.12), sa2InvPi = sa2 * 0.31830989;
+  mediump float sa2 = max(a2, 0.12), sa2InvPi = sa2 * 0.31830989;
   for (int i = 0; i < uScreenCount; i++) {
     E = screenAt(i, vW, N, L);
     if (E.r + E.g + E.b > 0.0) {
-      float nl = dot(N, L);
+      mediump float nl = dot(N, L);
       if (nl > 0.0) shadeFast(E, L, nl, N, V, sa2, sa2InvPi, gV, F0, diff, spec);
     }
   }
   diff *= crease; spec *= crease;
-  float fv = 1.0 - max(dot(N, V), 0.0);
-  vec3 bSpec = uBounce > 0.0 ? bounceEval(bR, bG, bB, reflect(-V, N)) : vec3(0.0);
-  vec3 col = albedo * (1.0 - metal) * diff * 0.3183 + spec + F0 * bSpec * 0.32 * (1.0 - rough * 0.6) * crease + F0 * (amb - uSkyLight * 0.72) * (0.9 + 0.6 * fv * fv);
+  mediump float fv = 1.0 - max(dot(N, V), 0.0);
+  mediump vec3 bSpec = uBounce > 0.0 ? bounceEval(bR, bG, bB, reflect(-V, N)) : vec3(0.0);
+  mediump vec3 col = albedo * (1.0 - metal) * diff * 0.3183 + spec + F0 * bSpec * 0.32 * (1.0 - rough * 0.6) * crease + F0 * (amb - uSkyLight * 0.72) * (0.9 + 0.6 * fv * fv);
   #ifdef MIRROR
     vec4 rp = uReflectMatrix * vec4(vW, 1.0); vec2 uv = rp.xy / rp.w * 0.5 + 0.5;
     vec2 wob = old ? (N.xz - G0.xz) * 0.09 + slabGrad * 0.014 * (0.3 + rough)

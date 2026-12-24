@@ -5,7 +5,7 @@ import { AGX_GLSL, FULLSCREEN_VERT } from './glsl';
 /** HDR colour in 4 bytes instead of 8: half the memory traffic. No alpha. */
 export const PACKED = { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat, internalFormat: 'R11F_G11F_B10F' } as const;
 const HDR = { type: THREE.HalfFloatType, depthBuffer: false } as const;
-const LEVELS = 5;
+const LEVELS = 7;
 const pass = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>, blend = false) =>
   new THREE.ShaderMaterial({ vertexShader: FULLSCREEN_VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false, ...(blend ? { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor } : {}) });
 
@@ -28,19 +28,21 @@ export class Post {
     varying vec2 vUv; uniform sampler2D uScene, uVolume, uDepth, uHalfDepth; uniform vec2 uVolumeSize; uniform vec2 uNearFar; uniform vec3 uFogColor; uniform float uTime, uFog, uContactGain; uniform sampler2D uContact;
     float lin(float d) { return uNearFar.x * uNearFar.y / (uNearFar.y - d * (uNearFar.y - uNearFar.x)); }
     void main() {
-      // Bilateral: a half-resolution sample only counts if it lies at a similar depth.
-      float z = lin(texture2D(uDepth, vUv).r);
+      // Bilateral: skip full-res depth read on flat regions where all 4 half-res depths agree.
       vec2 st = vUv * uVolumeSize - 0.5, b = floor(st), f = st - b;
       ivec2 vmax = ivec2(uVolumeSize) - 1, b0 = clamp(ivec2(b), ivec2(0), vmax), b1 = min(b0 + 1, vmax);
       float z00 = texelFetch(uHalfDepth, b0, 0).r;
       float z10 = texelFetch(uHalfDepth, ivec2(b1.x, b0.y), 0).r;
       float z01 = texelFetch(uHalfDepth, ivec2(b0.x, b1.y), 0).r;
       float z11 = texelFetch(uHalfDepth, b1, 0).r;
-      float dz = max(max(abs(z00 - z), abs(z10 - z)), max(abs(z01 - z), abs(z11 - z)));
-      vec4 v;
-      if (dz < 0.04 * z) {
+      float zMin = min(min(z00, z10), min(z01, z11)), zMax = max(max(z00, z10), max(z01, z11));
+      float z;
+      mediump vec4 v;
+      if (zMax - zMin < 0.04 * zMin) {
+        z = mix(mix(z00, z10, f.x), mix(z01, z11, f.x), f.y);
         v = texture2D(uVolume, vUv);
       } else {
+        z = lin(texture2D(uDepth, vUv).r);
         float invZ = 1.0 / z;
         float w00 = (1.0 - f.x) * (1.0 - f.y) / (0.02 + abs(z00 - z) * invZ) + 1e-5;
         float w10 = f.x * (1.0 - f.y) / (0.02 + abs(z10 - z) * invZ) + 1e-5;
@@ -49,18 +51,24 @@ export class Post {
         v = (texelFetch(uVolume, b0, 0) * w00 + texelFetch(uVolume, ivec2(b1.x, b0.y), 0) * w10 + texelFetch(uVolume, ivec2(b0.x, b1.y), 0) * w01 + texelFetch(uVolume, b1, 0) * w11) / (w00 + w10 + w01 + w11);
       }
       // Where many beams cross, light rolls off like film instead of clipping to a white sheet.
-      float peak = max(v.r, max(v.g, v.b)), over = max(peak - 0.5, 0.0); v.rgb *= (min(peak, 0.5) + over / (1.0 + over * 0.42)) / max(peak, 1e-4);
-      float fog = 1.0 - exp(-z * uFog);
-      vec3 base = texture2D(uScene, vUv).rgb;
+      mediump float peak = max(v.r, max(v.g, v.b)), over = max(peak - 0.5, 0.0); v.rgb *= (min(peak, 0.5) + over / (1.0 + over * 0.42)) / max(peak, 1e-4);
+      mediump float fog = 1.0 - exp(-z * uFog);
+      mediump vec3 base = texture2D(uScene, vUv).rgb;
       // Lamps and screens shine through; only surfaces get darker in the corners.
       if (uContactGain > 0.0) base *= mix(1.0, texture2D(uContact, vUv).r, uContactGain * (1.0 - smoothstep(0.6, 2.2, max(base.r, max(base.g, base.b)))));
       gl_FragColor = vec4(base * (1.0 - v.a) * (1.0 - fog * 0.8) + v.rgb + uFogColor * fog, 1.0);
     }`, { uContact: { value: null }, uContactGain: { value: 0 }, uVolume: { value: null }, uDepth: { value: null }, uHalfDepth: { value: null }, uScene: { value: null }, uVolumeSize: { value: new THREE.Vector2() }, uNearFar: { value: new THREE.Vector2() }, uFogColor: { value: new THREE.Vector3() }, uTime: { value: 0 }, uFog: { value: 0.006 } });
   private down = pass(/* glsl */ `
     varying vec2 vUv; uniform sampler2D uSrc; uniform vec2 uTexel; uniform float uFirst;
-    vec3 s(vec2 o) { vec3 c = min(texture2D(uSrc, vUv + o * uTexel).rgb, vec3(60.0)); return uFirst > 0.5 ? c / (1.0 + max(c.r, max(c.g, c.b)) * 0.12) : c; }
+    mediump vec3 s(vec2 o) { mediump vec3 c = min(texture2D(uSrc, vUv + o * uTexel).rgb, vec3(60.0)); return uFirst > 0.5 ? c / (1.0 + max(c.r, max(c.g, c.b)) * 0.12) : c; }
     void main() {
-      vec3 a = s(vec2(0.0)) * 0.5 + (s(vec2(-1.0, -1.0)) + s(vec2(1.0, -1.0)) + s(vec2(-1.0, 1.0)) + s(vec2(1.0, 1.0))) * 0.125;
+      mediump vec3 a;
+      if (uFirst > 0.5) {
+        a = s(vec2(0.0)) * 0.125 + (s(vec2(-1.0, -1.0)) + s(vec2(1.0, -1.0)) + s(vec2(-1.0, 1.0)) + s(vec2(1.0, 1.0))) * 0.125;
+        a += (s(vec2(-2.0, 0.0)) + s(vec2(2.0, 0.0)) + s(vec2(0.0, -2.0)) + s(vec2(0.0, 2.0))) * 0.0625 + (s(vec2(-2.0, -2.0)) + s(vec2(2.0, -2.0)) + s(vec2(-2.0, 2.0)) + s(vec2(2.0, 2.0))) * 0.03125;
+      } else {
+        a = s(vec2(0.0)) * 0.25 + (s(vec2(-1.414, -1.414)) + s(vec2(1.414, -1.414)) + s(vec2(-1.414, 1.414)) + s(vec2(1.414, 1.414))) * 0.1875;
+      }
       gl_FragColor = vec4(max(a, 0.0), 1.0);
     }`, { uSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 0 } });
   private up = pass(/* glsl */ `

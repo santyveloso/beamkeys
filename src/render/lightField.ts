@@ -8,8 +8,9 @@ const PER_CELL = CELL_TEXELS * 4;
 export class LightField {
   readonly data = new Float32Array(MAX_LIGHTS * 16);
   readonly texture = new THREE.DataTexture(this.data, 4, MAX_LIGHTS, THREE.RGBAFormat, THREE.FloatType);
-  private cells = new Uint8Array(GRID * GRID * SLABS * PER_CELL);
+  private cells = new Uint8Array(GRID * GRID * SLABS * PER_CELL).fill(255);
   private fill = new Uint8Array(GRID * GRID * SLABS);
+  private prevFill = new Uint8Array(GRID * GRID * SLABS);
   readonly grid = new THREE.DataTexture(this.cells, GRID * CELL_TEXELS, GRID * SLABS, THREE.RGBAFormat, THREE.UnsignedByteType);
   readonly bounds = new THREE.Vector4(-60, -40, GRID / 120, GRID / 120);
   /** Lights that did not fit in a full cell last frame (shown by the performance test). */
@@ -30,10 +31,11 @@ export class LightField {
 
   build(count: number) {
     this.data.fill(0, count * 16);
-    this.fill.fill(0);
-    this.cells.fill(255);
+    const prev = this.prevFill, fill = this.fill, cells = this.cells;
+    prev.set(fill);
+    fill.fill(0);
     this.overflow = 0;
-    const d = this.data, cells = this.cells, fill = this.fill, bx = this.bounds.x, by = this.bounds.y, bz = this.bounds.z, bw = this.bounds.w, ch = 1 / bw;
+    const d = this.data, bx = this.bounds.x, by = this.bounds.y, bz = this.bounds.z, bw = this.bounds.w, ch = 1 / bw;
     for (let i = 0; i < count; i++) {
       const o = i * 16;
       if (Math.max(d[o + 8], d[o + 9], d[o + 10]) < 0.5) continue;
@@ -79,6 +81,11 @@ export class LightField {
           }
         }
       }
+    }
+    // Write a single 255 end-of-list sentinel only where a cell's list shortened or ended.
+    for (let cell = 0, total = GRID * GRID * SLABS; cell < total; cell++) {
+      const n = fill[cell];
+      if (n < PER_CELL && (n > 0 || prev[cell] > 0)) cells[cell * PER_CELL + n] = 255;
     }
     this.texture.needsUpdate = true;
     this.grid.needsUpdate = true;

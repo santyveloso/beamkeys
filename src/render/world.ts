@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { SKY_GLSL } from './glsl';
-import { hash } from '../core/math';
+import { hash, hexToLinear } from '../core/math';
 import type { Mixer } from '../core/mixer';
-import { paletteColor } from '../core/palettes';
+import { AMBIENCES, paletteColor } from '../core/palettes';
 import type { Item, RGB } from '../core/types';
 import { VENUES, type Decor, type Venue } from '../stages';
 import { gate } from '../stages/grounds';
@@ -59,6 +59,7 @@ export class World {
   private matte: THREE.ShaderMaterial;
   private glowing: THREE.ShaderMaterial;
   private emissiveOnly: THREE.ShaderMaterial;
+  private stripMat: THREE.ShaderMaterial;
   private mirror: THREE.ShaderMaterial;
   private heads: HeadSlot[] = [];
   private panels: { light: number; mesh: THREE.InstancedMesh; slot: number }[] = [];
@@ -71,7 +72,8 @@ export class World {
   private glassy: THREE.ShaderMaterial | null = null;
   /** A standing mirror, if the venue has one. */
   wall: THREE.Mesh | null = null;
-  private strips: { mesh: THREE.InstancedMesh; at: number[]; gain: number[]; cell: Int16Array } | null = null;
+  private strips: { avgAt: Float32Array; sumGain: Float32Array } | null = null;
+  private stripAmb = -1;
   /** LED lines light their surroundings through a handful of merged sources. */
   readonly stripLamps: { x: number; y: number; z: number; radius: number; r: number; g: number; b: number; n: number }[] = [];
   private media = new Map<string, THREE.Texture>();
@@ -102,6 +104,34 @@ export class World {
             p = instanceMatrix * p;
           #endif
           vEmit = iEmit * aSurface.z;
+          gl_Position = projectionMatrix * viewMatrix * modelMatrix * p;
+        }`,
+      fragmentShader: 'varying vec3 vEmit; void main() { gl_FragColor = vec4(vEmit, 1.0); }',
+    });
+    this.stripMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uStripPal: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) },
+        uStripPalCount: { value: 3 },
+        uStripAnim: { value: new THREE.Vector4() }, // beat, gate, energy, 0
+      },
+      vertexShader: /* glsl */ `
+        attribute vec2 iStrip; // at, gain
+        uniform vec3 uStripPal[6];
+        uniform int uStripPalCount;
+        uniform vec4 uStripAnim;
+        varying vec3 vEmit;
+        void main() {
+          float t = iStrip.x, x = t * 0.8 - uStripAnim.x * 0.5;
+          float w = exp(-(1.0 - fract(x)) * 5.0);
+          float l = uStripAnim.y * (0.1 + 0.16 * uStripAnim.z + 1.5 * uStripAnim.z * w) * iStrip.y;
+          float f = fract(t * 0.3 + uStripAnim.x * 0.02) * float(uStripPalCount);
+          int i0 = int(f) % uStripPalCount;
+          vec3 col = mix(uStripPal[i0], uStripPal[(i0 + 1) % uStripPalCount], smoothstep(0.0, 1.0, fract(f)));
+          vEmit = col * l;
+          vec4 p = vec4(position, 1.0);
+          #ifdef USE_INSTANCING
+            p = instanceMatrix * p;
+          #endif
           gl_Position = projectionMatrix * viewMatrix * modelMatrix * p;
         }`,
       fragmentShader: 'varying vec3 vEmit; void main() { gl_FragColor = vec4(vEmit, 1.0); }',
@@ -168,7 +198,20 @@ export class World {
     for (const u of venue.tubes ?? []) { const A = new THREE.Vector3(...u.a), D = new THREE.Vector3(...u.b).sub(A), len = D.length(); tape.push(new THREE.Matrix4().compose(A.addScaledVector(D, 0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), D.divideScalar(len)), new THREE.Vector3(len, 0.075, 0.075))); at.push(u.t); gain.push(u.gain); }
     this.strips = null;
     this.stripLamps.length = 0;
-    if (tape.length) { const m = this.instanced(shape('tape', () => M.panel({ c: 0.02, rough: 0.5, metal: 0, emit: 1 })), tape.length, this.emissiveOnly); tape.forEach((x, i) => m.setMatrixAt(i, x)); this.strips = { mesh: m, at, gain, cell: this.groupStrips(tape, gain) }; }
+    if (tape.length) {
+      const baseG = shape('tape', () => M.panel({ c: 0.02, rough: 0.5, metal: 0, emit: 1 }));
+      const g = new THREE.BufferGeometry();
+      for (const k of Object.keys(baseG.attributes)) g.setAttribute(k, baseG.getAttribute(k));
+      g.setIndex(baseG.index);
+      const sd = new Float32Array(tape.length * 2);
+      for (let i = 0; i < tape.length; i++) { sd[i * 2] = at[i]; sd[i * 2 + 1] = gain[i]; }
+      g.setAttribute('iStrip', new THREE.InstancedBufferAttribute(sd, 2));
+      const m = new THREE.InstancedMesh(g, this.stripMat, tape.length);
+      m.frustumCulled = false; m.matrixAutoUpdate = false;
+      for (let i = 0; i < tape.length; i++) m.setMatrixAt(i, tape[i]);
+      this.root.add(m);
+      this.strips = this.groupStrips(tape, at, gain);
+    }
 
     const cube = shape('cube', () => M.panel({ c: 0.024, rough: 0.6, metal: 0 }));
     bake(by('deck'), cube, casterLit, (i) => i.s);
@@ -236,22 +279,26 @@ export class World {
     this.buildVenue(venue);
   }
 
-  private groupStrips(tape: THREE.Matrix4[], gain: number[]) {
-    const cell = new Int16Array(tape.length).fill(-1), p = new THREE.Vector3(), box = new THREE.Box3();
+  private groupStrips(tape: THREE.Matrix4[], at: number[], gain: number[]) {
+    const p = new THREE.Vector3(), box = new THREE.Box3();
     tape.forEach((m, i) => { if (gain[i] > 1) box.expandByPoint(p.setFromMatrixPosition(m)); });
-    if (box.isEmpty()) return cell;
+    if (box.isEmpty()) return { avgAt: new Float32Array(0), sumGain: new Float32Array(0) };
     const size = box.getSize(new THREE.Vector3()), step = Math.max(3.6, Math.sqrt((Math.max(size.x, 1) * Math.max(size.z, 1)) / 7)), keys = new Map<string, number>();
+    const sumAt: number[] = [], sumGain: number[] = [];
     tape.forEach((m, i) => {
       if (gain[i] <= 1) return;
       p.setFromMatrixPosition(m);
       const key = `${Math.floor((p.x - box.min.x) / step)}:${Math.floor((p.z - box.min.z) / step)}`;
       let k = keys.get(key);
-      if (k === undefined) { k = keys.size; keys.set(key, k); this.stripLamps.push({ x: 0, y: 0, z: 0, radius: 1.3, r: 0, g: 0, b: 0, n: 0 }); }
+      if (k === undefined) { k = keys.size; keys.set(key, k); this.stripLamps.push({ x: 0, y: 0, z: 0, radius: 1.3, r: 0, g: 0, b: 0, n: 0 }); sumAt.push(0); sumGain.push(0); }
       const l = this.stripLamps[k], w = 1 / ++l.n;
       l.x += (p.x - l.x) * w; l.y += (p.y - l.y) * w; l.z += (p.z - l.z) * w;
-      cell[i] = k;
+      sumAt[k] += at[i] * gain[i];
+      sumGain[k] += gain[i];
     });
-    return cell;
+    const avgAt = new Float32Array(sumAt.length), totalGain = new Float32Array(sumGain.length);
+    for (let k = 0; k < sumAt.length; k++) { avgAt[k] = sumAt[k] / Math.max(1e-6, sumGain[k]); totalGain[k] = sumGain[k]; }
+    return { avgAt, sumGain: totalGain };
   }
 
   /** Black band with a line of light along both edges. */
@@ -442,22 +489,24 @@ export class World {
     }
   }
 
-  /** Strips breathe at rest and carry a wave of light along the ribs on every beat. */
+  /** Strips animate in the vertex shader; CPU only updates uniforms and the handful of merged stripLamps. */
   private updateStrips(mixer: Mixer, beat: number, ambience: number) {
     if (!this.strips) return;
-    const { mesh, at, gain, cell } = this.strips, a = mesh.geometry.getAttribute('iEmit') as THREE.InstancedBufferAttribute;
-    const arr = a.array as Float32Array, c = this._rgb, lamps = this.stripLamps;
-    for (let i = 0; i < lamps.length; i++) { const q = lamps[i]; q.r = q.g = q.b = 0; }
-    const gate = mixer.gate, energy = mixer.energy, baseL = 0.1 + 0.16 * energy, waveL = 1.5 * energy, b5 = beat * 0.5, b02 = beat * 0.02;
-    for (let i = 0, n = at.length; i < n; i++) {
-      const t = at[i], x = t * 0.8 - b5, w = Math.exp(-(1 - (x - Math.floor(x))) * 5), l = gate * (baseL + waveL * w) * gain[i];
-      paletteColor(ambience, t * 0.3 + b02, c);
-      const r = c[0] * l, g = c[1] * l, b = c[2] * l, o = i * 3;
-      arr[o] = r; arr[o + 1] = g; arr[o + 2] = b;
-      const ci = cell[i];
-      if (ci >= 0) { const q = lamps[ci]; q.r += r * 0.013; q.g += g * 0.013; q.b += b * 0.013; }
+    const u = this.stripMat.uniforms;
+    (u.uStripAnim.value as THREE.Vector4).set(beat, mixer.gate, mixer.energy, 0);
+    if (this.stripAmb !== ambience) {
+      this.stripAmb = ambience;
+      const cols = AMBIENCES[ambience].colors, pal = u.uStripPal.value as THREE.Vector3[];
+      u.uStripPalCount.value = cols.length;
+      for (let i = 0; i < cols.length; i++) pal[i].set(...hexToLinear(cols[i]));
     }
-    a.needsUpdate = true;
+    const { avgAt, sumGain } = this.strips, lamps = this.stripLamps, c = this._rgb;
+    const gate = mixer.gate, energy = mixer.energy, baseL = 0.1 + 0.16 * energy, waveL = 1.5 * energy, b5 = beat * 0.5, b02 = beat * 0.02;
+    for (let k = 0; k < lamps.length; k++) {
+      const t = avgAt[k], x = t * 0.8 - b5, w = Math.exp(-(1 - (x - Math.floor(x))) * 5), l = gate * (baseL + waveL * w) * sumGain[k] * 0.013;
+      paletteColor(ambience, t * 0.3 + b02, c);
+      const q = lamps[k]; q.r = c[0] * l; q.g = c[1] * l; q.b = c[2] * l;
+    }
   }
 
   update(mixer: Mixer, beat: number, ambience: number) {
@@ -502,7 +551,7 @@ export class World {
 
 /** The DJ uses the crowd's body generator with the ordinary surface material. */
 function djGeometry() {
-  const g = personGeometry('dj', 0.045).toNonIndexed(), n = g.getAttribute('position').count, info = g.getAttribute('aInfo');
+  const g = personGeometry('dj', 0.03).toNonIndexed(), n = g.getAttribute('position').count, info = g.getAttribute('aInfo');
   const albedo = new Float32Array(n * 3), surface = new Float32Array(n * 3), tone = [[0.3, 0.17, 0.11], [0.02, 0.02, 0.022], [0.015, 0.015, 0.02], [0.02, 0.013, 0.01], [0, 0, 0]];
   for (let i = 0; i < n; i++) { albedo.set(tone[Math.round(info.getX(i))], i * 3); surface.set([0.75, 0, 0], i * 3); }
   g.setAttribute('aAlbedo', new THREE.BufferAttribute(albedo, 3));

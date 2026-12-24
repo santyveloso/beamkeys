@@ -96,6 +96,13 @@ export class Engine {
   private shadowTurn = 0;
   private laserLight = 0;
   private floorKey = '';
+  private ambCacheId = -1;
+  private ambCache: RGB[] = [];
+  private zones: (PointLight & { key: number; n: number })[] = [];
+  private _v0 = new THREE.Vector3();
+  private _v1 = new THREE.Vector3();
+  private _v2 = new THREE.Vector3();
+  private _v3 = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement) {
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, depth: false, powerPreference: 'high-performance' }));
@@ -104,7 +111,7 @@ export class Engine {
     r.autoClear = false;
     r.info.autoReset = false;
     r.extensions.get('EXT_color_buffer_float');
-    const noise = createNoiseVolume(), relief = createReliefMaps(), u = (value: unknown) => ({ value });
+    const noise = createNoiseVolume(), relief = createReliefMaps(noise), u = (value: unknown) => ({ value });
     this.shared = {
       uLights: u(this.field.texture), uGrid: u(this.field.grid), uGridBounds: u(this.field.bounds), uSlabHeight: u(SLAB_HEIGHT),
       uPoint: u(this.pointPos), uPointColor: u(this.pointCol), uPointCount: u(0),
@@ -112,7 +119,7 @@ export class Engine {
       uVisual: u(null), uNoise: u(noise), uTime: u(0), uSkyLight: u(new THREE.Vector3()), uDusk: u(0), uBeat: u(0), uEnergy: u(0), uAmbient: u(new THREE.Vector3()), uStageBox: u(new THREE.Vector4(0, 0, 30, 0)),
       uGlowA: u(new THREE.Vector3()), uGlowB: u(new THREE.Vector3()), uGlowSky: u(new THREE.Vector3(1, 0.86, 0.76)), uWall: u(null), uWallMatrix: u(new THREE.Matrix4()), uPlain: u(0), uClipY: u(-100), uReflection: u(null), uReflectMatrix: u(new THREE.Matrix4()), uWet: u(1), uShadow: u(this.shadow.depthTexture), uShadowMatrix: u([0, 1, 2, 3].map(() => new THREE.Matrix4())),
       uBounceTex: u(this.bounce.texture), uBounceMin: u(this.bounce.min), uBounceSize: u(this.bounce.size), uBounce: u(0),
-      uBrickColor: u(relief.brickColor), uBrickNorm: u(relief.brickNorm), uSlabTex: u(relief.slab), uBoardTex: u(relief.board),
+      uBrickColor: u(relief.brickColor), uBrickNorm: u(relief.brickNorm), uSlabTex: u(relief.slab), uBoardTex: u(relief.board), uMacroTex: u(relief.macro),
       uDepth: u(null), uHalfDepth: u(null), uCamForward: u(new THREE.Vector3()), uVolumeSize: u(new THREE.Vector2()), uInvViewProj: u(new THREE.Matrix4()), uHaze: u(0.05), uUseDepth: u(1), uPixel: u(0.001), uFogColor: u(new THREE.Vector3()),
     };
     this.visuals = new Visuals(noise, this.shared.uTime);
@@ -228,14 +235,16 @@ export class Engine {
     this.rig.update(f.dt, f.time, this.venue, mixer.total);
     cam.updateMatrixWorld();
     this.world.update(mixer, f.beat, f.ambience);
+    if (this.ambCacheId !== f.ambience) { this.ambCacheId = f.ambience; this.ambCache = amb.colors.map((c) => hexToLinear(c)); }
+    const palLin = this.ambCache;
     if (this.fabric) {
       this.winches.update(f.dt, Math.min(1, Math.max(0, f.beat - this.lastBeat)), f.voices);
-      this.fabric.update(f.dt, this.winches, amb.colors.map((c) => hexToLinear(c)), mixer.gate * f.intensity * (0.55 + 0.75 * mixer.total)); this.fabric.sort(this.rig.camera.position, f.dt);
+      this.fabric.update(f.dt, this.winches, palLin, mixer.gate * f.intensity * (0.55 + 0.75 * mixer.total)); this.fabric.sort(this.rig.camera.position, f.dt);
     }
     if (this.venue.glow) {
       // The hidden light keeps the colours of the place until another ambience is chosen, and breathes with the show.
-      const own = f.ambience === HOUSE[this.venue.id], c = amb.colors.map((x) => hexToLinear(x)), k = mixer.gate * f.intensity * (0.75 + 0.6 * mixer.total);
-      s.uGlowA.value.set(...(own ? this.venue.glow[0] : c[0])).multiplyScalar(k); s.uGlowB.value.set(...(own ? this.venue.glow[1] : c[2 % c.length])).multiplyScalar(k);
+      const own = f.ambience === HOUSE[this.venue.id], k = mixer.gate * f.intensity * (0.75 + 0.6 * mixer.total);
+      s.uGlowA.value.set(...(own ? this.venue.glow[0] : palLin[0])).multiplyScalar(k); s.uGlowB.value.set(...(own ? this.venue.glow[1] : palLin[2 % palLin.length])).multiplyScalar(k);
     }
     this.lastBeat = f.beat;
     const gate = mixer.gate, fire = (kind: string, i: number) => {
@@ -247,7 +256,7 @@ export class Engine {
       }
       return mixer.gate === 0 ? 0 : l;
     };
-    this.particles.update(f.dt, this.venue.mirror.y, (e, i) => fire(e.kind, i), (i) => hexToLinear(amb.colors[i % amb.colors.length]));
+    this.particles.update(f.dt, this.venue.mirror.y, (e, i) => fire(e.kind, i), (i) => palLin[i % palLin.length]);
     this.particles.upload(cam.position);
     this.updateLights(f);
     this.updateLasers(f, gate);
@@ -255,8 +264,8 @@ export class Engine {
     // Screens stay on at rest and step back a little while the rig is working.
     const v = this.visuals.material.uniforms, lvl = gate * f.intensity * lerp(1, 0.55, mixer.total);
     s.uScreenLevel.value = 0.95 * lvl;
-    v.uBeat.value = f.beat; v.uEnergy.value = mixer.energy; v.uVisualId.value = amb.visual; v.uPaletteCount.value = amb.colors.length;
-    amb.colors.forEach((c, i) => (v.uPalette.value[i] as THREE.Vector3).set(...hexToLinear(c)));
+    v.uBeat.value = f.beat; v.uEnergy.value = mixer.energy; v.uVisualId.value = amb.visual; v.uPaletteCount.value = palLin.length;
+    for (let i = 0; i < palLin.length; i++) (v.uPalette.value[i] as THREE.Vector3).set(...palLin[i]);
     for (let i = 0; i < s.uScreenCount.value; i++) s.uScreenDir.value[i].w = s.uScreenLevel.value * 1.5;
     if (s.uScreenCount.value > 0) this.post.draw(this.visuals.material, this.visuals.target);
     if (this.crowd.count) this.post.draw(this.crowd.mapMaterial, this.crowd.mapTarget);
@@ -305,7 +314,8 @@ export class Engine {
     let n = 0, ar = 0, ag = 0, ab = 0, fl = 0;
     const B = this.bounce, room = this.venue.bounce ? this.venue.room : null;
     B.begin();
-    const fa = this.flares.arrays, zones = new Map<string, PointLight & { n: number }>();
+    const fa = this.flares.arrays, zones = this.zones;
+    let zoneCount = 0;
     for (let i = 0; i < mixer.lights.length; i++) {
       const l = mixer.lights[i], lv = mixer.level[i], p = lv * lv, o = i * 3, r = mixer.color[o], g = mixer.color[o + 1], b = mixer.color[o + 2];
       const x = w.lensPos[o], y = w.lensPos[o + 1], z = w.lensPos[o + 2], dx = w.lensDir[o], dy = w.lensDir[o + 1], dz = w.lensDir[o + 2];
@@ -321,9 +331,15 @@ export class Engine {
       if (l.kind === 'strobe' || l.kind === 'blinder') {
         // Panels light everything around them; close neighbours are merged into one source.
         if (p < 0.004) continue;
-        const key = `${Math.round(x / 7)}:${Math.round(y / 7)}`, q = p * (l.kind === 'strobe' ? 95 : 150), c = zones.get(key);
+        const key = (Math.round(x / 7) + 512) * 1024 + (Math.round(y / 7) + 512), q = p * (l.kind === 'strobe' ? 95 : 150);
+        let c: (PointLight & { key: number; n: number }) | undefined;
+        for (let zi = 0; zi < zoneCount; zi++) if (zones[zi].key === key) { c = zones[zi]; break; }
         if (c) { c.n++; c.x += x + dx * 0.6; c.y += y + dy * 0.6; c.z += z + dz * 0.6; c.r += r * q; c.g += g * q; c.b += b * q; }
-        else zones.set(key, { n: 1, x: x + dx * 0.6, y: y + dy * 0.6, z: z + dz * 0.6, radius: 1.5, r: r * q, g: g * q, b: b * q });
+        else {
+          const zObj = zones[zoneCount] ?? (zones[zoneCount] = { key: 0, n: 0, x: 0, y: 0, z: 0, radius: 1.5, r: 0, g: 0, b: 0 });
+          zObj.key = key; zObj.n = 1; zObj.x = x + dx * 0.6; zObj.y = y + dy * 0.6; zObj.z = z + dz * 0.6; zObj.radius = 1.5; zObj.r = r * q; zObj.g = g * q; zObj.b = b * q;
+          zoneCount++;
+        }
         ar += r * p * 3; ag += g * p * 3; ab += b * p * 3;
         continue;
       }
@@ -354,7 +370,11 @@ export class Engine {
     for (const l of this.world.lamps.length > 14 ? this.nearLamps(14) : this.world.lamps) if (l.r + l.g + l.b > 1e-4) pts.push(l);
     for (const l of this.world.stripLamps) if (pts.length < 16 && l.r + l.g + l.b > 1e-4) pts.push(l);
     this.particles.collectLights(pts, MAX_POINTS - 2, time);
-    for (const z of zones.values()) if (pts.length < MAX_POINTS) pts.push({ ...z, x: z.x / z.n, y: z.y / z.n, z: z.z / z.n });
+    for (let zi = 0; zi < zoneCount && pts.length < MAX_POINTS; zi++) {
+      const z = zones[zi], invN = 1 / z.n;
+      z.x *= invN; z.y *= invN; z.z *= invN;
+      pts.push(z);
+    }
     for (let i = 0; i < pts.length; i++) {
       const q = pts[i], i4 = i * 4, i3 = i * 3;
       this.pointPos[i4] = q.x; this.pointPos[i4 + 1] = q.y; this.pointPos[i4 + 2] = q.z; this.pointPos[i4 + 3] = q.radius;
@@ -380,7 +400,8 @@ export class Engine {
   private nearLamps(n: number) { const c = this.rig.camera.position; return [...this.world.lamps].sort((a, b) => (a.x - c.x) ** 2 + (a.z - c.z) ** 2 - (b.x - c.x) ** 2 - (b.z - c.z) ** 2).slice(0, n); }
 
   private updateLasers({ voices, mixer, ambience, intensity }: FrameInput, gate: number) {
-    const L = this.lasers, V = this.veils, up = new THREE.Vector3(), right = new THREE.Vector3(), d = new THREE.Vector3(), prev = new THREE.Vector3();
+    const L = this.lasers, V = this.veils, up = this._v0, right = this._v1, d = this._v2, prev = this._v3;
+    const flaresBefore = this.flares.count;
     L.count = V.count = 0;
     this.laserLight = 0;
     for (const v of voices) {
@@ -426,7 +447,7 @@ export class Engine {
     }
     L.commit();
     V.commit();
-    this.flares.commit();
+    if (this.flares.count !== flaresBefore) this.flares.commit();
   }
 
   private renderShadows(mixer: Mixer) {
@@ -459,7 +480,7 @@ export class Engine {
   private renderWall(cam: THREE.PerspectiveCamera) {
     const w = this.venue.mirrorWall, mesh = this.world.wall, m = this.mirrorCam, s = this.shared, r = this.renderer;
     if (!w || !mesh || cam.position.z <= w.z) return;
-    const look = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
+    const look = this._v0.set(0, 0, -1).applyQuaternion(cam.quaternion);
     m.position.set(cam.position.x, cam.position.y, 2 * w.z - cam.position.z);
     m.up.set(0, 1, 0);
     m.lookAt(m.position.x + look.x, m.position.y + look.y, m.position.z - look.z);
@@ -486,7 +507,7 @@ export class Engine {
   private renderReflection(cam: THREE.PerspectiveCamera) {
     const y = this.venue.mirror.y, m = this.mirrorCam, s = this.shared, r = this.renderer;
     if (cam.position.y <= y + 0.05) return;
-    const look = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
+    const look = this._v0.set(0, 0, -1).applyQuaternion(cam.quaternion), up = this._v1.set(0, 1, 0).applyQuaternion(cam.quaternion);
     m.position.set(cam.position.x, 2 * y - cam.position.y, cam.position.z);
     m.up.set(up.x, -up.y, up.z);
     m.lookAt(m.position.x + look.x, m.position.y - look.y, m.position.z + look.z);

@@ -6,6 +6,7 @@ export interface ReliefMaps {
   brickNorm: THREE.DataTexture;
   slab: THREE.DataTexture;
   board: THREE.DataTexture;
+  macro: THREE.DataTexture;
 }
 
 const fract = (x: number) => x - Math.floor(x);
@@ -46,7 +47,7 @@ function tex2D(data: Uint8Array, size: number): THREE.DataTexture {
   return t;
 }
 
-export function createReliefMaps(): ReliefMaps {
+export function createReliefMaps(noise: THREE.Data3DTexture): ReliefMaps {
   // Brick: 8 x 24 courses = 2.096 m x 2.112 m
   const BN = 512, bMask = BN - 1, bH = new Float32Array(BN * BN);
   const bCol = new Uint8Array(BN * BN * 4), bNorm = new Uint8Array(BN * BN * 4);
@@ -157,5 +158,25 @@ export function createReliefMaps(): ReliefMaps {
     }
   }
 
-  return { brickColor: tex2D(bCol, BN), brickNorm: tex2D(bNorm, BN), slab: tex2D(sData, SN), board: tex2D(tData, TN) };
+  // 2D slices of the shared 3D noise volume (z = 0.9 salt, 0.1 macro puddles, 0.3 damp, 0.7 stain).
+  const img = noise.image as { data: Uint8Array; width: number; height: number; depth: number };
+  const MN = img.width, mData = new Uint8Array(MN * MN * 4), nSrc = img.data, slice = MN * MN * 4;
+  const sampleZ = (zNorm: number, ch: number) => {
+    const fz = zNorm * MN - 0.5, z0 = ((Math.floor(fz) % MN) + MN) % MN, z1 = (z0 + 1) % MN, t = fz - Math.floor(fz);
+    const base0 = z0 * slice, base1 = z1 * slice;
+    for (let i = 0; i < MN * MN; i++) {
+      const o = i * 4;
+      mData[o + ch] = (nSrc[base0 + o] + (nSrc[base1 + o] - nSrc[base0 + o]) * t + 0.5) | 0;
+    }
+  };
+  sampleZ(0.9, 0);
+  sampleZ(0.1, 1);
+  sampleZ(0.3, 2);
+  sampleZ(0.7, 3);
+  const macro = new THREE.DataTexture(mData, MN, MN, THREE.RGBAFormat, THREE.UnsignedByteType);
+  macro.wrapS = macro.wrapT = THREE.RepeatWrapping;
+  macro.minFilter = macro.magFilter = THREE.LinearFilter;
+  macro.needsUpdate = true;
+
+  return { brickColor: tex2D(bCol, BN), brickNorm: tex2D(bNorm, BN), slab: tex2D(sData, SN), board: tex2D(tData, TN), macro };
 }

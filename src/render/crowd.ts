@@ -22,7 +22,7 @@ export interface CrowdZone {
 }
 const MAP = 160;
 /** Body detail: mesh cell size, and the distance up to which it is used. */
-const DETAIL = [{ cell: 0.052, to: 6 }, { cell: 0.085, to: 16 }, { cell: 0.14, to: 1e9 }];
+const DETAIL = [{ cell: 0.036, to: 9 }, { cell: 0.085, to: 26 }, { cell: 0.15, to: 1e9 }];
 
 const MAP_FRAG = /* glsl */ `
 ${LIGHTS_GLSL}
@@ -108,12 +108,12 @@ varying vec3 vN, vCol, vLight, vDir, vW;
 varying float vPhone, vOpen;
 uniform vec3 uFogColor, uSkyLight;
 void main() {
-  vec3 N = normalize(vN), V = normalize(cameraPosition - vW);
-  float focus = min(length(vDir), 1.0); vec3 L = vDir / max(length(vDir), 1e-3);
-  float nl = dot(N, L), wrap = max(nl * 0.8 + 0.2, 0.0) * focus + (0.25 + 0.15 * N.y) * (1.0 - focus);
+  mediump vec3 N = normalize(vN), V = normalize(cameraPosition - vW);
+  mediump float dl = length(vDir), focus = min(dl, 1.0); mediump vec3 L = vDir / max(dl, 1e-3);
+  mediump float nl = dot(N, L), wrap = max(nl * 0.8 + 0.2, 0.0) * focus + (0.25 + 0.15 * N.y) * (1.0 - focus);
   // Hair and fabric glow at the edge when lit from behind: this draws the silhouettes.
-  float rim = pow(1.0 - max(dot(N, V), 0.0), 2.2) * smoothstep(-0.2, 0.6, nl) * max(dot(-V, L), 0.0);
-  vec3 c = vCol * vLight * wrap * 0.3183 + vLight * rim * 0.26 * (vCol + 0.08);
+  mediump float rim = pow(1.0 - max(dot(N, V), 0.0), 2.2) * smoothstep(-0.2, 0.6, nl) * max(dot(-V, L), 0.0);
+  mediump vec3 c = vCol * vLight * wrap * 0.3183 + vLight * rim * 0.26 * (vCol + 0.08);
   c += vPhone * vec3(0.07, 0.085, 0.11) * max(dot(N, V), 0.0) * step(0.0, V.z);
   c += vCol * uSkyLight * (0.75 + 0.45 * N.y) * (0.25 + 0.75 * vOpen) * 0.62;
   gl_FragColor = vec4(c, 1.0);
@@ -135,7 +135,7 @@ export class Crowd {
   all = false;
   private material: THREE.ShaderMaterial;
   private people: { place: Float32Array; look: Float32Array; levels: THREE.InstancedBufferGeometry[]; meshes: THREE.Mesh[] }[] = [];
-  private mergedMain: THREE.Mesh | null = null;
+  private instGroup = new THREE.Group();
   private mergedRefl: THREE.Mesh | null = null;
   private sortedAt = new THREE.Vector3(1e9, 0, 0);
   private sortedDir = new THREE.Vector3();
@@ -151,9 +151,12 @@ export class Crowd {
 
   /** Fills the zones, skipping any spot for which `blocked` is true. */
   build(zones: CrowdZone[], blocked: (x: number, z: number, y: number) => boolean) {
-    this.mergedMain?.geometry.dispose(); this.mergedRefl?.geometry.dispose();
-    this.mergedMain = this.mergedRefl = null;
+    this.mergedRefl?.geometry.dispose();
+    this.mergedRefl = null;
+    this.instGroup.clear();
     this.group.clear();
+    this.instGroup.matrixAutoUpdate = false;
+    this.group.add(this.instGroup);
     const shapes = (Crowd.shapes ??= CROWD_POSES.map((p) => DETAIL.map((d) => personGeometry(p, d.cell))));
     const place: number[][] = shapes.map(() => []), look: number[][] = shapes.map(() => []);
     this.count = 0;
@@ -182,56 +185,50 @@ export class Crowd {
     this.slope.set(zones[0]?.y ?? 0, zones[0]?.rake ?? 0);
     this.people = [];
     if (this.count > 0 && this.count <= 500) {
-      // Small venue: bake all poses into one draw call for main and one coarse draw call for floor reflections.
-      const bake = (lod: number) => {
-        let totalV = 0, totalI = 0;
-        for (let i = 0; i < place.length; i++) {
-          const n = place[i].length / 4;
-          if (!n) continue;
-          const g = shapes[i][lod];
-          totalV += n * g.getAttribute('position').count;
-          totalI += n * g.index!.count;
-        }
-        const pos = new Float32Array(totalV * 3), norm = new Float32Array(totalV * 3), info = new Float32Array(totalV * 2);
-        const pl = new Float32Array(totalV * 4), lk = new Float32Array(totalV * 4);
-        const idx = totalV > 65535 ? new Uint32Array(totalI) : new Uint16Array(totalI);
-        let vOff = 0, iOff = 0;
-        for (let i = 0; i < place.length; i++) {
-          const pArr = place[i], lArr = look[i], n = pArr.length / 4;
-          if (!n) continue;
-          const g = shapes[i][lod];
-          const gPos = g.getAttribute('position').array as Float32Array;
-          const gNorm = g.getAttribute('normal').array as Float32Array;
-          const gInfo = g.getAttribute('aInfo').array as Float32Array;
-          const gIdx = g.index!.array, gv = g.getAttribute('position').count, gi = gIdx.length;
-          for (let j = 0; j < n; j++) {
-            const p4 = j * 4, px = pArr[p4], py = pArr[p4 + 1], pz = pArr[p4 + 2], pw = pArr[p4 + 3];
-            const ls = lArr[p4], lh = lArr[p4 + 1], lsh = lArr[p4 + 2], lsk = lArr[p4 + 3];
-            pos.set(gPos, vOff * 3); norm.set(gNorm, vOff * 3); info.set(gInfo, vOff * 2);
-            for (let v = 0, o = vOff * 4; v < gv; v++, o += 4) {
-              pl[o] = px; pl[o + 1] = py; pl[o + 2] = pz; pl[o + 3] = pw;
-              lk[o] = ls; lk[o + 1] = lh; lk[o + 2] = lsh; lk[o + 3] = lsk;
-            }
-            for (let k = 0; k < gi; k++) idx[iOff + k] = gIdx[k] + vOff;
-            vOff += gv; iOff += gi;
+      // Coarse single-draw-call crowd used only in the 1/3-res blurred floor reflection.
+      let totalV = 0, totalI = 0;
+      for (let i = 0; i < place.length; i++) {
+        const n = place[i].length / 4;
+        if (!n) continue;
+        const g = shapes[i][2];
+        totalV += n * g.getAttribute('position').count;
+        totalI += n * g.index!.count;
+      }
+      const pos = new Float32Array(totalV * 3), norm = new Float32Array(totalV * 3), info = new Float32Array(totalV * 2);
+      const pl = new Float32Array(totalV * 4), lk = new Float32Array(totalV * 4);
+      const idx = totalV > 65535 ? new Uint32Array(totalI) : new Uint16Array(totalI);
+      let vOff = 0, iOff = 0;
+      for (let i = 0; i < place.length; i++) {
+        const pArr = place[i], lArr = look[i], n = pArr.length / 4;
+        if (!n) continue;
+        const g = shapes[i][2];
+        const gPos = g.getAttribute('position').array as Float32Array;
+        const gNorm = g.getAttribute('normal').array as Float32Array;
+        const gInfo = g.getAttribute('aInfo').array as Float32Array;
+        const gIdx = g.index!.array, gv = g.getAttribute('position').count, gi = gIdx.length;
+        for (let j = 0; j < n; j++) {
+          const p4 = j * 4, px = pArr[p4], py = pArr[p4 + 1], pz = pArr[p4 + 2], pw = pArr[p4 + 3];
+          const ls = lArr[p4], lh = lArr[p4 + 1], lsh = lArr[p4 + 2], lsk = lArr[p4 + 3];
+          pos.set(gPos, vOff * 3); norm.set(gNorm, vOff * 3); info.set(gInfo, vOff * 2);
+          for (let v = 0, o = vOff * 4; v < gv; v++, o += 4) {
+            pl[o] = px; pl[o + 1] = py; pl[o + 2] = pz; pl[o + 3] = pw;
+            lk[o] = ls; lk[o + 1] = lh; lk[o + 2] = lsh; lk[o + 3] = lsk;
           }
+          for (let k = 0; k < gi; k++) idx[iOff + k] = gIdx[k] + vOff;
+          vOff += gv; iOff += gi;
         }
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-        geo.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
-        geo.setAttribute('aInfo', new THREE.BufferAttribute(info, 2));
-        geo.setAttribute('iPlace', new THREE.BufferAttribute(pl, 4));
-        geo.setAttribute('iLook', new THREE.BufferAttribute(lk, 4));
-        geo.setIndex(new THREE.BufferAttribute(idx, 1));
-        const m = new THREE.Mesh(geo, this.material);
-        m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = -1;
-        this.group.add(m);
-        return m;
-      };
-      this.mergedMain = bake(0);
-      this.mergedRefl = bake(2);
-      this.mergedRefl.visible = false;
-      return;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+      geo.setAttribute('aInfo', new THREE.BufferAttribute(info, 2));
+      geo.setAttribute('iPlace', new THREE.BufferAttribute(pl, 4));
+      geo.setAttribute('iLook', new THREE.BufferAttribute(lk, 4));
+      geo.setIndex(new THREE.BufferAttribute(idx, 1));
+      const m = new THREE.Mesh(geo, this.material);
+      m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = -1; m.visible = false;
+      this.group.add(m);
+      this.mergedRefl = m;
     }
     place.forEach((p, i) => {
       if (!p.length) return;
@@ -245,7 +242,7 @@ export class Crowd {
         m.frustumCulled = false;
         m.matrixAutoUpdate = false;
         m.renderOrder = -1;
-        this.group.add(m);
+        this.instGroup.add(m);
         meshes.push(m);
         return ig;
       };
@@ -256,14 +253,13 @@ export class Crowd {
 
   /** Switches small-venue crowd to its coarse single-draw-call mesh for floor reflections. */
   setReflection(on: boolean) {
-    if (!this.mergedMain || !this.mergedRefl) return;
-    this.mergedMain.visible = !on;
+    if (!this.mergedRefl) return;
+    this.instGroup.visible = !on;
     this.mergedRefl.visible = on;
   }
 
   /** Picks a body detail by distance and drops people behind the camera. Redone when the view really changes. */
   updateDetail(cam: THREE.PerspectiveCamera) {
-    if (this.mergedMain) return;
     const p0 = cam.position, d = cam.getWorldDirection(new THREE.Vector3());
     if (this.sortedAt.distanceToSquared(p0) < 1 && this.sortedDir.dot(d) > 0.998) return;
     this.sortedAt.copy(p0);
