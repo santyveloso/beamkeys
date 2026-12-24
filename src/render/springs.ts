@@ -13,7 +13,7 @@ import type { Uniforms } from './lit';
 export interface Lamp { x: number; y: number; z: number; radius: number; r: number; g: number; b: number }
 export interface SceneFrame { dt: number; time: number; beat: number; energy: number; level: number; voices: readonly Voice[]; ambience: number; own: boolean }
 /** A part of a venue that draws itself. */
-export interface VenueScene { root: THREE.Object3D; /** What it was made from, for the model on the map. */ plan: Springs; /** Lies at the mirror or below it, so no reflection ever shows it. */ low: THREE.Object3D[]; lamps: Lamp[]; update(f: SceneFrame): void }
+export interface VenueScene { root: THREE.Object3D; /** What it was made from, for the model on the map. */ plan?: Springs; /** Or that model itself: triangles and bright lines. */ model?(): { t?: number[]; line?: [THREE.Vector3, THREE.Vector3]; c: RGB; kind: 'plain' | 'cloth' | 'lamp' }[]; /** Lies at the mirror or below it, so no reflection ever shows it. */ low: THREE.Object3D[]; lamps: Lamp[]; update(f: SceneFrame): void }
 
 const COMMON = /* glsl */ `
 ${LIGHTS_GLSL}
@@ -150,7 +150,7 @@ function waterMaterial(shared: Uniforms) {
 }
 
 /** Steam: soft cards that rise, lean with the wind and take the light of the beams they cross. */
-function steam(shared: Uniforms, at: readonly [number, number, number, number][]) {
+export function steam(shared: Uniforms, at: readonly [number, number, number, number][]) {
   const g = new THREE.InstancedBufferGeometry(), N = at.length;
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = N;
   g.setAttribute('iAt', new THREE.InstancedBufferAttribute(new Float32Array(at.flat()), 4));

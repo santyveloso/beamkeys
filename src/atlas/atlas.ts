@@ -16,7 +16,7 @@ import { ROADS, SPOTS, WORLD, height, roadLine, route } from './land';
 interface Head { id: StageId; min: RGB; size: number; verts: number; tris: number; lamps: Item[]; pos: number; look: number; index: number }
 interface Place { id: StageId; mesh: THREE.Mesh; mixer: Mixer; lamps: Item[]; k: number; origin: THREE.Vector3; u: Record<string, THREE.IUniform>; delay: number; warm: number }
 export interface AtlasFrame { dt: number; time: number; beat: number; bpm: number; voices: readonly Voice[]; ambience: number; speed: number; intensity: number; blackout: boolean; safeStrobe: boolean }
-const N = STAGE_IDS.length, COLS = 5, ROWS = 4, TILE = 720;
+const N = STAGE_IDS.length, COLS = 5, ROWS = 5, TILE = 720;
 const ADD = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor } as const;
 
 /** Light on every surface: a weak moon over everything, and one hard coloured light with its own shadows per place. */
@@ -32,7 +32,7 @@ const LIGHT = /* glsl */ `
   /** Distance from a place, 1 at the rim of its land. The rim wanders, like a coast. */
   float rim(int i, vec2 p) { vec2 q = p - uAt[i].xy; float a = atan(q.y, q.x), k = float(i) * 1.9; return length(q) / uAt[i].z * (1.0 + 0.055 * sin(a * 3.0 + k) + 0.045 * sin(a * 5.0 - k * 2.0) + 0.03 * sin(a * 9.0 + k) + 0.014 * sin(a * 17.0 - k)); }
   uniform mat4 uMoon;
-  float moonShade(vec3 p) { vec3 c = (uMoon * vec4(p, 1.0)).xyz * 0.5 + 0.5; vec2 px = vec2(1.0 / ${(COLS * TILE).toFixed(1)}, 1.0 / ${(ROWS * TILE).toFixed(1)}), uv = (vec2(4.0, 3.0) + clamp(c.xy, 0.002, 0.998)) / vec2(5.0, 4.0); float s = 0.0; for (int k = 0; k < 4; k++) s += step(c.z - 0.004, texture2D(uShade, uv + (vec2(float(k & 1), float(k >> 1)) - 0.5) * px).r); return s * 0.25; }
+  float moonShade(vec3 p) { vec3 c = (uMoon * vec4(p, 1.0)).xyz * 0.5 + 0.5; vec2 px = vec2(1.0 / ${(COLS * TILE).toFixed(1)}, 1.0 / ${(ROWS * TILE).toFixed(1)}), uv = (vec2(${COLS - 1}.0, ${ROWS - 1}.0) + clamp(c.xy, 0.002, 0.998)) / vec2(${COLS}.0, ${ROWS}.0); float s = 0.0; for (int k = 0; k < 4; k++) s += step(c.z - 0.004, texture2D(uShade, uv + (vec2(float(k & 1), float(k >> 1)) - 0.5) * px).r); return s * 0.25; }
   vec3 lightAt(vec3 p, vec3 n) {
     float moon = max(dot(n, MOON), 0.0); vec3 sum = vec3(0.021, 0.024, 0.033) * (0.65 + 0.35 * n.y) + vec3(0.42, 0.45, 0.52) * moon * (moon > 0.0 ? moonShade(p + n * 0.8) : 0.0);
     for (int i = 0; i < ${N}; i++) {

@@ -52,7 +52,11 @@ export function bake(id: StageId, engine: Engine) {
 
   // Ground, springs and petals that a venue draws itself: the same shapes, on a coarser grid.
   const scene = engine.world.scene;
-  if (scene) {
+  for (const s of scene?.model?.() ?? []) {
+    if (s.t) put(s.t, s.c, KIND[s.kind], 0, 'model', true);
+    else if (s.line) { const [p, q] = s.line, d = q.clone().sub(p), len = d.length(); block(new THREE.Matrix4().compose(p.clone().add(q).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), d.normalize()), new THREE.Vector3(len, 0.2, 0.2)), s.c, KIND.lamp, 110, 'model'); }
+  }
+  if (scene?.plan) {
     const { ground, spring, leaves, fine } = scene.plan, C = 0.5, RIM = 26.5, mz = (fine.box[1] + fine.box[3]) / 2;
     const node = (x: number, z: number) => {
       const g = ground(x, z), s = spring(x, z), d = s ? s.y - g.h : 0; if (!s || d < 0.01) return { y: g.h, c: g.c as readonly number[], wet: 0 };

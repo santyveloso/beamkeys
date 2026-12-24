@@ -224,10 +224,11 @@ export class Engine {
       }
     }
     this.sky.visible = !v.room;
-    const dusk = v.sky === 'dusk' || v.sky === 'late' || v.sky === 'rose' || v.sky === 'coast';
-    this.shared.uDusk.value = v.sky === 'coast' ? 4 : v.sky === 'rose' ? 3 : v.sky === 'late' ? 2 : dusk ? 1 : 0;
+    const dusk = v.sky === 'dusk' || v.sky === 'late' || v.sky === 'rose' || v.sky === 'coast' || v.sky === 'desert';
+    this.shared.uDusk.value = v.sky === 'desert' ? 5 : v.sky === 'coast' ? 4 : v.sky === 'rose' ? 3 : v.sky === 'late' ? 2 : dusk ? 1 : 0;
     this.crowd.all = !!v.mirrorWall;
     this.shared.uSkyLight.value.set(...(dusk ? v.skyLight ?? ([0.62, 0.37, 0.3] as const) : ([0, 0, 0] as const)));
+    this.shared.uNight.value = v.sky === 'desert' ? 1 : 0;
     if (this.skyOf !== id) { this.skyOf = id; this.sunClock = 0; }
     if (this.fabricOf !== id) {
       if (this.fabric) { this.world.solids.remove(this.fabric.mesh); this.fabric.dispose(); this.fabric = null; }
@@ -554,7 +555,7 @@ export class Engine {
 
   private renderReflection(cam: THREE.PerspectiveCamera) {
     const y = this.venue.mirror.y, m = this.mirrorCam, s = this.shared, r = this.renderer;
-    if (cam.position.y <= y + 0.05) return;
+    if (cam.position.y <= y + 0.05 || this.venue.dry) return;
     const look = this._v0.set(0, 0, -1).applyQuaternion(cam.quaternion), up = this._v1.set(0, 1, 0).applyQuaternion(cam.quaternion);
     m.position.set(cam.position.x, 2 * y - cam.position.y, cam.position.z);
     m.up.set(up.x, -up.y, up.z);
