@@ -25,7 +25,7 @@ export interface CrowdZone {
 }
 const MAP = 160;
 /** Body detail: mesh cell size, and the distance up to which it is used. */
-const DETAIL = [{ cell: 0.062, to: 8 }, { cell: 0.102, to: 20 }, { cell: 0.15, to: 1e9 }];
+const DETAIL = [{ cell: 0.062, to: 8 }, { cell: 0.102, to: 20 }, { cell: 0.15, to: 100 }, { cell: 0.26, to: 1e9 }], FAR = DETAIL[3];
 /** Up to here everybody is a full person of their own. */
 const NEAR = 4.2;
 
@@ -200,10 +200,10 @@ export class Crowd {
 
   /** The modelled figures once they have arrived, simple ones until then. */
   private shapes() {
-    const real = silhouettes(CROWD_POSES);
+    const real = silhouettes(CROWD_POSES), simple = (p: (typeof CROWD_POSES)[number], cell: number) => { const g = personGeometry(p, cell), a = g.getAttribute('aInfo'); for (let i = 0; i < a.count; i++) a.setX(i, a.getX(i) + 0.6); return g; };
     this.real = !!real;
-    if (real) { Crowd.shapes?.flat().forEach((g) => g.dispose()); Crowd.shapes = null; return (Crowd.models ??= real); }
-    return (Crowd.shapes ??= CROWD_POSES.map((p) => DETAIL.map((d) => { const g = personGeometry(p, d.cell), a = g.getAttribute('aInfo'); for (let i = 0; i < a.count; i++) a.setX(i, a.getX(i) + 0.6); return g; })));
+    if (real) { Crowd.shapes?.flat().forEach((g) => g.dispose()); Crowd.shapes = null; return (Crowd.models ??= real.map((l, i) => [...l, simple(CROWD_POSES[i], FAR.cell)])); }
+    return (Crowd.shapes ??= CROWD_POSES.map((p) => DETAIL.map((d) => simple(p, d.cell))));
   }
   /** Fills the zones, skipping any spot for which `blocked` is true. */
   build(zones: CrowdZone[], blocked: (x: number, z: number, y: number) => boolean) {

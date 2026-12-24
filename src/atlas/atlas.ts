@@ -21,7 +21,9 @@ const N = STAGE_IDS.length, COLS = 5, ROWS = 5, TILE = 720;
 const ADD = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor } as const;
 
 /** Pieces of the world that can sink on their own: which piece a vertex belongs to (-1: none) and how far it is from the cut. Off, it costs one comparison. */
-export const PIECES = 40;
+export const PIECES = N + 20;
+/** Everything there is to find leaves one hole in the pass. */
+export const PIERCED = N + 3;
 const SINK = /* glsl */ `
   attribute vec2 aCell; uniform float uBack, uPress[${PIECES}]; varying float vEdge, vFar;
   float sink() { vEdge = aCell.y; vFar = aCell.x < -0.5 ? 1.0 : 0.0; return uBack <= 0.0 ? 0.0 : vFar > 0.5 ? uBack * uBack * 190.0 : uPress[int(aCell.x + 0.5)]; }`;
@@ -32,12 +34,12 @@ const CUT = /* glsl */ `
 /** Light on every surface: a weak moon over everything, and one hard coloured light with its own shadows per place. */
 export const MOON = new THREE.Vector3(-0.72, 0.42, 0.5).normalize();
 export const LIGHT = /* glsl */ `
-  uniform vec4 uCard; uniform vec3 uCardL, uCardX, uCardY, uHole[24];
+  uniform vec4 uCard; uniform vec3 uCardL, uCardX, uCardY, uHole[${PIERCED}];
   /** A pierced card held up to a light: how much it hides, and what its holes let through. */
   vec2 card(vec3 p) {
     if (uCard.w <= 0.0) return vec2(0.0); vec3 n = cross(uCardX, uCardY), d = p - uCardL; float t = dot(uCard.xyz - uCardL, n) / dot(d, n); if (t <= 0.0 || t >= 0.999) return vec2(0.0);
     vec3 q = uCardL + d * t - uCard.xyz; vec2 c = vec2(dot(q, uCardX), dot(q, uCardY)), e = abs(c) - vec2(108.0, 163.0); float a = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - 12.0; if (a > 14.0) return vec2(0.0);
-    float o = 0.0; for (int i = 0; i < 24; i++) { vec2 h = abs(c - uHole[i].xy); float k = max(max(h.x, h.y), length(h) * 0.86) - uHole[i].z; o += uHole[i].z > 0.0 ? smoothstep(1.7, -1.2, k) + 0.16 * exp(-max(k, 0.0) * 0.22) : 0.0; }
+    float o = 0.0; for (int i = 0; i < ${PIERCED}; i++) { vec2 h = abs(c - uHole[i].xy); float k = max(max(h.x, h.y), length(h) * 0.86) - uHole[i].z; o += uHole[i].z > 0.0 ? smoothstep(1.7, -1.2, k) + 0.16 * exp(-max(k, 0.0) * 0.22) : 0.0; }
     return vec2(smoothstep(10.0, -4.0, a), o) * uCard.w;
   }
   #define MOON vec3(${MOON.toArray().map((v) => v.toFixed(4)).join(', ')})
@@ -157,7 +159,7 @@ export class Atlas {
     this.shared = {
       uAt: u(at.map((s) => new THREE.Vector4(s.x, s.z, s.r, s.y))), uSun: u(at.map((s) => new THREE.Vector3(...s.from).normalize())), uTone: u(at.map((s) => new THREE.Vector3(...s.light))), uSoil: u(at.map((s) => new THREE.Vector3(...s.soil))),
       uCast: u(at.map(() => new THREE.Matrix4())), uMoon: u(new THREE.Matrix4()), uAir: u(new THREE.Vector3()), uKey: u(new THREE.Vector3()), uShade: u(this.shade.depthTexture), uTime: u(0), uBeat: u(0),
-      uBack: u(0), uPress: u(new Float32Array(PIECES)), uTop: u(new THREE.Vector4()), uCard: u(new THREE.Vector4(0, 0, 0, 0)), uCardL: u(new THREE.Vector3()), uCardX: u(new THREE.Vector3()), uCardY: u(new THREE.Vector3()), uHole: u(Array.from({ length: 24 }, () => new THREE.Vector3())),
+      uBack: u(0), uPress: u(new Float32Array(PIECES)), uTop: u(new THREE.Vector4()), uCard: u(new THREE.Vector4(0, 0, 0, 0)), uCardL: u(new THREE.Vector3()), uCardX: u(new THREE.Vector3()), uCardY: u(new THREE.Vector3()), uHole: u(Array.from({ length: PIERCED }, () => new THREE.Vector3())),
     };
     this.ways = ROADS.map((road) => this.lay(road));
     this.buildLand();

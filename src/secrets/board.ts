@@ -8,7 +8,7 @@ export type Rect = [x0: number, x1: number, z0: number, z1: number];
 export const TOP: Rect = [-96, 96, -66, 66];
 /** Keys of a keyboard come in odd sizes, so every place gets one that fits it. Together they cover the whole world. */
 export const PLACE_KEYS: Record<StageId, Rect> = {
-  helix: [-96, -28, -66, -32], festival: [-28, 54, -66, -32], paperbark: [54, 96, -66, -17],
+  bando: [-96, -65, -66, -32], helix: [-65, -28, -66, -32], festival: [-28, 54, -66, -32], paperbark: [54, 96, -66, -17],
   shards: [-96, -28, -32, 1], club: [-28, 3, -32, -12], arena: [3, 35, -32, -12], loops: [35, 54, -32, 11],
   warehouse: [-28, -10, -12, 9], street: [-10, 10, -12, 22], lattice: [10, 35, -12, 11], wicker: [54, 96, -17, 11],
   lagoon: [-96, -67, 1, 30], eightball: [-67, -28, 1, 30], cafe: [-28, -10, 9, 22], monolith: [10, 66, 11, 22], wave: [66, 96, 11, 32],
@@ -38,8 +38,8 @@ export const KEY_OF: Record<string, number> = (() => {
 export const LETTERS = PLAY_KEYS;
 
 /** Holes of the pass, in points of the card from its middle: one per place, two under them, and one a little apart. */
-const LINE = [...STAGE_IDS].sort((a, b) => SPOTS[a].z - SPOTS[b].z);
+const LINE = [...STAGE_IDS].sort((a, b) => SPOTS[a].z - SPOTS[b].z), A = Math.ceil(LINE.length / 3), B = A + Math.ceil((LINE.length - A) / 2);
 export const HOLES: { id: string; x: number; y: number }[] = [
-  ...LINE.map((id, i) => { const r = i < 8 ? 0 : i < 15 ? 1 : 2, k = i - [0, 8, 15][r]; return { id: id as string, x: -83 + r * 6 + k * 22, y: 15 - r * 22 }; }),
+  ...LINE.map((id, i) => { const r = i < A ? 0 : i < B ? 1 : 2, k = i - [0, A, B][r]; return { id: id as string, x: -83 + r * 6 + k * 22, y: 15 - r * 22 }; }),
   { id: 'nobody', x: -39, y: -51 }, { id: 'extra', x: -17, y: -51 }, { id: 'pass', x: 83, y: -29 },
 ];

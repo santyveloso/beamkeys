@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STAGE_IDS } from '../src/stages';
+import { PIERCED, PIECES } from '../src/atlas/atlas';
 import { SPOTS } from '../src/atlas/land';
 import { ALL_KEYS, HOLES, KEY_OF, LETTERS, TOP, WORLD_KEYS, cellAt } from '../src/secrets/board';
 import { phrase, slipOf, type Stroke } from '../src/secrets/nobody';
@@ -10,8 +11,8 @@ describe('board', () => {
     for (let x = TOP[0] + 0.5; x < TOP[1]; x += 1) for (let z = TOP[2] + 0.5; z < TOP[3]; z += 1) expect(WORLD_KEYS.filter(([a, b, c, d]) => x > a && x < b && z > c && z < d).length).toBe(1);
     STAGE_IDS.forEach((id, i) => expect(cellAt(SPOTS[id].x, SPOTS[id].z)[0]).toBe(i));
   });
-  it('gives every letter a place and every place a letter', () => { const k = new Set(LETTERS.map((c) => KEY_OF[c])); expect(k.size).toBe(STAGE_IDS.length); expect(Math.max(...Object.values(KEY_OF))).toBeLessThan(ALL_KEYS.length); });
-  it('has one hole for each thing there is to find', () => { expect(HOLES.length).toBe(24); expect(new Set(HOLES.map((o) => `${o.x},${o.y}`)).size).toBe(24); });
+  it('gives every letter a place and every place a letter', () => { const k = new Set(LETTERS.map((c) => KEY_OF[c])); expect(k.size).toBe(STAGE_IDS.length); expect(Math.max(...Object.values(KEY_OF))).toBeLessThan(ALL_KEYS.length); expect(ALL_KEYS.length).toBeLessThanOrEqual(PIECES); });
+  it('has one hole for each thing there is to find', () => { expect(HOLES.length).toBe(PIERCED); expect(new Set(HOLES.map((o) => `${o.x},${o.y}`)).size).toBe(PIERCED); });
 });
 describe('habits', () => {
   const s = (code: string, gap = 0.5, hold = 0.4): Stroke => ({ code, gap, hold });

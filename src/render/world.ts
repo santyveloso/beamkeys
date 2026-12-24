@@ -566,6 +566,7 @@ export class World {
       this.root.add(m);
     };
     const [x0, z0, x1, z1] = v.mirror.rect;
+    this.scene?.dispose?.();
     this.scene = v.scene?.(this.shared) ?? null;
     if (this.scene) this.root.add(this.scene.root);
     else if (v.lake) flat(x0, z0, x1, z1, v.mirror.y + 0.004, [0.5, 0.45, 0.47], 0.3, (this.water ??= createLitMaterial(this.shared, { mirror: true, lake: true })));

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Atlas } from '../atlas/atlas';
+import { PIERCED, type Atlas } from '../atlas/atlas';
 import { height } from '../atlas/land';
 import { phaseOf } from '../core/daytime';
 import type { Here, WorldSecret } from './index';
@@ -23,13 +23,13 @@ export function make(_: Here): WorldSecret {
   const build = (a: Atlas) => {
     const s = a.shared; mesh = new THREE.Mesh(new THREE.PlaneGeometry(WIDE, (WIDE * 350) / 240), new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uFace: { value: face() }, uHole: s.uHole, uAir: s.uAir, uKey: s.uKey, uLit: { value: 0 }, uGlint: { value: 0 } },
       vertexShader: 'varying vec2 vP; varying vec3 vN, vW; void main() { vP = uv; vN = normalize(mat3(modelMatrix) * normal); vec4 p = modelMatrix * vec4(position, 1.0); vW = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
-      fragmentShader: /* glsl */ `varying vec2 vP; varying vec3 vN, vW; uniform sampler2D uFace; uniform vec3 uHole[24], uAir, uKey; uniform float uLit, uGlint;
+      fragmentShader: /* glsl */ `varying vec2 vP; varying vec3 vN, vW; uniform sampler2D uFace; uniform vec3 uHole[${PIERCED}], uAir, uKey; uniform float uLit, uGlint;
         void main() {
           vec2 c = (vP - 0.5) * vec2(240.0, 350.0), e = abs(c) - vec2(104.0, 159.0); float a = length(max(e, 0.0)) - 16.0; if (a > 0.0) discard;
           vec3 t = texture2D(uFace, vP).rgb; t *= t; vec3 v = normalize(cameraPosition - vW), n = vN * sign(dot(vN, v)); float sheen = exp(-pow((c.x + c.y * 0.35) / 34.0 - 6.0 + uGlint * 12.0, 2.0));
           vec3 o = t * (uAir * 5.0 + uKey * 0.9 * (0.35 + 0.65 * max(n.y, 0.0))) * (1.0 - 0.55 * uLit) + t * vec3(1.5, 1.2, 0.7) * sheen;
           // Light behind it comes through the holes and catches their rims.
-          for (int i = 0; i < 24; i++) if (uHole[i].z > 0.0) { float d = length(c - uHole[i].xy); o = mix(o, vec3(0.004) + vec3(3.2, 2.7, 1.9) * uLit, smoothstep(5.0, 4.0, d)); o += vec3(1.0, 0.8, 0.5) * uLit * 0.3 * exp(-d * 0.16); }
+          for (int i = 0; i < ${PIERCED}; i++) if (uHole[i].z > 0.0) { float d = length(c - uHole[i].xy); o = mix(o, vec3(0.004) + vec3(3.2, 2.7, 1.9) * uLit, smoothstep(5.0, 4.0, d)); o += vec3(1.0, 0.8, 0.5) * uLit * 0.3 * exp(-d * 0.16); }
           o += vec3(0.9, 0.7, 0.42) * uLit * smoothstep(-2.6, 0.0, a); gl_FragColor = vec4(o, 1.0);
         }` }));
     mesh.frustumCulled = false; mesh.renderOrder = 4; a.scene.add(mesh); at.copy(REST).setY(ground); on = a;
