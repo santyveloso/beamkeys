@@ -21,7 +21,7 @@ export const arena: Venue = {
     stage: { pos: [-3.6, DECK + 3, -10.4], look: [2, 5, 14], fov: 68 },
   },
   mirror: { y: DECK, rect: [-13, -12, 13, 0], wet: 0.55 },
-  ground: 'floor', room: { half: 42, height: 24, back: -20, front: 68, style: 'arena' }, haze: 0.056, fog: 0.004, bounds: [-46, -24, 46, 70],
+  ground: 'floor', room: { half: 42, height: 24, back: -20, front: 68, style: 'arena' }, bounce: 1.4, floorRough: 6.34, haze: 0.056, fog: 0.004, bounds: [-46, -24, 46, 70],
   build() {
     const k = new StageKit();
     k.add('deck', 'deck', [0, DECK / 2, -6], { s: [26, DECK, 12] });

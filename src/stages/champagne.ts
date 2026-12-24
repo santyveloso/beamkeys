@@ -167,7 +167,7 @@ const scene: Venue['scene'] = (shared) => (place ??= springs(shared, {
 
 // ---------- Steel, stone and timber ----------
 
-const SHELL = { c: [0.4, 0.385, 0.37] as Vec3, rough: 0.38, metal: 0.25 }, BRONZE = { c: [0.13, 0.105, 0.09] as Vec3, rough: 0.35, metal: 0.3 }, BASALT = { c: [0.035, 0.034, 0.036] as Vec3, rough: 0.5, metal: 0 }, PLANK = { c: [0.13, 0.082, 0.052] as Vec3, rough: 0.85, metal: 0 };
+const SHELL = { c: [0.4, 0.385, 0.37] as Vec3, rough: 0.38, metal: 0.25 }, BRONZE = { c: [0.13, 0.105, 0.09] as Vec3, rough: 0.35, metal: 0.3 }, BASALT = { c: [0.035, 0.034, 0.036] as Vec3, rough: 9.52, metal: 0 }, PLANK = { c: [0.13, 0.082, 0.052] as Vec3, rough: 3.78, metal: 0 };
 const arr = (p: THREE.Vector3): Vec3 => [p.x, p.y, p.z];
 /** Room between two neighbours at its tightest, seen from the front, with the metal rims counted in. */
 export function petalGap(k: number): number {
@@ -215,7 +215,7 @@ function decor(d: Decor) {
     const back = petal(k, 0.55, 0, -0.7), low = new THREE.Vector3(PETALS[k].a * 6.2, 0.6, -21.5 + abs(PETALS[k].a) * 4.6); lattice(b, back, low, 0.9, 0.07);
     lattice(b, petal(k, 0.86, 0, -0.5), back.clone().lerp(low, 0.42), 0.6, 0.05);
     if (k) for (const s of [0.36, 0.6]) lattice(b, petal(k - 1, s, 0, -1), petal(k, s, 0, -1), 0.6, 0.045);
-    b.box(1.9, 1.5, 1.9, { c: 0.16, rough: 0.85, metal: 0 }, [low.x, 0.4, low.z], [0, k, 0], 0.05);
+    b.box(1.9, 1.5, 1.9, { c: 0.16, rough: 6.85, metal: 0 }, [low.x, 0.4, low.z], [0, k, 0], 0.05);
   });
   // The desk: three shells inside one another around each window.
   const facing = (ry: number) => new THREE.Vector3(sin(ry), 0, cos(ry));
@@ -226,14 +226,14 @@ function decor(d: Decor) {
   // Bridge: heavy beams, piles in the water, boards that overhang.
   const Z0 = 3, run = FOOT + 0.1 - Z0, y = (z: number) => DECK - (DECK * (z - Z0)) / run;
   for (const s of [-1, 1]) { b.tube([s * 0.95, y(Z0) - 0.3, Z0], [s * 0.95, y(Z0 + run) - 0.02, Z0 + run], 0.12, PLANK, 6); for (let z = 5.2; z < FOOT - 3; z += 3.1) b.tube([s * 0.92, ground(s * 0.92, z).h - 0.6, z], [s * 0.92, y(z) - 0.1, z], 0.1, PLANK, 8); }
-  for (let z = Z0 + 0.1; z < FOOT; z += 0.24) b.box(2.1, 0.05, 0.2, { c: [0.13 + 0.05 * hash(z, 5), 0.085 + 0.03 * hash(z, 5), 0.055], rough: 0.85, metal: 0 }, [0, y(z) - 0.02, z], [2.4 / run, 0, 0], 0);
+  for (let z = Z0 + 0.1; z < FOOT; z += 0.24) b.box(2.1, 0.05, 0.2, { c: [0.13 + 0.05 * hash(z, 5), 0.085 + 0.03 * hash(z, 5), 0.055], rough: 3.82, metal: 0 }, [0, y(z) - 0.02, z], [2.4 / run, 0, 0], 0);
   for (let z = 5; z < FOOT; z += 3.1) for (const s of [-1, 1]) line([s * 0.8, y(z) + 0.12, z], [s * 0.8, y(z) + 0.12, z + 0.3], 0.035, [5, 2.9, 1.2]);
   // Fence around the springs, with a gap for the bridge.
   const arc = (a: number): [number, number] => [SX + sin(a) * RING, SZ + cos(a) * RING], pts = (a: number, z: number) => Array.from({ length: 25 }, (_, i) => arc(a + ((z - a) * i) / 24));
   fence(d, pts(-1.75, -0.056), [], { steel: true, step: 2.4, tall: 1.12 }); fence(d, pts(0.056, 1.02), [], { steel: true, step: 2.4, tall: 1.12 });
   lamp([-3, 3.2, FOOT + 6], [5, 3, 1.7], 2);
   // Loose stones where the bush begins.
-  for (let i = 0; i < 260; i++) { const x = -48 + 92 * hash(i, 61), z = -26 + 88 * hash(i, 62), e = wild(x, z), s = 0.2 + 0.8 * hash(i, 63) ** 3; if ((e > -3.4 && e < 0 || sea(x, z) > -8 && sea(x, z) < 1) && hypot(x, z - SZ) > RING + 1.5) b.add(new THREE.IcosahedronGeometry(s, 1), { c: [0.15, 0.125, 0.1], rough: 0.95, metal: 0 }, [x, ground(x, z).h + s * 0.15, z], [i, i * 2, 0], [1.3, 0.75, 1]); }
+  for (let i = 0; i < 260; i++) { const x = -48 + 92 * hash(i, 61), z = -26 + 88 * hash(i, 62), e = wild(x, z), s = 0.2 + 0.8 * hash(i, 63) ** 3; if ((e > -3.4 && e < 0 || sea(x, z) > -8 && sea(x, z) < 1) && hypot(x, z - SZ) > RING + 1.5) b.add(new THREE.IcosahedronGeometry(s, 1), { c: [0.15, 0.125, 0.1], rough: 9.92, metal: 0 }, [x, ground(x, z).h + s * 0.15, z], [i, i * 2, 0], [1.3, 0.75, 1]); }
 }
 
 const ring: Obstacle[] = Array.from({ length: 60 }, (_, i) => { const a = -1.75 + ((i + 0.5) / 60) * 2.95; return { x: SX + sin(a) * RING, z: SZ + cos(a) * RING, hx: 0.72, hz: 0.12, sin: sin(a), cos: cos(a), bottom: 0, top: 1.3 }; }).filter((o) => abs(o.x) > 1.55);
@@ -252,7 +252,7 @@ export const champagne: Venue = {
     drone: { pos: [0, 21, 54], look: [0, 5.5, -4], fov: 50 }, stage: { pos: [0.6, DECK + 2.7, -7.7], look: [-0.5, 3.1, 16], fov: 68 },
   },
   mirror: { y: POOL, rect: [-40, -24, 40, 62], wet: 1 },
-  ground: 'void', sky: 'coast', skyLight: [0.86, 0.64, 0.62], room: null, haze: 0.011, fog: 0.0008, bounds: [-44, -34, 44, 62], walk: [-44, -14, 42, 60], foot: FOOT,
+  ground: 'void', sky: 'coast', skyLight: [0.86, 0.64, 0.62], room: null, bounce: 1.15, haze: 0.011, fog: 0.0008, bounds: [-44, -34, 44, 62], walk: [-44, -14, 42, 60], foot: FOOT,
   scene, decor, solid: [...ring, ...edge], outside: closed,
   build() {
     const k = new StageKit(), aim = (p: Vec3, q: Vec3): [number, number] => { const v = new THREE.Vector3(...q).sub(new THREE.Vector3(...p)).normalize(); return [(atan2(v.x, v.z) * 180) / PI, (Math.asin(v.y) * 180) / PI]; };

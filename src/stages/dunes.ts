@@ -64,7 +64,7 @@ function decor({ b, lamp }: Decor) {
   const cuts = Array.from({ length: 26 }, (_, i) => { const y = 1 - (2 * (i + 0.5)) / 26, a = i * 2.39996, q = Math.sqrt(1 - y * y); return { d: new THREE.Vector3(Math.cos(a) * q, y, Math.sin(a) * q), r: 0.74 + 0.2 * hash(i, 8) }; });
   for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); let r = 1; for (const c of cuts) { const k = v.dot(c.d); if (k > 0.05) r = Math.min(r, c.r / k); } v.multiplyScalar(r); p.setXYZ(i, v.x * 4.4, Math.min(1.02, v.y * 1.6), v.z * 1.8); }
   g.computeVertexNormals();
-  b.add(g, { c: [0.09, 0.085, 0.09], rough: 0.62, metal: 0.05 }, [0, DECK - 0.1, -5.7]);
+  b.add(g, { c: [0.09, 0.085, 0.09], rough: 9.62, metal: 0.05 }, [0, DECK - 0.1, -5.7]);
   lamp([0, 4.6, -10.6], [16, 6.6, 2.8], 1.6); lamp([0, 6.8, 3], [5, 3, 2.2], 3); lamp([13, 5, 4], [2, 2, 8], 3); lamp([-13, 3, 10], [8, 3, 1.2], 3);
   // Two ways out, lit from inside the wall.
   for (const [x, z, c] of [[-16.2, 35, [16, 6, 2]], [16.2, 35, [4, 4.6, 18]]] as [number, number, Vec3][]) lamp([x, 1.8, z], c, 0.6);
@@ -80,9 +80,9 @@ export const dunes: Venue = {
     drone: { pos: [0, 7.6, 20], look: [0, 5.2, -5], fov: 70 }, stage: { pos: [0.4, 5.2, -10.6], look: [0, 5.4, 12], fov: 86 },
   },
   mirror: { y: 0, rect: [-30, -22, 30, 44], wet: 0.3 },
-  ground: 'floor', room: { half: 22, height: 15, back: -14, front: 35, style: 'vault' }, haze: 0.022, fog: 0.004, bounds: [-30, -22, 30, 44], walk: [-27.5, -14, 27.5, 41],
+  ground: 'floor', room: { half: 22, height: 15, back: -14, front: 35, style: 'vault' }, bounce: 1.15, floorRough: 6.45, haze: 0.022, fog: 0.004, bounds: [-30, -22, 30, 44], walk: [-27.5, -14, 27.5, 41],
   solid: [...ring, ...[-1, 1].flatMap((s) => [-1, 1].map((e) => ({ x: s * (16.4 + e * 1.9 * 0.829), z: 35.4 - e * 1.9 * 0.559, hx: 0.25, hz: 3.4, sin: s * 0.559, cos: 0.829, bottom: 0, top: 6 })))], decor, glow: [[1, 0.27, 0.11], [0.2, 0.14, 1]],
-  sculpture: () => (hall ??= sculpt(field, [-31, -0.45, -22], [31, 22, 45], 0.32, { c: CLAY, rough: 0.82 }, HIDDEN)),
+  sculpture: () => (hall ??= sculpt(field, [-31, -0.45, -22], [31, 22, 45], 0.32, { c: CLAY, rough: 6.82 }, HIDDEN)),
   outside: (x, z) => Math.hypot(x / AX, (z - CZ) / AZ) > 1.17 || Math.hypot(x / 10.2, (z + 8) / 6.4) < 1,
   build() {
     const k = new StageKit(), aim = (p: Vec3, q: Vec3): [number, number] => { const d = new THREE.Vector3(...q).sub(new THREE.Vector3(...p)).normalize(); return [(Math.atan2(d.x, d.z) * 180) / Math.PI, (Math.asin(d.y) * 180) / Math.PI]; };

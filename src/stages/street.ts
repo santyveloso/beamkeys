@@ -14,7 +14,7 @@ const FRONTS: Front[] = [
 const X = 8.2;
 
 function decor({ b, glow, sign, lamp }: Decor) {
-  const stone = (c: [number, number, number], rough = 1.5) => ({ c, rough, metal: 0 });
+  const stone = (c: [number, number, number], rough = 12.82) => ({ c, rough, metal: 0 });
   const window = (s: number, y: number, z: number, w: number, h: number, c: [number, number, number]) => glow([s * (X - 0.1), y, z], [0.03, h, w], 0, c);
   for (const f of FRONTS) {
     const s = f.side;
@@ -28,7 +28,7 @@ function decor({ b, glow, sign, lamp }: Decor) {
     }
   }
   for (const s of [-1, 1]) {
-    b.add(new THREE.BoxGeometry(2.6, 0.14, Z1 - Z0), stone([0.07, 0.068, 0.066]), [s * (X - 1.3), 0.07, (Z0 + Z1) / 2]);
+    b.add(new THREE.BoxGeometry(2.6, 0.14, Z1 - Z0), stone([0.07, 0.068, 0.066], 6.75), [s * (X - 1.3), 0.07, (Z0 + Z1) / 2]);
     // Street lamps
     for (let z = 22; z > Z0 + 6; z -= 14) {
       const x = s * (X - 2.4), zz = z + (s > 0 ? 7 : 0);
@@ -49,7 +49,7 @@ function decor({ b, glow, sign, lamp }: Decor) {
   for (const z of [9, 11.4, 17, 19.4]) { b.tube([-6.9, 0.14, z], [-6.9, 0.86, z], 0.03, FINISH.darkAlu).add(new THREE.CylinderGeometry(0.34, 0.34, 0.03, 18), FINISH.alu, [-6.9, 0.88, z]); for (const d of [-0.62, 0.62]) b.box(0.4, 0.04, 0.38, FINISH.wood, [-6.9, 0.6, z + d]).box(0.4, 0.44, 0.04, FINISH.wood, [-6.9, 0.86, z + d * 1.32]); }
   sign('CAFÉ LUA', [-X + 0.12, 4.15, 14], 90, 4.6, 0.85, '#ffc27a', 3); lamp([-6.4, 2.3, 10], [9, 5, 2], 0.8); lamp([-6.4, 2.3, 17.6], [9, 5, 2], 0.8);
   // Warehouse: brick piers, sliding door, painted name
-  for (let z = -20; z <= 4; z += 3.4) b.box(0.5, 8, 0.7, stone([0.19, 0.075, 0.05]), [-X + 0.12, 4, z]);
+  for (let z = -20; z <= 4; z += 3.4) b.box(0.5, 8, 0.7, stone([0.19, 0.075, 0.05], 12.84), [-X + 0.12, 4, z]);
   for (let y = 0; y < 5; y++) glow([-X + 0.03, 6, -18.4 + y * 5.2], [0.02, 1.5, 2.3], 0, y % 2 ? [0.5, 0.2, 0.42] : [0.85, 0.35, 0.1]);
   sign('PIER 9', [-X + 0.42, 4.2, -8], 90, 5.4, 1.2, '#ff8a3c', 2.2); lamp([-6.2, 3.4, -8], [16, 6, 2], 0.8);
   // Club: nothing but a black wall and one red line
@@ -100,7 +100,7 @@ export const street: Venue = {
   crowd: [{ x0: -5.4, x1: 5.4, z0: -46, z1: 26, gap: 3.4, y: 0, mingle: true }, { x0: 5.2, x1: 7.2, z0: -39, z1: -32, gap: 0.9, y: 0.14, mingle: true }, { x0: -7.2, x1: -5.6, z0: -34, z1: -31, gap: 0.8, y: 0.14, mingle: true }],
   cameras: { crowd: { pos: [0, 1.9, 27], look: [0, 4, -20], fov: 62 }, wide: { pos: [5, 9, 30], look: [-1, 3, -16], fov: 58 }, drone: { pos: [0, 16, 36], look: [0, 3, -16], fov: 58 }, stage: { pos: [0, 2.4, -46], look: [0, 4, 10], fov: 66 } },
   mirror: { y: 0, rect: [-5.6, Z0, 5.6, Z1], wet: 1.15 },
-  ground: 'street', room: null, haze: 0.022, fog: 0.004, bounds: [-24, -90, 24, 40], walk: [-7.9, -52, 7.9, 33.8],
+  ground: 'street', room: null, bounce: 1.05, floorRough: 8.38, haze: 0.022, fog: 0.004, bounds: [-24, -90, 24, 40], walk: [-7.9, -52, 7.9, 33.8],
   decor,
   build() {
     const k = new StageKit();

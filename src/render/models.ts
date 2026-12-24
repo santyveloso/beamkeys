@@ -98,14 +98,26 @@ export function trussSegment(w: number, finish = F.alu) {
 }
 /** One line-array cabinet: 1.3 m wide, 0.36 m tall, faces +Z. */
 export function lineArrayCabinet() {
-  const m = new ModelBuilder().box(1.3, 0.345, 0.55, F.black, [0, 0, -0.28], undefined, 0.02).box(1.2, 0.29, 0.02, F.grille, [0, 0, 0.005], undefined, 0);
+  const cab = { c: 0.044, rough: 5.56, metal: 0.12 } as const;
+  const m = new ModelBuilder().box(1.3, 0.345, 0.55, cab, [0, 0, -0.28], undefined, 0.02).box(1.2, 0.29, 0.02, F.grille, [0, 0, 0.005], undefined, 0);
   m.box(0.16, 0.3, 0.05, F.plastic, [0, 0, 0.02]);
-  for (const s of [-1, 1]) m.box(0.02, 0.36, 0.3, F.steel, [s * 0.655, 0, -0.25], undefined, 0).add(new THREE.RingGeometry(0.1, 0.13, 20), F.rubber, [s * 0.34, 0, 0.018]);
+  for (const s of [-1, 1]) {
+    m.box(0.032, 0.36, 0.34, F.alu, [s * 0.655, 0, -0.24], undefined, 0.004);
+    m.box(0.03, 0.31, 0.03, F.alu, [s * 0.615, 0, 0.008], undefined, 0.004);
+    m.add(new THREE.RingGeometry(0.1, 0.13, 20), F.rubber, [s * 0.34, 0, 0.018]);
+  }
   return m.build();
 }
 export function subCabinet() {
-  const m = new ModelBuilder().box(1.2, 0.62, 0.9, F.black, [0, 0.31, -0.45], undefined, 0.02).box(1.1, 0.52, 0.02, F.grille, [0, 0.31, 0.005], undefined, 0);
-  for (const s of [-1, 1]) m.add(new THREE.RingGeometry(0.17, 0.2, 24), F.rubber, [s * 0.28, 0.31, 0.02]);
+  const cab = { c: 0.044, rough: 5.56, metal: 0.12 } as const;
+  const m = new ModelBuilder().box(1.2, 0.62, 0.9, cab, [0, 0.31, -0.45], undefined, 0.02).box(1.08, 0.5, 0.02, F.grille, [0, 0.31, 0.006], undefined, 0);
+  for (const y of [0.05, 0.57]) m.box(1.12, 0.028, 0.032, F.alu, [0, y, 0.005], undefined, 0.004);
+  for (const sx of [-1, 1]) {
+    m.box(0.028, 0.54, 0.032, F.alu, [sx * 0.55, 0.31, 0.005], undefined, 0.004);
+    m.box(0.025, 0.16, 0.26, F.darkAlu, [sx * 0.6, 0.31, -0.45], undefined, 0.005);
+    m.add(new THREE.RingGeometry(0.17, 0.2, 24), F.rubber, [sx * 0.28, 0.31, 0.02]);
+    for (const sy of [0.04, 0.58]) for (const sz of [-0.03, -0.87]) m.box(0.075, 0.075, 0.075, F.steel, [sx * 0.575, sy, sz], undefined, 0.012);
+  }
   return m.build();
 }
 /** One metre of crowd barrier. */
@@ -120,14 +132,23 @@ export const panel = (f: { c: number | [number, number, number]; rough: number; 
 
 /** DJ booth: table, players and mixer with lit buttons. Origin on the deck, front towards +Z. */
 export function booth() {
-  const m = new ModelBuilder().box(4.6, 0.08, 1.05, F.black, [0, 1.02, 0]).box(4.4, 0.95, 0.06, F.plastic, [0, 0.5, 0.42]);
-  for (const x of [-2.1, 2.1]) m.box(0.08, 1, 0.8, F.black, [x, 0.5, 0]);
+  const top = { c: 0.044, rough: 5.42, metal: 0.14 } as const, face = { c: 0.036, rough: 5.36, metal: 0.08 } as const, mon = { c: 0.044, rough: 5.55, metal: 0.12 } as const;
+  const m = new ModelBuilder().box(4.6, 0.08, 1.05, top, [0, 1.02, 0]).box(4.4, 0.95, 0.06, face, [0, 0.5, 0.42]);
+  // Flight-case aluminium edge rails, vertical panel dividers and steel ball-corners.
+  m.box(4.64, 0.042, 0.045, F.alu, [0, 1.02, 0.52], undefined, 0.006).box(4.46, 0.045, 0.085, F.alu, [0, 0.975, 0.425], undefined, 0.006).box(4.46, 0.045, 0.085, F.alu, [0, 0.03, 0.425], undefined, 0.006);
+  for (const x of [-2.21, -0.74, 0.74, 2.21]) m.box(0.045, 0.97, 0.085, F.alu, [x, 0.5, 0.425], undefined, 0.006);
+  for (const x of [-2.21, 2.21]) for (const y of [0.045, 0.975]) m.box(0.085, 0.085, 0.1, F.steel, [x, y, 0.435], undefined, 0.015);
+  for (const x of [-2.28, 2.28]) m.box(0.09, 0.09, 0.09, F.steel, [x, 1.02, 0.51], undefined, 0.015);
+  for (const x of [-2.1, 2.1]) m.box(0.08, 1, 0.8, top, [x, 0.5, 0]).box(0.11, 0.14, 0.24, F.darkAlu, [x + Math.sign(x) * 0.01, 0.52, 0], undefined, 0.005);
   for (const x of [-0.95, -0.42, 0.42, 0.95]) {
     m.box(0.36, 0.1, 0.44, F.plastic, [x, 1.11, -0.05]).add(new THREE.CylinderGeometry(0.13, 0.13, 0.025, 24), F.darkAlu, [x, 1.17, 0]);
     m.box(0.18, 0.012, 0.09, { c: 0.02, rough: 0.3, metal: 0, emit: 0.4 }, [x, 1.165, -0.2], undefined, 0);
   }
   m.box(0.34, 0.11, 0.44, F.plastic, [0, 1.115, -0.05]);
   for (let i = 0; i < 12; i++) m.box(0.018, 0.02, 0.018, { c: 0.05, rough: 0.4, metal: 0, emit: 0.7 }, [-0.12 + (i % 4) * 0.08, 1.18, -0.18 + Math.floor(i / 4) * 0.1], undefined, 0);
-  for (const x of [-1.9, 1.9]) m.box(0.5, 0.42, 0.45, F.black, [x, 1.27, -0.1], [0, x > 0 ? 0.5 : -0.5, 0]).add(new THREE.RingGeometry(0.1, 0.16, 20), F.grille, [x, 1.27, -0.34], [0, Math.PI, 0]);
+  for (const x of [-1.9, 1.9]) {
+    const ry = x > 0 ? 0.5 : -0.5;
+    m.box(0.5, 0.42, 0.45, mon, [x, 1.27, -0.1], [0, ry, 0]).box(0.42, 0.34, 0.02, F.grille, [x - Math.sin(ry) * 0.225, 1.27, -0.1 - Math.cos(ry) * 0.225], [0, ry, 0], 0);
+  }
   return m.build();
 }

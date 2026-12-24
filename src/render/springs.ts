@@ -53,6 +53,8 @@ function groundMaterial(shared: Uniforms) {
       }`,
     fragmentShader: /* glsl */ `
       ${COMMON}
+      precision highp sampler2DArray;
+      uniform sampler2DArray uRelief;
       varying vec3 vW, vN, vC, vL;
       void main() {
         vec3 V = cameraPosition - vW; float dist = length(V); V /= dist;
@@ -63,6 +65,16 @@ function groundMaterial(shared: Uniforms) {
         float grain = 0.5 + a1.r * 0.6 + a2.r * 0.4;
         vec3 base = vC;
         if (leaf < 0.5) {
+          // Baked stratified rock relief on coastal rock & sinter ledges.
+          bool top = abs(vN.y) > 0.65;
+          vec3 rT = top ? vec3(1, 0, 0) : (abs(vN.x) > 0.7 ? vec3(0, 0, 1) : vec3(1, 0, 0));
+          vec3 rB = top ? vec3(0, 0, 1) : vec3(0, 1, 0);
+          vec2 rp = top ? vW.xz : vec2(abs(vN.x) > 0.7 ? vW.z : vW.x, vW.y);
+          vec4 rk = texture(uRelief, vec3(rp * (1.0 / 3.2), 8.0));
+          float rNear = 1.0 - smoothstep(10.0, 48.0, dist), dryRock = 1.0 - 0.6 * vL.x;
+          vec2 rsl = (rk.rg - 0.5) * (2.6 * dryRock);
+          N = normalize(mix(N, normalize(N - rT * rsl.x - rB * rsl.y), rNear));
+          base *= mix(1.0, (0.68 + 0.64 * rk.b) * rk.a, rNear * (0.55 + 0.45 * dryRock));
           // Sinter grows in scales: thin pale lips around little basins of rust, mustard and grey.
           float skin = smoothstep(0.1, 0.3, vL.x) * smoothstep(0.55, 0.9, vN.y);
           if (skin > 0.01) {
@@ -76,7 +88,7 @@ function groundMaterial(shared: Uniforms) {
         vec3 c = base * mix(0.55 + 0.9 * grain, 0.25 + 1.6 * grain * grain * 1.3, leaf);
         vec3 diff, spec; rig(vW, N, V, mix(12.0, 90.0, vL.x), diff, spec);
         float s = max(dot(N, SUN), 0.0), back = pow(max(dot(-V, SUN), 0.0), 3.0);
-        diff += (ambientAt(vW) * (0.85 + 0.25 * N.y) + sunLight() * (s + leaf * back * 0.5)) * vL.z;
+        diff += (ambientAt(vW) * (0.85 + 0.25 * N.y) + bounceAt(vW, N) + sunLight() * (s + leaf * back * 0.5)) * vL.z;
         vec3 col = c * diff * 0.3183 + spec * vL.x * 0.35;
         if (vL.x > 0.02) {
           // A skin of water runs over the terraces.

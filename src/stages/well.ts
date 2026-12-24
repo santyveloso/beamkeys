@@ -7,7 +7,7 @@ import { FLOOR, StageKit } from './kit';
 
 const R = 11, H = 52, SIDES = 12, RINGS = 8, STEP = 6;
 const at = (i: number, r: number, y: number): Vec3 => { const a = (i / SIDES) * Math.PI * 2; return [Math.sin(a) * r, y, Math.cos(a) * r]; };
-const BRONZE = { c: [0.2, 0.125, 0.06] as Vec3, rough: 0.46, metal: 0.85 }, STONE = { c: [0.062, 0.05, 0.04] as Vec3, rough: 1.5, metal: 0 };
+const BRONZE = { c: [0.2, 0.125, 0.06] as Vec3, rough: 5.42, metal: 0.85 }, STONE = { c: [0.095, 0.078, 0.062] as Vec3, rough: 13.72, metal: 0 };
 
 function decor({ b, glow, lamp }: Decor) {
   const side = 2 * R * Math.tan(Math.PI / SIDES);
@@ -35,7 +35,7 @@ export const well: Venue = {
   crowd: [{ x0: -7.6, x1: 7.6, z0: 3.4, z1: 8.4, gap: 0.8, y: 0, face: [0, 0] }, { x0: -7.6, x1: 7.6, z0: -8.4, z1: -3.6, gap: 0.8, y: 0, face: [0, 0] }, { x0: -9, x1: -3.6, z0: -3.4, z1: 3.2, gap: 0.8, y: 0, face: [0, 0] }, { x0: 3.6, x1: 9, z0: -3.4, z1: 3.2, gap: 0.8, y: 0, face: [0, 0] }],
   cameras: { crowd: { pos: [1.4, 1.9, 9.2], look: [0, 9.6, -3], fov: 84 }, wide: { pos: [-7.4, 11, 5.6], look: [3, 7.5, -4], fov: 86 }, drone: { pos: [0.5, 40, 1.5], look: [0, 0, -0.4], fov: 62 }, stage: { pos: [1.2, 1.4, 2.6], look: [-0.6, 19, -5], fov: 96 } },
   mirror: { y: 0, rect: [-12, -12, 12, 12], wet: 1.1 },
-  ground: 'floor', room: { half: R, height: H, back: -R, front: R, style: 'vault' }, haze: 0.05, fog: 0.006, bounds: [-14, -14, 14, 14], walk: [-8.6, -8.6, 8.6, 10.6],
+  ground: 'floor', room: { half: R, height: H, back: -R, front: R, style: 'vault' }, bounce: 1.35, floorRough: 6.32, haze: 0.05, fog: 0.006, bounds: [-14, -14, 14, 14], walk: [-8.6, -8.6, 8.6, 10.6],
   decor,
   build() {
     const k = new StageKit();

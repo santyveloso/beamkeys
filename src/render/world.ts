@@ -270,9 +270,10 @@ export class World {
     }
 
     const cube = shape('cube', () => M.panel({ c: 0.024, rough: 0.6, metal: 0 }));
-    bake(by('deck'), cube, casterLit, (i) => i.s);
+    const deck = shape('deck', () => M.panel({ c: 0.046, rough: 5.46, metal: 0.14 }));
+    bake(by('deck'), deck, casterLit, (i) => i.s);
     bake(by('wall', 'grid'), cube, casterLit, (i) => i.s);
-    bake(by('wall').filter((i) => i.content !== 'grid'), shape('concrete', () => M.panel({ c: 0.16, rough: 0.85, metal: 0 })), casterLit, (i) => i.s);
+    bake(by('wall').filter((i) => i.content !== 'grid'), shape('concrete', () => M.panel({ c: 0.16, rough: 6.85, metal: 0 })), casterLit, (i) => i.s);
     bake(by('booth'), shape('booth', M.booth), casterLit, (i) => [i.s[0], 1, 1]);
     bake(by('screen'), shape('housing', () => M.panel({ c: 0.02, rough: 0.6, metal: 0.3 })), casterLit, (i) => [i.s[0] + 0.05, i.s[1] + 0.05, i.s[2]]);
     for (const i of by('screen')) {
@@ -427,11 +428,11 @@ export class World {
     this.scene = v.scene?.(this.shared) ?? null;
     if (this.scene) this.root.add(this.scene.root);
     else if (v.lake) flat(x0, z0, x1, z1, v.mirror.y + 0.004, [0.5, 0.45, 0.47], 0.3, (this.water ??= createLitMaterial(this.shared, { mirror: true, lake: true })));
-    else flat(x0, z0, x1, z1, v.mirror.y + 0.004, 0.018, v.aged ? 2.62 : 0.42, this.mirror);
+    else flat(x0, z0, x1, z1, v.mirror.y + 0.004, !v.aged && v.floorRough && v.floorRough > 5 ? 0.038 : 0.018, v.aged ? 2.62 : v.floorRough ?? 0.42, this.mirror);
     this.wall = null;
     if (v.mirrorWall) { this.wall = new THREE.Mesh(v.mirrorWall.build(), (this.glassy ??= createWallMaterial(this.shared))); this.wall.frustumCulled = false; this.wall.renderOrder = 7; this.root.add(this.wall); }
-    if (v.ground === 'field') flat(-420, -420, 420, 300, 0, v.soil ?? [0.028, 0.032, 0.017], 0.95, this.matte);
-    else if (v.ground === 'street') flat(-60, -90, 60, 60, -0.02, 0.05, 0.8, this.matte);
+    if (v.ground === 'field') flat(-420, -420, 420, 300, 0, v.soil ?? [0.028, 0.032, 0.017], 7.92, this.matte);
+    else if (v.ground === 'street') flat(-60, -90, 60, 60, -0.02, 0.05, 8.78, this.matte);
     else if (v.mirror.y > 0 && !v.scene) flat(-60, -40, 60, 90, 0, 0.05, 0.55, this.lit);
     const b = new ModelBuilder();
     const r = v.room;
@@ -449,12 +450,14 @@ export class World {
       }
     } else if (!r || r.style === 'vault') { /* Brick by brick, in the venue's own file. */
     } else if (r.style === 'plain') {
-      const wall = { c: r.wall ?? 0.03, rough: r.brick ? 1.5 : 0.85, metal: 0 }, L = r.front - r.back, mid = (r.front + r.back) / 2;
-      if (!r.open) b.add(new THREE.BoxGeometry(2 * r.half, 0.2, L), wall, [0, r.height + 0.1, mid]);
+      const wall = r.brick ? { c: r.wall ?? 0.03, rough: 2.84, metal: 0, course: (_: number, y: number) => y } : { c: r.wall ?? 0.03, rough: r.wallRough ?? 0.85, metal: 0 };
+      const ceil = r.brick ? { c: r.wall ?? 0.03, rough: 6.85, metal: 0 } : wall;
+      const L = r.front - r.back, mid = (r.front + r.back) / 2;
+      if (!r.open) b.add(new THREE.BoxGeometry(2 * r.half, 0.2, L), ceil, [0, r.height + 0.1, mid]);
       for (const s of [-1, 1]) b.add(new THREE.BoxGeometry(0.2, r.height, L), wall, [s * (r.half + 0.1), r.height / 2, mid]);
       for (const [z, s] of [[r.back, -1], [r.front, 1]]) b.add(new THREE.BoxGeometry(2 * r.half + 0.4, r.height, 0.2), wall, [0, r.height / 2, z + s * 0.1]);
     } else if (r.style === 'hall') {
-      const wall = { c: 0.03, rough: 0.9, metal: 0 } as const, L = r.front - r.back, mid = (r.front + r.back) / 2, big = r.height > 14, gap = big ? 6 : 4.8;
+      const wall = { c: 0.056, rough: 6.72, metal: 0 } as const, L = r.front - r.back, mid = (r.front + r.back) / 2, big = r.height > 14, gap = big ? 6 : 4.8;
       b.add(new THREE.BoxGeometry(2 * r.half, 0.4, L), wall, [0, r.height + 0.2, mid]);
       for (const s of [-1, 1]) {
         b.add(new THREE.BoxGeometry(0.4, r.height, L), wall, [s * r.half, r.height / 2, mid]);
@@ -467,7 +470,7 @@ export class World {
         if (big) for (let x = -r.half + 1; x < r.half - 2; x += 3.4) b.tube([x, r.height - deep, z], [x + 1.7, r.height - 0.2, z], 0.06, FINISH.darkAlu).tube([x + 1.7, r.height - 0.2, z], [x + 3.4, r.height - deep, z], 0.06, FINISH.darkAlu);
       }
     } else if (r.style === 'arena') {
-      const seat = { c: 0.022, rough: 0.8, metal: 0 } as const, wall = { c: 0.024, rough: 0.9, metal: 0 } as const;
+      const seat = { c: 0.042, rough: 6.75, metal: 0 } as const, wall = { c: 0.048, rough: 6.72, metal: 0 } as const;
       b.add(new THREE.BoxGeometry(2 * r.half, 0.4, r.front - r.back), wall, [0, r.height + 0.2, (r.front + r.back) / 2]);
       for (const s of [-1, 1]) {
         b.add(new THREE.BoxGeometry(0.4, r.height, r.front - r.back), wall, [s * r.half, r.height / 2, (r.front + r.back) / 2]);
@@ -481,7 +484,7 @@ export class World {
         for (let x = -r.half + 2; x < r.half; x += 4) b.tube([x, r.height - 2.2, z], [x + 2, r.height - 0.4, z], 0.07, FINISH.darkAlu).tube([x + 2, r.height - 0.4, z], [x + 4, r.height - 2.2, z], 0.07, FINISH.darkAlu);
       }
     } else {
-      const con = { c: 0.085, rough: 0.82, metal: 0 } as const, L = r.front - r.back, mid = (r.front + r.back) / 2;
+      const con = { c: 0.125, rough: 6.72, metal: 0 } as const, L = r.front - r.back, mid = (r.front + r.back) / 2;
       b.add(new THREE.BoxGeometry(2 * r.half, 0.3, L), con, [0, r.height + 0.15, mid]);
       for (const s of [-1, 1]) {
         b.add(new THREE.BoxGeometry(0.3, r.height, L), con, [s * r.half, r.height / 2, mid]);

@@ -53,7 +53,7 @@ for (const [i, dye] of SAILS) {
 }
 const fabric: FabricPlan = { drapes, centre: [0, CZ], wind: 0.75 };
 
-const WOOD = { c: [0.24, 0.14, 0.08] as Vec3, rough: 0.9, metal: 0 };
+const WOOD = { c: [0.24, 0.14, 0.08] as Vec3, rough: 3.82, metal: 0 };
 function decor(d: Decor) {
   const { b, glow, line, lamp } = d;
   fence(d, [[-35.5, -2], [-35.5, 46.6], [35.5, 46.6], [35.5, -2]], DOORS.paperbark);
@@ -76,7 +76,7 @@ function decor(d: Decor) {
   for (let i = 0; i < 10; i += 2) lamp(on(20, POSTS[i], 4.6), [15, 8, 3], 1.2);
   lamp([0, 4.6, -6.4], [15, 9, 8], 1.4); lamp([0, 9.4, CZ], [30, 19, 15], 2.4);
   // Deck front in raw boards, and crates beside the desk.
-  for (let i = 0; i < 44; i++) b.box(0.36, DECK, 0.06, { c: [0.3 + 0.1 * hash(i, 1), 0.18 + 0.06 * hash(i, 2), 0.1], rough: 0.9, metal: 0 }, [-8.4 + i * 0.39, DECK / 2, -3.93]);
+  for (let i = 0; i < 44; i++) b.box(0.36, DECK, 0.06, { c: [0.3 + 0.1 * hash(i, 1), 0.18 + 0.06 * hash(i, 2), 0.1], rough: 3.78, metal: 0 }, [-8.4 + i * 0.39, DECK / 2, -3.93]);
   for (const [x, z, y] of [[-6.6, -7, 0], [-7.4, -7.4, 0], [-6.9, -7.2, 0.62], [6.8, -7.1, 0], [7.5, -6.7, 0]]) b.box(0.62, 0.6, 0.62, WOOD, [x, DECK + 0.3 + y, z], [0, x, 0], 0.02);
   // Totems people carry to find each other: abstract, lit, no words.
   const T: [number, number, number, V3][] = [[-7, 8, 0, [4.5, 0.7, 2.4]], [5.6, 12, 1, [0.6, 3.6, 3]], [-3, 17, 2, [5, 2.6, 0.5]], [9.5, 19, 0, [1.6, 1, 5]], [-12, 20, 1, [4.6, 1.6, 0.5]], [1.8, 24, 2, [0.8, 4, 1.4]], [13, 9, 2, [4.4, 0.8, 1.1]], [-14.5, 11, 0, [0.7, 2.4, 5]]];
@@ -108,7 +108,7 @@ export const paperbark: Venue = {
     drone: { pos: [-31, 27, 56], look: [1, 5, 7], fov: 50 }, stage: { pos: [0.6, DECK + 2.3, -8.3], look: [0, 6.2, 12], fov: 88 },
   },
   mirror: { y: DECK, rect: [-8.6, -9.6, 8.6, -4], wet: 0 },
-  ground: 'field', soil: [0.3, 0.19, 0.1], room: null, sky: 'dusk', skyLight: [0.26, 0.155, 0.126], haze: 0.02, fog: 0.004, bounds: [-54, -34, 54, 62], walk: [-34, -3, 34, 46],
+  ground: 'field', soil: [0.3, 0.19, 0.1], room: null, sky: 'dusk', skyLight: [0.26, 0.155, 0.126], bounce: 1.15, floorRough: 3.65, haze: 0.02, fog: 0.004, bounds: [-54, -34, 54, 62], walk: [-34, -3, 34, 46],
   solid: [...POSTS.map((a) => on(23.4, a, 0)), ...INNER.map((a) => on(11.6, a, 0))].map((p) => ({ x: p[0], z: p[2], hx: 0.3, hz: 0.3, sin: 0, cos: 1, bottom: 0, top: 13 })),
   fabric, decor,
   build() {

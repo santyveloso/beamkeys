@@ -14,7 +14,7 @@ const CONTAINERS: { x: number; y: number; z: number; ry: number; c: [number, num
   { x: 9.6, y: 0, z: -6, ry: 90, c: [0.03, 0.1, 0.09] }, { x: 9.6, y: 2.6, z: -6.6, ry: 90, c: [0.21, 0.055, 0.02] }, { x: 9.7, y: 0, z: 9, ry: 90, c: [0.03, 0.06, 0.15] },
 ];
 function decor({ b, glow, sign, lamp }: Decor) {
-  const brick = (k: number) => ({ c: [0.13 * k, 0.055 * k, 0.04 * k] as [number, number, number], rough: 1.5, metal: 0 });
+  const brick = (k: number) => ({ c: [0.13 * k, 0.055 * k, 0.04 * k] as [number, number, number], rough: 2.84, metal: 0, course: (_: number, y: number) => y });
   for (const s of [-1, 1]) {
     for (let z = BACK + 2; z < FRONT; z += 4) { b.box(0.5, WALL, 0.8, brick(1.35), [s * (HALF - 0.2), WALL / 2, z]); for (let y = 0; y < 14; y++) b.box(0.06, 0.03, 3.1, brick(0.4), [s * (HALF - 0.02), 0.5 + y * 0.46, z + 2]); }
     for (let z = BACK + 4; z < FRONT; z += 8) { glow([s * (HALF - 0.04), 5.3, z], [0.03, 1.9, 2.4], 0, [0.01, 0.016, 0.034]); for (const d of [-0.8, 0, 0.8]) b.box(0.08, 1.9, 0.05, FINISH.darkAlu, [s * (HALF - 0.08), 5.3, z + d]); }
@@ -28,7 +28,7 @@ function decor({ b, glow, sign, lamp }: Decor) {
   }
   // Containers with real corrugation
   for (const c of CONTAINERS) {
-    const paint = { c: c.c, rough: 0.55, metal: 0.1 }, dark = { c: c.c.map((v) => v * 0.55) as [number, number, number], rough: 0.6, metal: 0.1 };
+    const paint = { c: c.c, rough: 4.55, metal: 0.1 }, dark = { c: c.c.map((v) => v * 0.55) as [number, number, number], rough: 4.6, metal: 0.1 };
     b.add(new THREE.BoxGeometry(2.36, 2.5, 6), paint, [c.x, c.y + 1.28, c.z]);
     for (const s of [-1, 1]) { for (let i = 0; i < 20; i++) b.box(0.05, 2.2, 0.15, dark, [c.x + s * 1.2, c.y + 1.28, c.z - 2.85 + i * 0.3], undefined, 0); for (const y of [0.08, 2.5]) b.box(0.12, 0.14, 6.04, dark, [c.x + s * 1.18, c.y + y, c.z]); for (const e of [-1, 1]) b.box(0.16, 2.56, 0.16, dark, [c.x + s * 1.15, c.y + 1.28, c.z + e * 2.95]); }
   }
@@ -46,7 +46,7 @@ function decor({ b, glow, sign, lamp }: Decor) {
   for (const y of [0.5, 2.3]) b.box(0.08, 0.1, 0.5, FINISH.steel, [-HALF + 0.22, y, 16.3]);
   glow([-HALF + 0.22, 0.03, 17], [0.05, 0.05, 1.8], 0, [4, 6, 9]); lamp([-HALF + 0.9, 0.5, 17], [1.6, 2.4, 3.6], 0.4); sign('−18°', [-HALF + 0.2, 2.98, 17], 90, 0.9, 0.36, '#a9dcff', 1.8);
   // Bar on the right wall
-  b.box(0.8, 1.1, 5, FINISH.wood, [9.8, 0.55, 18]).box(0.95, 0.06, 5.2, FINISH.alu, [9.8, 1.12, 18]); glow([9.38, 0.3, 18], [0.02, 0.05, 4.9], 0, [5, 1.3, 2.6]); lamp([9, 1.9, 18], [4, 1.6, 2], 0.5);
+  b.box(0.8, 1.1, 5, { c: [0.09, 0.052, 0.03], rough: 3.6, metal: 0 }, [9.8, 0.55, 18]).box(0.95, 0.06, 5.2, FINISH.alu, [9.8, 1.12, 18]); glow([9.38, 0.3, 18], [0.02, 0.05, 4.9], 0, [5, 1.3, 2.6]); lamp([9, 1.9, 18], [4, 1.6, 2], 0.5);
 }
 export const warehouse: Venue = {
   id: 'warehouse', en: 'Pier 9', pt: 'Pier 9',
@@ -54,7 +54,7 @@ export const warehouse: Venue = {
   crowd: [{ x0: -8.2, x1: 8.2, z0: -5.4, z1: 21, gap: 0.8, y: 0 }],
   cameras: { crowd: { pos: [-2.4, 2.15, 15], look: [0.6, 4, -6], fov: 64 }, wide: { pos: [-8, 5.6, 21.6], look: [1.4, 3, -4], fov: 64 }, drone: { pos: [0, 5.2, 18], look: [0, 3.4, -4], fov: 66 }, stage: { pos: [2.6, 3.2, -11.6], look: [-1.4, 3.2, 8], fov: 74 } },
   mirror: { y: 0, rect: [-HALF, BACK, HALF, FRONT], wet: 0.55 },
-  ground: 'floor', room: { half: HALF, height: WALL + 2.6, back: BACK, front: FRONT, style: 'plain', wall: [0.12, 0.05, 0.036], brick: true, open: true }, haze: 0.045, fog: 0.005, bounds: [-15, -17, 15, 27],
+  ground: 'floor', room: { half: HALF, height: WALL + 2.6, back: BACK, front: FRONT, style: 'plain', wall: [0.12, 0.05, 0.036], brick: true, open: true }, bounce: 1.25, aged: true, haze: 0.045, fog: 0.005, bounds: [-15, -17, 15, 27],
   solid: [...CONTAINERS.filter((c) => c.y === 0).map((c) => ({ x: c.x, z: c.z, hx: 1.25, hz: 3.05, sin: 0, cos: 1, bottom: 0, top: 2.6 })), { x: 9.8, z: 18, hx: 0.5, hz: 2.6, sin: 0, cos: 1, bottom: 0, top: 1.1 }],
   decor,
   build() {

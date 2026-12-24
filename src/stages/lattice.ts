@@ -20,7 +20,7 @@ export const lattice: Venue = {
     stage: { pos: [2.4, 2.9, -8.6], look: [-1.8, 3.4, 8], fov: 78 },
   },
   mirror: { y: 0, rect: [-13, -10, 13, 28], wet: 0.8 },
-  ground: 'floor', room: { half: 13, height: HEIGHT, back: -10, front: 28, style: 'hall' }, haze: 0.05, fog: 0.006, bounds: [-16, -13, 16, 31],
+  ground: 'floor', room: { half: 13, height: HEIGHT, back: -10, front: 28, style: 'hall' }, bounce: 1.45, floorRough: 6.3, haze: 0.05, fog: 0.006, bounds: [-16, -13, 16, 31],
   build() {
     const k = new StageKit();
     k.add('deck', 'deck', [0, 0.3, -7.4], { s: [11, 0.6, 4.2] });

@@ -12,7 +12,7 @@ import { FLOOR, StageKit } from './kit';
 const DECK = 0.8, TALL = 11.6, HALF = 21, BACK = -13, DEEP = 6, COLS = 22;
 /** Foot of the mirror: a shallow bow, open towards the audience. */
 const foot = (u: number): [number, number] => [u * HALF, BACK + DEEP * u * u];
-const HULL = { c: [0.1, 0.1, 0.105] as Vec3, rough: 0.5, metal: 0.6 }, WHITE = { c: [0.46, 0.43, 0.42] as Vec3, rough: 0.55, metal: 0 };
+const HULL = { c: [0.1, 0.1, 0.105] as Vec3, rough: 0.5, metal: 0.6 }, WHITE = { c: [0.46, 0.43, 0.42] as Vec3, rough: 11.55, metal: 0 };
 
 function decor({ b, line, lamp }: Decor) {
   for (let i = 0; i < COLS; i++) {
@@ -34,7 +34,7 @@ function decor({ b, line, lamp }: Decor) {
   // Small lamps on stakes: the water gets deeper behind them.
   for (let i = 0; i < 9; i++) for (const q of [-1, 1]) { const z = 3 + i * 7; b.tube([q * 39, 0, z], [q * 39, 0.8, z], 0.03, FINISH.darkAlu, 6); line([q * 39, 0.7, z], [q * 39, 0.86, z], 0.1, [8, 4.4, 1.8]); }
   // A causeway of planks leads back to the shore, between two rows of small lanterns.
-  for (let z = 34; z < 66; z += 0.42) b.box(2.5, 0.05, 0.36, { c: [0.24 + 0.08 * hash(z, 4), 0.19, 0.16], rough: 0.85, metal: 0 }, [0.05 * Math.sin(z * 9), 0.1, z], [0, 0.02 * Math.sin(z * 5), 0], 0);
+  for (let z = 34; z < 66; z += 0.42) b.box(2.5, 0.05, 0.36, { c: [0.24 + 0.08 * hash(z, 4), 0.19, 0.16], rough: 3.82, metal: 0 }, [0.05 * Math.sin(z * 9), 0.1, z], [0, 0.02 * Math.sin(z * 5), 0], 0);
   for (let i = 0; i < 6; i++) for (const q of [-1, 1]) { const z = 35 + i * 5; b.tube([q * 1.5, 0, z], [q * 1.5, 0.9, z], 0.03, FINISH.darkAlu, 6); line([q * 1.5, 0.72, z], [q * 1.5, 0.9, z], 0.09, [9, 5, 2]); if (i % 2 === 0 && q > 0) lamp([0, 1, z], [3.4, 1.9, 0.8], 0.6); }
 }
 
@@ -65,7 +65,7 @@ export const salt: Venue = {
     drone: { pos: [0, 9.5, 38], look: [0, 4, -8], fov: 52 }, stage: { pos: [1.4, 2.5, -8.4], look: [-1.5, 2.2, 14], fov: 78 },
   },
   mirror: { y: 0, rect: [-420, -420, 420, 420], wet: 1 }, lake: true, mirrorWall: { z: BACK + 1.6, build: wall },
-  ground: 'void', sky: 'rose', skyLight: [0.62, 0.42, 0.52], room: null, haze: 0.008, fog: 0.0009, bounds: [-46, -34, 46, 70], walk: [-38, -4.5, 38, 64],
+  ground: 'void', sky: 'rose', skyLight: [0.62, 0.42, 0.52], room: null, bounce: 0.85, haze: 0.008, fog: 0.0009, bounds: [-46, -34, 46, 70], walk: [-38, -4.5, 38, 64],
   solid, decor,
   build() {
     const k = new StageKit();

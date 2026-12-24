@@ -11,7 +11,8 @@ function decor({ b, glow, sign, lamp }: Decor) {
   for (const s of [-1, 1]) { b.box(0.08, 1.1, 9, green, [s * 3.94, 0.55, 0]); for (let i = 0; i < 22; i++) for (const y of [1.2, 1.38]) b.box(0.03, 0.165, 0.39, tile, [s * 3.985, y, -4.2 + i * 0.4]); }
   b.box(8, 1.1, 0.08, green, [0, 0.55, -4.44]);
   // Counter, shelves, bottles, coffee machine
-  b.box(0.75, 1.08, 4.6, FINISH.wood, [-2.3, 0.54, -1.7]).box(0.95, 0.06, 4.8, { c: 0.3, rough: 0.25, metal: 0 }, [-2.3, 1.1, -1.7]);
+  const timber = { c: [0.09, 0.052, 0.03] as [number, number, number], rough: 3.55, metal: 0 };
+  b.box(0.75, 1.08, 4.6, timber, [-2.3, 0.54, -1.7]).box(0.95, 0.06, 4.8, { c: 0.3, rough: 0.25, metal: 0 }, [-2.3, 1.1, -1.7]);
   for (let i = 0; i < 11; i++) b.box(0.03, 0.8, 0.3, green, [-1.9, 0.52, -3.8 + i * 0.42]);
   for (const y of [1.55, 2.0, 2.45]) { b.box(0.3, 0.04, 4.4, FINISH.wood, [-3.78, y, -1.7]); for (let i = 0; i < 26; i++) {
     const h = hash(i, y * 10), z = -3.78 + i * 0.165 + h * 0.05, r = 0.03 + 0.014 * hash(i, 7), tall = 0.17 + 0.13 * hash(i, y * 7), c = ([[0.02, 0.07, 0.03], [0.2, 0.08, 0.015], [0.3, 0.29, 0.25], [0.05, 0.012, 0.01], [0.03, 0.05, 0.09]] as const)[Math.floor(hash(i, y * 3) * 5)];
@@ -37,7 +38,7 @@ function decor({ b, glow, sign, lamp }: Decor) {
   glow([1.6, 1.75, 4.42], [3.2, 1.7, 0.02], 0, [0.05, 0.06, 0.11]); for (const x of [0, 1.6, 3.2]) b.box(0.07, 1.8, 0.08, FINISH.wood, [x, 1.75, 4.4]);
   sign('ABERTO', [1.6, 2.35, 4.38], 180, 1.2, 0.3, '#ff6a5a', 2.4);
   // The door
-  b.box(1.1, 2.3, 0.1, FINISH.wood, [2.4, 1.15, -4.42]).box(1.34, 0.12, 0.14, green, [2.4, 2.36, -4.4]); for (const s of [-1, 1]) b.box(0.12, 2.36, 0.14, green, [2.4 + s * 0.61, 1.18, -4.4]);
+  b.box(1.1, 2.3, 0.1, timber, [2.4, 1.15, -4.42]).box(1.34, 0.12, 0.14, green, [2.4, 2.36, -4.4]); for (const s of [-1, 1]) b.box(0.12, 2.36, 0.14, green, [2.4 + s * 0.61, 1.18, -4.4]);
   b.add(new THREE.SphereGeometry(0.04, 10, 8), FINISH.steel, [2.82, 1.05, -4.32]);
   sign('WC', [2.4, 1.72, -4.35], 0, 0.42, 0.26, '#f4e6c8', 1);
   // Red light leaks under it.
@@ -48,7 +49,7 @@ export const cafe: Venue = {
   rig: { cx: 0, cy: 2.5, cz: 0, floor: 0, halfWidth: 4 },
   crowd: [], cameras: { crowd: { pos: [1.4, 1.7, 3.6], look: [-0.6, 1.4, -4], fov: 74 }, wide: { pos: [3.4, 2.4, 3.8], look: [-1.4, 1, -3], fov: 76 }, drone: { pos: [0, 2.2, 3.4], look: [0, 1.3, -3], fov: 76 }, stage: { pos: [-1, 1.7, -3.6], look: [1.5, 1.4, 4], fov: 76 } },
   mirror: { y: 0, rect: [-4, -4.5, 4, 4.5], wet: 0.35 },
-  ground: 'floor', room: { half: 4, height: 3.2, back: -4.5, front: 4.5, style: 'plain', wall: [0.3, 0.25, 0.17] }, haze: 0.006, fog: 0.001, bounds: [-6, -6, 6, 6],
+  ground: 'floor', room: { half: 4, height: 3.2, back: -4.5, front: 4.5, style: 'plain', wall: [0.3, 0.25, 0.17], wallRough: 6.82 }, bounce: 1.2, floorRough: 6.32, haze: 0.006, fog: 0.001, bounds: [-6, -6, 6, 6],
   solid: [box(-2.3, -1.7, 0.45, 2.4, 1.1), ...[[2.7, 2.6], [2.7, 0.4], [1, 2.4]].map(([x, z]) => box(x, z, 0.3, 0.75, 0.75)), ...[0, 1, 2, 3].map((i) => box(-1.35, -3.3 + i * 1.05, 0.16, 0.16, 0.75))],
   pass: [-2.06, 1.14, 0.2],
   decor,

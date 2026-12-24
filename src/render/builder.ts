@@ -20,7 +20,7 @@ export const FINISH = {
   cloth: { c: 0.014, rough: 0.95, metal: 0 },
   wood: { c: 0.035, rough: 0.55, metal: 0 },
   glass: { c: 0.02, rough: 0.12, metal: 0, emit: 1 },
-  grille: { c: 0.016, rough: 0.7, metal: 0.4 },
+  grille: { c: 0.055, rough: 10.52, metal: 0.58 },
 } satisfies Record<string, Finish>;
 
 type V3 = [number, number, number];

@@ -45,7 +45,7 @@ export const helix: Venue = {
     drone: { pos: [2, 24, 36], look: [0, 9.4, 0], fov: 60 }, stage: { pos: [0.4, 3.6, -5.6], look: [-0.5, 9.6, 5], fov: 92 },
   },
   mirror: { y: 1, rect: [-4.5, -4.5, 4.5, 4.5], wet: 0.8 },
-  ground: 'floor', room: { half: 40, height: HEIGHT, back: -34, front: 44, style: 'plain', wall: [0.012, 0.012, 0.014] }, haze: 0.07, fog: 0.0045, bounds: [-44, -38, 44, 48],
+  ground: 'floor', room: { half: 40, height: HEIGHT, back: -34, front: 44, style: 'plain', wall: [0.032, 0.034, 0.042], wallRough: 6.72 }, bounce: 1.35, floorRough: 6.28, haze: 0.07, fog: 0.0045, bounds: [-44, -38, 44, 48],
   tubes: Array.from({ length: RUNGS }, (_, i) => { const s = (i + 0.5) / RUNGS, a = at(s, -0.86), c = at(s, 0.86); return { a: a.toArray() as Vec3, b: c.toArray() as Vec3, t: (i / RUNGS) * 7, gain: Math.floor(i / 7) % 3 === 1 ? 5 : 2.8 }; }),
   decor,
   build() {

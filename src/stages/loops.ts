@@ -24,7 +24,7 @@ export const loops: Venue = {
     stage: { pos: [2.6, 3.4, -6.5], look: [-3, 8.5, 6], fov: 80 },
   },
   mirror: { y: 1, rect: [-5, -5, 5, 5], wet: 0.7 },
-  ground: 'floor', room: { half: 34, height: HEIGHT, back: -28, front: 38, style: 'hall' }, haze: 0.05, fog: 0.005, bounds: [-38, -32, 38, 42],
+  ground: 'floor', room: { half: 34, height: HEIGHT, back: -28, front: 38, style: 'hall' }, bounce: 1.4, floorRough: 6.3, haze: 0.05, fog: 0.005, bounds: [-38, -32, 38, 42],
   build() {
     const k = new StageKit(), N = 14, up = new THREE.Vector3(0, 1, 0);
     k.add('deck', 'deck', [0, 0.5, 0], { s: [10, 1, 10] });

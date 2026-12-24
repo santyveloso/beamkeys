@@ -24,7 +24,7 @@ export const monolith: Venue = {
   crowd: [{ x0: -16.5, x1: 16.5, z0: 8.6, z1: 20, gap: 0.86, y: 0 }, { x0: -17, x1: -10.5, z0: -10, z1: 8, gap: 0.9, y: 0, face: [0, 0] }, { x0: 10.5, x1: 17, z0: -10, z1: 8, gap: 0.9, y: 0, face: [0, 0] }],
   cameras: { crowd: { pos: [-4, 3, 15.4], look: [0.6, 6.6, -4], fov: 76 }, wide: { pos: [-14, 8.2, 20.5], look: [1.5, 5, -5], fov: 70 }, drone: { pos: [4, 17, 21], look: [0, 7.5, -4], fov: 62 }, stage: { pos: [2.4, 2.9, -18.4], look: [-1.5, 6.8, 4], fov: 80 } },
   mirror: { y: 0, rect: [-HALF, -24, HALF, 24], wet: 1.6 },
-  ground: 'floor', room: { half: HALF, height: HEIGHT, back: -24, front: 24, style: 'plain', wall: [0.012, 0.013, 0.016] }, haze: 0.04, fog: 0.004, bounds: [-24, -28, 24, 28],
+  ground: 'floor', room: { half: HALF, height: HEIGHT, back: -24, front: 24, style: 'plain', wall: [0.03, 0.034, 0.042], wallRough: 6.74 }, bounce: 1.25, floorRough: 6.2, haze: 0.04, fog: 0.004, bounds: [-24, -28, 24, 28],
   decor,
   build() {
     const k = new StageKit(), down = (x: number, z: number, t: number): [number, number] => [x * 8 + z * 20, -66 - 12 * Math.cos(t * 6.283)];

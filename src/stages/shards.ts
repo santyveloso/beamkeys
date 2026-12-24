@@ -39,8 +39,8 @@ function decor({ b, line, glow, lamp }: Decor) {
   // Dust and tiny splinters, in every direction, below you too.
   for (let i = 0; i < 520; i++) { const y = 1 - (2 * (i + 0.5)) / 520, a = i * 2.39996, q = Math.sqrt(1 - y * y), r = 26 + 130 * hash(i, 31), g = 0.25 + 1.8 * hash(i, 32) ** 6, w = 0.05 + r * 0.0011; glow([Math.sin(a) * q * r, y * r + 6, Math.cos(a) * q * r], [w, w, w], a * 57, [g * 0.8, g * 0.9, g]); }
   // Slab of ice: broken rim and a root of rock underneath.
-  for (let i = 0; i < 30; i++) { const a = (i / 30) * Math.PI * 2, e = 1 / Math.max(Math.abs(Math.sin(a)), Math.abs(Math.cos(a))), r = 13.2 * e, h = 1 + 4.5 * hash(i, 41); b.add(new THREE.ConeGeometry(1.5 + hash(i, 42), h, 5), { c: [0.05, 0.062, 0.078], rough: 0.4, metal: 0.1 }, [Math.sin(a) * r * 0.97, -h / 2 - 0.02, Math.cos(a) * r * 0.97], [Math.PI, a, 0]); }
-  b.add(new THREE.ConeGeometry(16, 15, 9), { c: [0.035, 0.042, 0.055], rough: 0.6, metal: 0.1 }, [0, -7.6, 0], [Math.PI, 0.3, 0]);
+  for (let i = 0; i < 30; i++) { const a = (i / 30) * Math.PI * 2, e = 1 / Math.max(Math.abs(Math.sin(a)), Math.abs(Math.cos(a))), r = 13.2 * e, h = 1 + 4.5 * hash(i, 41); b.add(new THREE.ConeGeometry(1.5 + hash(i, 42), h, 5), { c: [0.05, 0.062, 0.078], rough: 9.4, metal: 0.1 }, [Math.sin(a) * r * 0.97, -h / 2 - 0.02, Math.cos(a) * r * 0.97], [Math.PI, a, 0]); }
+  b.add(new THREE.ConeGeometry(16, 15, 9), { c: [0.035, 0.042, 0.055], rough: 9.6, metal: 0.1 }, [0, -7.6, 0], [Math.PI, 0.3, 0]);
   for (const [a, c] of [[[-13, -13], [13, -13]], [[13, -13], [13, 13]], [[13, 13], [-13, 13]], [[-13, 13], [-13, -13]]]) line([a[0], 0.03, a[1]], [c[0], 0.03, c[1]], 0.05, [0.9, 1.15, 1.4]);
   // What everything flew away from.
   for (let i = 0; i < 26; i++) { const y = 1 - (2 * (i + 0.5)) / 26, a = i * 2.39996, q = Math.sqrt(1 - y * y), r = 0.35 + 0.75 * hash(i, 51); glow([CORE.x + Math.sin(a) * q * r, CORE.y + y * r, CORE.z + Math.cos(a) * q * r], [0.12, 0.5 * hash(i, 52) + 0.1, 0.12], a * 57, [5, 6, 7.5], y * 2); }
@@ -53,7 +53,7 @@ export const shards: Venue = {
   crowd: [{ x0: -11, x1: 11, z0: -4.6, z1: 11, gap: 0.9, y: 0 }],
   cameras: { crowd: { pos: [2.6, 1.95, 11.4], look: [-0.4, 8.6, -5], fov: 74 }, wide: { pos: [-21, 9, 25], look: [2.5, 8.6, -4], fov: 66 }, drone: { pos: [6, 26, 27], look: [0, 6, -4], fov: 58 }, stage: { pos: [2.2, 3, -11.4], look: [-1, 7, 3], fov: 84 } },
   mirror: { y: 0, rect: [-13, -13, 13, 13], wet: 1.3 },
-  ground: 'void', room: null, haze: 0.04, fog: 0.002, bounds: [-40, -44, 40, 40], walk: [-12.4, -12.4, 12.4, 12.4],
+  ground: 'void', room: null, bounce: 0.8, floorRough: 11.24, haze: 0.04, fog: 0.002, bounds: [-40, -44, 40, 40], walk: [-12.4, -12.4, 12.4, 12.4],
   decor,
   build() {
     const k = new StageKit();

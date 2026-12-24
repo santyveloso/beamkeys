@@ -13,7 +13,7 @@ export const club: Venue = {
     stage: { pos: [1.7, 2.7, -5.2], look: [-0.8, 1.7, 9], fov: 74 },
   },
   mirror: { y: 0, rect: [-9.5, -7, 9.5, 21], wet: 1.25 },
-  ground: 'floor', room: { half: 9.5, height: 4.6, back: -7, front: 21, style: 'club' }, haze: 0.062, fog: 0.007, bounds: [-12, -9, 12, 23],
+  ground: 'floor', room: { half: 9.5, height: 4.6, back: -7, front: 21, style: 'club' }, bounce: 1.65, aged: true, haze: 0.062, fog: 0.007, bounds: [-12, -9, 12, 23],
   build() {
     const k = new StageKit();
     k.add('deck', 'deck', [0, 0.25, -4], { s: [9, 0.5, 4] });

@@ -25,7 +25,7 @@ const FLAMES: Flame[] = [
   ...[-1, 1].map((s): Flame => ({ flip: s < 0, l: [[13.1, 0], [13, 4.6], [11.4, 7.6], [10.3, 10], [10.7, 12.2], [12.6, 13.1], [14.3, 12], [13.9, 10.8]], r: [[21.8, 0], [18.8, 4.7], [15.4, 7.2], [13.4, 8.8], [12, 10.2], [12, 11.2], [12.7, 11.6], [13.4, 11.1]], z: -1, roll: 0.55 })),
 ];
 const CANE: Vec3[] = [[0.47, 0.37, 0.24], [0.4, 0.31, 0.2], [0.55, 0.43, 0.28], [0.32, 0.24, 0.155]];
-const finish = (i: number) => ({ c: CANE[i % 4], rough: 0.72, metal: 0 });
+const finish = (i: number) => ({ c: CANE[i % 4], rough: 10.72, metal: 0 });
 const curve = (p: P2[], s: number) => new THREE.CatmullRomCurve3(p.map(([x, y]) => new THREE.Vector3(x * s, y, 0)), false, 'centripetal');
 
 function weave(b: ModelBuilder, f: Flame, id: number) {
@@ -78,13 +78,13 @@ function canyon(b: ModelBuilder, s: number) {
     for (let m = 0; m <= M; m++) for (let i = 0; i <= N; i++) pos.push(...at(i / N, (j + m / M) / B));
     for (let m = 0; m < M; m++) for (let i = 0; i < N; i++) { const a = m * (N + 1) + i, d = a + N + 1; if (s > 0) idx.push(a, d, a + 1, a + 1, d, d + 1); else idx.push(a, a + 1, d, a + 1, d + 1, d); }
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); const flat = g.toNonIndexed(); flat.computeVertexNormals();
-    const q = 0.75 + 0.5 * hash(j, 12); b.add(flat, { c: [0.33 * q, 0.175 * q + 0.02 * hash(j, 3), 0.125 * q], rough: 0.95, metal: 0 });
+    const q = 0.75 + 0.5 * hash(j, 12); b.add(flat, { c: [0.33 * q, 0.175 * q + 0.02 * hash(j, 3), 0.125 * q], rough: 9.92, metal: 0 });
   }
   // Table land on top.
   const g = new THREE.BufferGeometry(), pos: number[] = [], idx: number[] = [];
   for (let i = 0; i <= N; i++) { const e = at(i / N, 1); for (let m = 0; m <= 6; m++) pos.push(e[0] + s * m * m * 4, e[1] + (m ? 2.4 * rough(i * 0.12 + m * 3, m) * Math.min(1, m / 2) : 0), e[2]); }
   for (let i = 0; i < N; i++) for (let m = 0; m < 6; m++) { const a = i * 7 + m, d = a + 7; if (s > 0) idx.push(a, d, a + 1, a + 1, d, d + 1); else idx.push(a, a + 1, d, a + 1, d + 1, d); }
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); const flat = g.toNonIndexed(); flat.computeVertexNormals(); b.add(flat, { c: [0.33, 0.16, 0.09], rough: 1, metal: 0 });
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); const flat = g.toNonIndexed(); flat.computeVertexNormals(); b.add(flat, { c: [0.33, 0.16, 0.09], rough: 9.95, metal: 0 });
 }
 
 // Burlap shades hang between wires on both sides, like steps that lead to the flame.
@@ -105,13 +105,13 @@ function decor(d: Decor) {
   vault(b, 0, 6.6, 7.5, 0.4, -7.6); for (const s of [-1, 1]) vault(b, s * 16.1, 2.6, 4.3, 0.5, -5);
   for (const s of [-1, 1]) canyon(b, s);
   // Desk of raw logs, log railings, plank deck.
-  const LOG = { c: [0.34, 0.2, 0.11] as Vec3, rough: 0.85, metal: 0 };
+  const LOG = { c: [0.34, 0.2, 0.11] as Vec3, rough: 3.82, metal: 0 };
   for (let i = 0; i < 17; i++) b.tube([-3 + i * 0.375, DECK, -1.62], [-3 + i * 0.375 + 0.05 * Math.sin(i * 3), DECK + 1.02, -1.62], 0.09, LOG, 7);
   for (const [x, y, x2, y2] of [[-3.2, 1.02, 3.2, 1.06], [-3.1, 0.1, 0, 0.98], [3.1, 0.1, 0, 0.98], [-3.1, 0.5, 3.1, 0.46]]) b.tube([x, DECK + y, -1.46], [x2, DECK + y2, -1.46], 0.1, LOG, 7);
-  for (let i = 0; i < 36; i++) b.box(0.33, 0.05, 6.6, { c: [0.3 + 0.08 * hash(i, 1), 0.18, 0.1], rough: 0.9, metal: 0 }, [-6 + i * 0.343, DECK + 0.025, -3.6], undefined, 0);
+  for (let i = 0; i < 36; i++) b.box(0.33, 0.05, 6.6, { c: [0.3 + 0.08 * hash(i, 1), 0.18, 0.1], rough: 3.78, metal: 0 }, [-6 + i * 0.343, DECK + 0.025, -3.6], undefined, 0);
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { b.tube([s * 5.8, DECK, -6 + i * 1.3], [s * 5.8, DECK + 1.1, -6 + i * 1.3], 0.08, LOG, 7); if (i < 3) for (const y of [0.55, 1.05]) b.tube([s * 5.8, DECK + y, -6 + i * 1.3], [s * 5.8, DECK + y, -4.7 + i * 1.3], 0.06, LOG, 7); }
   // Boulders at the feet of the flame and scree along the walls.
-  const rock = (x: number, y: number, z: number, r: number, i: number) => { const g = new THREE.IcosahedronGeometry(r, 1), q = g.getAttribute('position'); for (let k = 0; k < q.count; k++) { const m = 0.78 + 0.4 * hash(Math.round(q.getX(k) * 90 + q.getY(k) * 47), Math.round(q.getZ(k) * 71) + i); q.setXYZ(k, q.getX(k) * m, q.getY(k) * m * 0.75, q.getZ(k) * m); } g.computeVertexNormals(); const c = 0.8 + 0.5 * hash(i, 9); b.add(g, { c: [0.34 * c, 0.17 * c, 0.105 * c], rough: 0.95, metal: 0 }, [x, y, z], [0, i, 0]); };
+  const rock = (x: number, y: number, z: number, r: number, i: number) => { const g = new THREE.IcosahedronGeometry(r, 1), q = g.getAttribute('position'); for (let k = 0; k < q.count; k++) { const m = 0.78 + 0.4 * hash(Math.round(q.getX(k) * 90 + q.getY(k) * 47), Math.round(q.getZ(k) * 71) + i); q.setXYZ(k, q.getX(k) * m, q.getY(k) * m * 0.75, q.getZ(k) * m); } g.computeVertexNormals(); const c = 0.8 + 0.5 * hash(i, 9); b.add(g, { c: [0.34 * c, 0.17 * c, 0.105 * c], rough: 9.92, metal: 0 }, [x, y, z], [0, i, 0]); };
   for (let i = 0; i < 44; i++) { const s = i % 2 ? 1 : -1; rock(s * (20 + 4.4 * hash(i, 1)), 0.2 + 0.4 * hash(i, 2), 1.8 - 6 * hash(i, 3), 0.35 + 0.65 * hash(i, 4), i); }
   for (const s of [-1, 1]) { const path = FOOT(s); for (let i = 0; i < 120; i++) { const p = path.getPointAt(0.14 + 0.62 * hash(i, 21 + s)); rock(p.x - s * (0.4 + 3.2 * hash(i, 22) ** 2), 0.1, p.z, 0.25 + 1.1 * hash(i, 23) ** 2, i + 60); } }
   // Lanterns on long wires from wall to wall.
@@ -141,7 +141,7 @@ export const wicker: Venue = {
     drone: { pos: [-5, 25, 49], look: [0.5, 5.5, -4], fov: 56 }, stage: { pos: [0.5, DECK + 2.7, -7.2], look: [0, 6.2, 10], fov: 88 },
   },
   mirror: { y: DECK, rect: [-6, -7.2, 6, -0.4], wet: 0 },
-  ground: 'field', soil: [0.38, 0.23, 0.15], room: null, sky: 'late', skyLight: [0.25, 0.2, 0.235], haze: 0.017, fog: 0.0028, bounds: [-44, -40, 44, 80], walk: [-21, 3.6, 21, 60],
+  ground: 'field', soil: [0.38, 0.23, 0.15], room: null, sky: 'late', skyLight: [0.25, 0.2, 0.235], bounce: 1.0, floorRough: 3.65, haze: 0.017, fog: 0.0028, bounds: [-44, -40, 44, 80], walk: [-21, 3.6, 21, 60],
   fabric, decor,
   build() {
     const k = new StageKit();

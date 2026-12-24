@@ -56,13 +56,16 @@ uniform float uWet;
 ${SKY_GLSL}
 uniform float uPlain;
 #endif
+#ifndef MATTE
 uniform sampler2D uShadow;
 uniform mat4 uShadowMatrix[4];
-uniform float uClipY;
-#ifndef MATTE
-uniform sampler2D uBrickColor, uBrickNorm, uSlabTex, uBoardTex, uMacroTex;
 #endif
+uniform float uClipY;
+precision highp sampler2DArray;
+uniform sampler2DArray uRelief;
+uniform sampler2D uMacroTex;
 
+#ifndef MATTE
 float shadowAt(int slot, vec3 P) {
   vec4 s = uShadowMatrix[slot] * vec4(P, 1.0);
   if (s.w <= 0.0) return 1.0;
@@ -76,6 +79,7 @@ float shadowAt(int slot, vec3 P) {
   }
   return lit * 0.25;
 }
+#endif
 
 void shadeFast(mediump vec3 E, mediump vec3 L, mediump float nl, mediump vec3 N, mediump vec3 V, mediump float a2, mediump float a2InvPi, mediump float gV, mediump vec3 F0, inout mediump vec3 diff, inout mediump vec3 spec) {
   diff += E * nl;
@@ -103,8 +107,86 @@ void main() {
   float dist = length(V);
   V /= dist;
   #ifdef MATTE
-    // Far walls and thin truss tubes: no visible highlight detail, so only the diffuse part is worth paying for.
-    vec3 sum = ambientAt(vW) * (0.7 + 0.3 * N.y) + bounceAt(vW, N), L, E; float slot;
+    // Far walls, fields, canyon rock, tinted brick, ashlar stone and carved clay: diffuse + 2D relief + grazing catch.
+    mediump vec3 mCol = vAlbedo;
+    mediump float mGrain = 1.0, mSpec = 0.0;
+    if (vSurface.x > 3.0) {
+      bool top = abs(N.y) > 0.6;
+      vec3 T = top ? vec3(1, 0, 0) : (abs(N.x) > 0.7 ? vec3(0, 0, 1) : vec3(1, 0, 0));
+      vec3 B = top ? vec3(0, 0, 1) : vec3(0, 1, 0);
+      vec2 p = top ? vW.xz : vec2(abs(N.x) > 0.7 ? vW.z : vW.x, vW.y);
+      mediump float macro = texture(uMacroTex, p * 0.09).g;
+      mediump float near = 1.0 - smoothstep(10.0, 42.0, dist);
+      if (vSurface.x > 13.0) {
+        // Cut ashlar stone blocks with recessed joints & chiseled grain.
+        mediump vec4 as = texture(uRelief, vec3(p * (1.0 / 2.4), 11.0));
+        mediump vec2 sl = (as.rg - 0.5) * 3.0;
+        N = normalize(mix(N, normalize(N - T * sl.x - B * sl.y), 1.0 - smoothstep(6.0, 26.0, dist)));
+        mGrain = (0.68 + 0.64 * as.b) * mix(1.0, as.a, 1.0 - smoothstep(6.0, 26.0, dist)) * (0.86 + 0.28 * macro);
+        mSpec = 0.45 * as.a;
+      } else if (vSurface.x > 12.0) {
+        // Tinted brick courses with real mortar & relief (Street facades, preserving building colours).
+        vec2 buv = p * vec2(1.0 / 2.096, 1.0 / 2.112);
+        mediump vec4 bc = texture(uRelief, vec3(buv, 0.0)), bn = texture(uRelief, vec3(buv, 1.0));
+        mediump float bNear = 1.0 - smoothstep(6.0, 22.0, dist), mortar = bc.a;
+        mediump vec2 sl = (bn.rg - 0.5) * 4.0;
+        N = normalize(mix(N, normalize(N - T * sl.x - B * sl.y), bNear));
+        mediump float bVar = clamp(dot(bc.rgb, vec3(0.45, 0.4, 0.15)) * 1.9, 0.6, 1.4);
+        mCol = mix(vAlbedo * bVar, mix(vAlbedo * 0.45, vec3(0.16, 0.15, 0.14), 0.35), mortar);
+        mGrain = mix(1.0, 0.44, mortar * bNear) * (0.85 + 0.3 * bn.b) * (0.84 + 0.32 * macro);
+        mSpec = 0.28 * (1.0 - mortar);
+      } else if (vSurface.x > 10.0) {
+        mediump vec4 wv = texture(uRelief, vec3(p * (1.0 / 0.32), 9.0));
+        mediump vec2 sl = (wv.rg - 0.5) * 1.8;
+        N = normalize(mix(N, normalize(N - T * sl.x - B * sl.y), 1.0 - smoothstep(4.0, 16.0, dist)));
+        mGrain = (0.68 + 0.62 * wv.b) * mix(1.0, wv.a, 1.0 - smoothstep(4.0, 16.0, dist));
+      } else if (vSurface.x > 9.0) {
+        mediump vec4 rk = texture(uRelief, vec3(p * (1.0 / 4.0), 8.0));
+        mediump vec2 sl = (rk.rg - 0.5) * 2.2;
+        N = normalize(mix(N, normalize(N - T * sl.x - B * sl.y), near));
+        mGrain = (0.7 + 0.58 * rk.b) * rk.a * (0.82 + 0.36 * macro);
+      } else if (vSurface.x > 8.0) {
+        mediump vec4 ap = texture(uRelief, vec3(p * (1.0 / 3.0), 7.0));
+        mediump vec2 sl = (ap.rg - 0.5) * 1.6;
+        N = normalize(mix(N, normalize(N - T * sl.x - B * sl.y), near));
+        mGrain = (0.72 + 0.52 * ap.b) * (1.0 - 0.4 * ap.a) * (0.82 + 0.36 * macro);
+        mSpec = 0.35;
+      } else if (vSurface.x > 7.0) {
+        // Grass tufts, trodden earth paths & small stones within 10 m.
+        mediump float m1 = texture(uMacroTex, p * 0.055).g, m2 = texture(uMacroTex, p * 0.17).a;
+        mediump float path = smoothstep(0.42, 0.68, m1 * 0.65 + m2 * 0.35);
+        mediump float close = 1.0 - smoothstep(5.0, 16.0, dist);
+        mediump vec4 gr = texture(uRelief, vec3(p * (1.0 / 1.2), 6.0));
+        mediump float peb = smoothstep(0.72, 0.84, gr.a) * close;
+        mediump vec2 sl = (gr.rg - 0.5) * mix(2.6, 1.7, path);
+        N = normalize(mix(N, normalize(N - T * sl.x - B * sl.y), close));
+        mediump vec3 earthCol = vAlbedo * vec3(1.32, 0.96, 0.72) + vec3(0.012, 0.008, 0.004);
+        mediump vec3 stoneCol = mix(earthCol * 1.45, vec3(0.14, 0.13, 0.115), 0.45);
+        mCol = mix(mix(vAlbedo, earthCol, path * 0.72), stoneCol, peb);
+        mGrain = mix(0.62 + 0.74 * gr.b, 0.85 + 0.3 * gr.b, path) * (0.78 + 0.44 * m2);
+        mSpec = 0.25 * (1.0 - path * 0.5) + 0.4 * peb;
+      } else if (vSurface.x > 5.0) {
+        // Architectural concrete / plaster with subtle panel seams & grazing catch.
+        mediump vec4 pl = texture(uRelief, vec3(p * (1.0 / 3.2), 5.0));
+        mediump vec2 sl = (pl.rg - 0.5) * 1.7;
+        N = normalize(mix(N, normalize(N - T * sl.x - B * sl.y), near));
+        vec2 seam = abs(fract(p / vec2(2.4, 1.2)) - 0.5);
+        mediump float joint = smoothstep(0.488, 0.498, max(seam.x, seam.y)) * (1.0 - smoothstep(6.0, 22.0, dist));
+        mGrain = (0.76 + 0.44 * pl.a) * (0.86 + 0.28 * pl.b) * (0.84 + 0.32 * macro) * (1.0 - 0.38 * joint);
+        mSpec = 0.48 * (1.0 - joint);
+      } else {
+        mediump vec4 bt = texture(uRelief, vec3(p * (1.0 / 2.24), 3.0));
+        mediump vec2 sl = (bt.rg - 0.5) * 1.6;
+        N = normalize(mix(N, normalize(N - T * sl.x - B * sl.y), 1.0 - smoothstep(4.0, 16.0, dist)));
+        mGrain = (0.74 + 0.52 * bt.b) * (0.86 + 0.28 * macro);
+        mSpec = 0.25;
+      }
+    } else {
+      mGrain = masonry(vW, N) * (0.62 + 0.42 * texture(uNoise, vObj * 0.17).r + 0.36 * texture(uNoise, vObj * vec3(0.9, 0.35, 0.9)).g);
+    }
+    vec4 mbR = vec4(0.0), mbG = vec4(0.0), mbB = vec4(0.0); float mbMask = 1.0;
+    vec3 sum = ambientAt(vW) * (0.7 + 0.3 * N.y), L, E; float slot;
+    if (uBounce > 0.0) { bounceSample(vW, N, mbR, mbG, mbB, mbMask); sum += bounceEval(mbR, mbG, mbB, N, mbMask); }
     #ifdef GLOW
       sum = sum * vSurface.z + vGlow;
     #endif
@@ -116,15 +198,21 @@ void main() {
       sum += uPointColor[i] * (nd * inversesqrt(d2 + 1e-4) / (d2 + uPoint[i].w * uPoint[i].w));
     }
     for (int i = 0; i < uScreenCount; i++) { E = screenAt(i, vW, N, L); sum += E * max(dot(N, L), 0.0); }
-    gl_FragColor = vec4(vAlbedo * masonry(vW, N) * (0.62 + 0.42 * texture(uNoise, vObj * 0.17).r + 0.36 * texture(uNoise, vObj * vec3(0.9, 0.35, 0.9)).g) * sum * (0.3183 + 0.5 * vSurface.y), 1.0);
+    vec3 mOut = mCol * mGrain * sum * (0.3183 + 0.5 * vSurface.y);
+    if (mSpec > 0.0) {
+      mediump float mfv = 1.0 - max(dot(N, V), 0.0);
+      mediump vec3 mbSpec = uBounce > 0.0 ? bounceEval(mbR, mbG, mbB, reflect(-V, N), mbMask) : vec3(0.0);
+      mOut += (mbSpec * 0.055 + sum * 0.012) * mSpec * (0.25 + 0.75 * mfv * mfv);
+    }
+    gl_FragColor = vec4(mOut, 1.0);
   #else
   mediump vec3 albedo = vAlbedo * (vSurface.x > 2.0 ? 1.0 : masonry(vW, N)), G0 = N; mediump float crease = 1.0, damp = 0.0;
   mediump float rough = vSurface.x > 2.0 ? fract(vSurface.x) : vSurface.x, metal = vSurface.y;
-  bool bakedRelief = vSurface.x > 2.0 && vSurface.x <= 4.0;
+  bool bakedRelief = (vSurface.x > 2.0 && vSurface.x <= 4.0) || vSurface.x > 5.0;
   #ifdef MIRROR
   bool needN2 = !bakedRelief;
   #else
-  bool needN2 = true;
+  bool needN2 = vSurface.x <= 5.0;
   #endif
   mediump vec4 n2 = needN2 ? texture(uNoise, vObj * vec3(0.21, 0.13, 0.17) + 0.3) : vec4(0.5);
   if (!bakedRelief) {
@@ -144,11 +232,107 @@ void main() {
     #endif
   }
   #ifndef MIRROR
-  else if (vSurface.x > 3.0) {
+  else if (vSurface.x > 5.0) {
+    bool top = abs(N.y) > 0.6;
+    vec3 T = top ? vec3(1, 0, 0) : (abs(N.x) > 0.7 ? vec3(0, 0, 1) : vec3(1, 0, 0));
+    vec3 B = top ? vec3(0, 0, 1) : vec3(0, 1, 0);
+    vec2 p = top ? vW.xz : vec2(abs(N.x) > 0.7 ? vW.z : vW.x, vW.y);
+    if (vSurface.x > 13.0) {
+      // Cut ashlar stone blocks with recessed joints & chiseled grain (The Well).
+      mediump vec4 as = texture(uRelief, vec3(p * (1.0 / 2.4), 11.0));
+      mediump float near = 1.0 - smoothstep(6.0, 26.0, dist), macro = texture(uMacroTex, p * 0.11).g;
+      mediump vec2 sl = (as.rg - 0.5) * 3.2;
+      N = normalize(mix(N, normalize(N - T * sl.x - B * sl.y), near));
+      albedo *= (0.68 + 0.64 * as.b) * (0.84 + 0.32 * macro);
+      crease = mix(1.0, as.a, near);
+      rough = clamp(rough + (1.0 - as.a) * 0.25 + (0.5 - as.b) * 0.2, 0.22, 0.96);
+    } else if (vSurface.x > 12.0) {
+      // Tinted brick courses with real mortar & relief.
+      vec2 buv = p * vec2(1.0 / 2.096, 1.0 / 2.112);
+      mediump vec4 bc = texture(uRelief, vec3(buv, 0.0)), bn = texture(uRelief, vec3(buv, 1.0));
+      mediump float near = 1.0 - smoothstep(5.0, 18.0, dist), mortar = bc.a, macro = texture(uMacroTex, p * 0.14).a;
+      mediump vec2 sl = (bn.rg - 0.5) * 4.0;
+      N = normalize(mix(N, normalize(N - T * sl.x - B * sl.y), near));
+      mediump float bVar = clamp(dot(bc.rgb, vec3(0.45, 0.4, 0.15)) * 1.9, 0.6, 1.4);
+      albedo = mix(vAlbedo * bVar, mix(vAlbedo * 0.45, vec3(0.16, 0.15, 0.14), 0.35), mortar) * (0.82 + 0.36 * macro);
+      crease = mix(1.0, 0.42, mortar * near);
+      rough = mix(clamp(rough + (0.5 - bn.b) * 0.18, 0.35, 0.94), 0.92, mortar);
+    } else if (vSurface.x > 11.0) {
+      // Crystalline salt crust / pale mineral.
+      mediump vec4 sa = texture(uRelief, vec3(p * (1.0 / 3.6), 10.0));
+      mediump float near = 1.0 - smoothstep(6.0, 22.0, dist);
+      mediump vec2 sl = (sa.rg - 0.5) * 1.4;
+      N = normalize(mix(N, normalize(N - T * sl.x - B * sl.y), near));
+      albedo *= (0.86 + 0.26 * sa.a) * (1.0 + 0.18 * sa.b);
+      rough = clamp(rough + (sa.a - 0.5) * 0.2 - sa.b * 0.12, 0.15, 0.95);
+    } else if (vSurface.x > 10.0) {
+      // Woven cane / perforated acoustic speaker grille.
+      mediump vec4 wv = texture(uRelief, vec3(p * (1.0 / 0.32), 9.0));
+      mediump float near = 1.0 - smoothstep(4.5, 16.0, dist);
+      mediump vec2 sl = (wv.rg - 0.5) * 2.4;
+      N = normalize(mix(N, normalize(N - T * sl.x - B * sl.y), near));
+      if (metal > 0.3) {
+        albedo *= 0.6 + 0.85 * wv.b;
+        crease = mix(1.0, 0.15 + 0.85 * wv.a, near);
+        rough = clamp(rough + (0.5 - wv.b) * 0.28 + (1.0 - wv.a) * 0.3, 0.18, 0.92);
+      } else {
+        albedo *= 0.72 + 0.52 * wv.b;
+        crease = mix(1.0, wv.a, near);
+        rough = clamp(rough + (0.5 - wv.b) * 0.22, 0.2, 0.95);
+      }
+    } else if (vSurface.x > 9.0) {
+      // Stratified sandstone / carved dark stone.
+      mediump vec4 rk = texture(uRelief, vec3(p * (1.0 / 4.0), 8.0));
+      mediump float near = 1.0 - smoothstep(7.0, 26.0, dist), macro = texture(uMacroTex, p * 0.11).g;
+      mediump vec2 sl = (rk.rg - 0.5) * 2.2;
+      N = normalize(mix(N, normalize(N - T * sl.x - B * sl.y), near));
+      albedo *= (0.7 + 0.56 * rk.b) * (0.82 + 0.36 * macro);
+      crease = mix(1.0, rk.a, near);
+      rough = clamp(rough + (0.5 - rk.b) * 0.22, 0.25, 0.98);
+    } else if (vSurface.x > 8.0) {
+      // Asphalt / dark tarmac.
+      mediump vec4 ap = texture(uRelief, vec3(p * (1.0 / 3.0), 7.0));
+      mediump float near = 1.0 - smoothstep(6.0, 22.0, dist), macro = texture(uMacroTex, p * 0.1).g;
+      mediump vec2 sl = (ap.rg - 0.5) * 1.6;
+      N = normalize(mix(N, normalize(N - T * sl.x - B * sl.y), near));
+      albedo *= (0.74 + 0.48 * ap.b) * (1.0 - 0.38 * ap.a) * (0.84 + 0.32 * macro);
+      rough = clamp(rough + (ap.b - 0.5) * 0.24, 0.2, 0.96);
+    } else if (vSurface.x > 7.0) {
+      // Grass & trodden earth.
+      mediump vec4 gr = texture(uRelief, vec3(p * (1.0 / 1.2), 6.0));
+      mediump float near = 1.0 - smoothstep(5.0, 18.0, dist), macro = texture(uMacroTex, p * 0.08).g;
+      mediump vec2 sl = (gr.rg - 0.5) * 2.0;
+      N = normalize(mix(N, normalize(N - T * sl.x - B * sl.y), near));
+      albedo *= (0.68 + 0.64 * gr.b) * (0.82 + 0.36 * macro);
+      rough = clamp(rough + (0.5 - gr.b) * 0.18, 0.55, 0.98);
+    } else if (vSurface.x > 6.0) {
+      // Architectural concrete / hand-troweled plaster with subtle panel joints.
+      mediump vec4 pl = texture(uRelief, vec3(p * (1.0 / 3.2), 5.0));
+      mediump float near = 1.0 - smoothstep(6.0, 24.0, dist), macro = texture(uMacroTex, p * 0.13).a;
+      mediump vec2 sl = (pl.rg - 0.5) * 1.8;
+      N = normalize(mix(N, normalize(N - T * sl.x - B * sl.y), near));
+      vec2 seam = abs(fract(p / vec2(2.4, 1.2)) - 0.5);
+      mediump float joint = smoothstep(0.49, 0.499, max(seam.x, seam.y)) * near;
+      albedo *= (0.78 + 0.42 * pl.a) * (0.86 + 0.28 * pl.b) * (0.84 + 0.32 * macro);
+      crease = 1.0 - 0.4 * joint;
+      rough = clamp(rough + (pl.b - 0.5) * 0.26 + (0.5 - pl.a) * 0.14, 0.16, 0.96);
+    } else {
+      // Scuffed black stage plywood, flight-case laminate & speaker tolex.
+      mediump vec4 sc = texture(uRelief, vec3(p * (1.0 / 0.45), 4.0));
+      mediump float near = 1.0 - smoothstep(4.5, 16.0, dist), macro = texture(uMacroTex, p * 0.28).a;
+      mediump vec2 sl = (sc.rg - 0.5) * 2.0;
+      N = normalize(mix(N, normalize(N - T * sl.x - B * sl.y), near));
+      vec2 seam = abs(fract(p / vec2(2.0, 1.0)) - 0.5);
+      mediump float joint = smoothstep(0.488, 0.498, max(seam.x, seam.y)) * near;
+      albedo *= (0.78 + 0.42 * sc.b) * (0.84 + 0.32 * macro) * (1.0 + 0.34 * sc.a);
+      crease = 1.0 - 0.48 * joint;
+      rough = clamp(rough + (sc.b - 0.5) * 0.24 - sc.a * 0.22, 0.14, 0.92);
+    }
+  } else if (vSurface.x > 3.0) {
     // Timber boards from baked grain tile + analytic gaps and bevels so seams stay crisp up close.
     bool top = abs(N.y) > 0.6; vec3 T = vec3(1, 0, 0), B = top ? vec3(0, 0, 1) : vec3(0, 1, 0); vec2 p = vec2(vW.x, top ? vW.z : vW.y);
     if (abs(N.x) > 0.7) { T = vec3(0, 0, 1); p.x = vW.z; }
-    mediump vec4 bt = texture(uBoardTex, p * (1.0 / 2.24));
+    mediump vec4 bt = texture(uRelief, vec3(p * (1.0 / 2.24), 3.0));
     float q = p.y / 0.14, id = floor(q), fq = fract(q) - 0.5, f = abs(fq);
     mediump float gap = smoothstep(0.468, 0.488, f), near = 1.0 - smoothstep(4.0, 13.0, dist), one = fract(sin(id * 39.3) * 24634.6);
     mediump float sgn = fq < 0.0 ? -1.0 : 1.0;
@@ -164,7 +348,7 @@ void main() {
     bool side = abs(N.z) > 0.7; vec3 T = side ? vec3(1, 0, 0) : vec3(0, 0, 1), B = normalize(cross(N, T)); vec2 p = vec2(side ? vW.x : vW.z, vSurface.z);
     if (dot(B, dFdx(vW)) * dFdx(p.y) + dot(B, dFdy(vW)) * dFdy(p.y) < 0.0) B = -B;
     vec2 buv = p * vec2(1.0 / 2.096, 1.0 / 2.112);
-    mediump vec4 bc = texture(uBrickColor, buv), bn = texture(uBrickNorm, buv);
+    mediump vec4 bc = texture(uRelief, vec3(buv, 0.0)), bn = texture(uRelief, vec3(buv, 1.0));
     mediump float near = 1.0 - smoothstep(5.0, 17.0, dist), mortar = bc.a;
     mediump vec2 sl = (bn.rg - 0.5) * 4.0;
     N = normalize(mix(N, normalize(N - T * sl.x - B * sl.y), near));
@@ -183,11 +367,68 @@ void main() {
     mediump vec2 slabGrad = vec2(0.0);
     #ifdef LAKE
     puddle = 0.55 + 0.45 * smoothstep(0.3, 0.55, texture(uNoise, vW.xzx * vec3(0.021, 0.021, 0.0)).r);
+    mediump vec4 sc = texture(uRelief, vec3(vW.xz * (1.0 / 3.6), 10.0));
+    mediump float sNear = 1.0 - smoothstep(10.0, 38.0, dist);
+    albedo *= (0.9 + 0.18 * sc.a) * (1.0 + 0.24 * sc.b * sNear);
     rough = mix(rough, 0.13, puddle);
     #else
-    if (old) {
+    if (vSurface.x > 11.0) {
+      // Fractured dark ice slab (Shards).
+      mediump vec4 ic = texture(uRelief, vec3(vW.xz * (1.0 / 3.6), 10.0));
+      puddle = smoothstep(0.38, 0.62, texture(uMacroTex, vW.xz * 0.06).g) * uWet;
+      slabGrad = (ic.rg - 0.5) * 0.45;
+      mediump vec3 M = normalize(vec3(-slabGrad.x, 1.0, -slabGrad.y));
+      N = normalize(mix(N, M, (1.0 - 0.5 * puddle) * (1.0 - smoothstep(6.0, 24.0, dist))));
+      albedo = mix(albedo * (0.85 + 0.3 * ic.a), vec3(0.12, 0.16, 0.22), ic.b * 0.35);
+      rough = mix(clamp(rough + (ic.a - 0.5) * 0.14, 0.08, 0.45), 0.05, puddle);
+    } else if (vSurface.x > 8.0) {
+      // Wet city asphalt (Street).
+      mediump vec4 ap = texture(uRelief, vec3(vW.xz * (1.0 / 3.0), 7.0));
+      mediump float macro = texture(uMacroTex, vW.xz * 0.07).g;
+      puddle = smoothstep(0.56, 0.34, macro + 0.35 * (ap.b - 0.5)) * uWet;
+      slabGrad = (ap.rg - 0.5) * 0.7;
+      mediump vec3 M = normalize(vec3(-slabGrad.x, 1.0, -slabGrad.y));
+      N = normalize(mix(N, M, (1.0 - puddle) * (1.0 - smoothstep(6.0, 22.0, dist))));
+      albedo = vec3(0.032, 0.033, 0.036) * (0.72 + 0.55 * ap.b) * (1.0 - 0.4 * ap.a) * mix(1.0, 0.45, puddle);
+      rough = mix(0.48 + 0.2 * ap.b, 0.06, puddle);
+    } else if (vSurface.x > 6.0) {
+      // Clean architectural poured concrete / dark stone (Arena, Lattice, Loops, Helix, Monolith, Cafe, Dunes, Well).
+      mediump vec4 pl = texture(uRelief, vec3(vW.xz * (1.0 / 3.2), 5.0));
+      mediump float macro = texture(uMacroTex, vW.xz * 0.05).g;
+      puddle = smoothstep(0.44, 0.64, macro) * uWet;
+      slabGrad = (pl.rg - 0.5) * 0.2;
+      mediump vec3 M = normalize(vec3(-slabGrad.x, 1.0, -slabGrad.y));
+      N = normalize(mix(N, M, (1.0 - puddle) * (1.0 - smoothstep(6.0, 24.0, dist))));
+      vec2 seam = abs(fract(vW.xz / vec2(2.4, 2.4)) - 0.5);
+      mediump float joint = smoothstep(0.49, 0.498, max(seam.x, seam.y)) * (1.0 - puddle);
+      albedo *= (0.76 + 0.46 * pl.a) * (0.86 + 0.28 * pl.b) * (1.0 - 0.45 * joint);
+      rough = mix(clamp(rough + (pl.b - 0.5) * 0.22, 0.12, 0.68), 0.08, puddle);
+    } else if (vSurface.x > 5.0) {
+      // Scuffed black stage deck (Festival, 8 Ball).
+      mediump vec4 sc = texture(uRelief, vec3(vW.xz * (1.0 / 0.45), 4.0));
+      mediump float macro = texture(uMacroTex, vW.xz * 0.08).g;
+      puddle = smoothstep(0.46, 0.66, macro) * uWet;
+      slabGrad = (sc.rg - 0.5) * 0.5;
+      mediump vec3 M = normalize(vec3(-slabGrad.x, 1.0, -slabGrad.y));
+      N = normalize(mix(N, M, (1.0 - puddle) * (1.0 - smoothstep(5.0, 20.0, dist))));
+      vec2 seam = abs(fract(vW.xz / vec2(2.0, 1.0)) - 0.5);
+      albedo *= (0.76 + 0.44 * sc.b) * (1.0 + 0.38 * sc.a) * (1.0 - 0.48 * smoothstep(0.489, 0.498, max(seam.x, seam.y)) * (1.0 - puddle));
+      rough = mix(clamp(rough + (sc.b - 0.5) * 0.22 - sc.a * 0.2, 0.14, 0.68), 0.09, puddle);
+    } else if (vSurface.x > 3.0) {
+      // Timber stage deck (Paperbark, Wicker).
+      mediump vec4 bt = texture(uRelief, vec3(vW.xz * (1.0 / 2.24), 3.0));
+      float q = vW.z / 0.14, id = floor(q), fq = fract(q) - 0.5, f = abs(fq);
+      mediump float gap = smoothstep(0.468, 0.488, f), near = 1.0 - smoothstep(4.0, 15.0, dist), one = fract(sin(id * 39.3) * 24634.6);
+      slabGrad = (bt.rg - 0.5) * 0.8;
+      mediump vec3 M = normalize(vec3(-slabGrad.x, 1.0, -slabGrad.y));
+      N = normalize(mix(N, M, near));
+      mediump float worn = smoothstep(0.42, 0.64, texture(uMacroTex, vW.xz * 0.2).a);
+      albedo = mix(vec3(0.07, 0.034, 0.017), vec3(0.17, 0.092, 0.05), bt.b) * (0.65 + 0.6 * one) * mix(1.0, 1.5, worn);
+      crease = mix(1.0, 0.28, gap * near);
+      rough = mix(0.46, 0.76, worn);
+    } else if (old) {
       // Poured concrete from baked seamless tile + 2D noise slices for macro puddles and stains.
-      mediump vec4 st = texture(uSlabTex, vW.xz * (1.0 / 6.4));
+      mediump vec4 st = texture(uRelief, vec3(vW.xz * (1.0 / 6.4), 2.0));
       mediump float low = st.b, grit = st.a, stain = texture(uMacroTex, vW.xz * 0.23).a;
       puddle = smoothstep(0.6, 0.38, low + 0.6 * (texture(uMacroTex, vW.xz * 0.07).g - 0.5)) * uWet;
       slabGrad = st.rg - 0.5;
@@ -207,9 +448,9 @@ void main() {
   mediump float a = rough * rough, a2 = a * a, a2InvPi = a2 * 0.31830989;
   mediump float nv = max(dot(N, V), 0.05), gV = 0.25 / mix(nv, 1.0, 0.3);
   mediump vec3 amb = ambientAt(vW);
-  vec4 bR = vec4(0.0), bG = vec4(0.0), bB = vec4(0.0);
+  vec4 bR = vec4(0.0), bG = vec4(0.0), bB = vec4(0.0); float bMask = 1.0;
   mediump vec3 diff = amb * (0.55 + 0.45 * N.y), spec = vec3(0.0); vec3 L, E; float slot;
-  if (uBounce > 0.0) { bounceSample(vW, N, bR, bG, bB); diff += bounceEval(bR, bG, bB, N); }
+  if (uBounce > 0.0) { bounceSample(vW, N, bR, bG, bB, bMask); diff += bounceEval(bR, bG, bB, N, bMask); }
   FOR_LIGHTS(vW, if (spotAt(li, vW, N, L, E, slot)) {
     mediump float nl = dot(N, L);
     if (nl > 0.0) {
@@ -247,8 +488,9 @@ void main() {
   }
   diff *= crease; spec *= crease;
   mediump float fv = 1.0 - max(dot(N, V), 0.0);
-  mediump vec3 bSpec = uBounce > 0.0 ? bounceEval(bR, bG, bB, reflect(-V, N)) : vec3(0.0);
-  mediump vec3 col = albedo * (1.0 - metal) * diff * 0.3183 + spec + F0 * bSpec * 0.32 * (1.0 - rough * 0.6) * crease + F0 * (amb - uSkyLight * 0.72) * (0.9 + 0.6 * fv * fv);
+  mediump float bGain = vSurface.x > 5.0 ? 0.58 : 0.32;
+  mediump vec3 bSpec = uBounce > 0.0 ? bounceEval(bR, bG, bB, reflect(-V, N), bMask) : vec3(0.0);
+  mediump vec3 col = albedo * (1.0 - metal) * diff * 0.3183 + spec + F0 * bSpec * bGain * (1.0 - rough * 0.55) * crease + F0 * (amb - uSkyLight * 0.72) * (0.9 + 0.6 * fv * fv);
   #ifdef MIRROR
     vec4 rp = uReflectMatrix * vec4(vW, 1.0); vec2 uv = rp.xy / rp.w * 0.5 + 0.5;
     vec2 wob = old ? (N.xz - G0.xz) * 0.09 + slabGrad * 0.014 * (0.3 + rough)

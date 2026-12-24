@@ -39,7 +39,7 @@ const SHADOW_SIZE = 2048;
 export interface FrameInput { dt: number; time: number; beat: number; mixer: Mixer; voices: readonly Voice[]; ambience: number; intensity: number }
 
 /** Fractions of the picture size for smoke and reflections, edge samples, and how many lamps cast shadows. */
-const GRAPHICS = { low: { smoke: 1 / 3, mirror: 1 / 6, samples: 0, shadows: 0, contact: false }, medium: { smoke: 1 / 2, mirror: 1 / 3, samples: 2, shadows: 4, contact: true }, high: { smoke: 2 / 3, mirror: 1 / 2, samples: 4, shadows: 4, contact: true } };
+const GRAPHICS = { low: { smoke: 1 / 3, mirror: 1 / 6, samples: 0, shadows: 0, contact: false, bounce: false }, medium: { smoke: 1 / 2, mirror: 1 / 3, samples: 2, shadows: 4, contact: true, bounce: true }, high: { smoke: 2 / 3, mirror: 1 / 2, samples: 4, shadows: 4, contact: true, bounce: true } };
 
 /** What is left of the sky at night. */
 const NIGHT = new THREE.Vector3(0.006, 0.008, 0.014);
@@ -127,8 +127,8 @@ export class Engine {
       uScreenPos: u(vec4s(MAX_SCREENS)), uScreenDir: u(vec4s(MAX_SCREENS)), uScreenUv: u(vec4s(MAX_SCREENS)), uScreenCount: u(0), uScreenLevel: u(1),
       uVisual: u(null), uNoise: u(noise), uTime: u(0), uSkyLight: u(new THREE.Vector3()), uDusk: u(0), uNight: u(0), uBeat: u(0), uEnergy: u(0), uAmbient: u(new THREE.Vector3()), uStageBox: u(new THREE.Vector4(0, 0, 30, 0)),
       uGlowA: u(new THREE.Vector3()), uGlowB: u(new THREE.Vector3()), uGlowSky: u(new THREE.Vector3(1, 0.86, 0.76)), uWall: u(null), uWallMatrix: u(new THREE.Matrix4()), uPlain: u(0), uClipY: u(-100), uReflection: u(null), uReflectMatrix: u(new THREE.Matrix4()), uWet: u(1), uShadow: u(this.shadow.depthTexture), uShadowMatrix: u([0, 1, 2, 3].map(() => new THREE.Matrix4())),
-      uBounceTex: u(this.bounce.texture), uBounceMin: u(this.bounce.min), uBounceSize: u(this.bounce.size), uBounce: u(0),
-      uBrickColor: u(relief.brickColor), uBrickNorm: u(relief.brickNorm), uSlabTex: u(relief.slab), uBoardTex: u(relief.board), uMacroTex: u(relief.macro),
+      uBounceTex: u(this.bounce.texture), uBounceMin: u(this.bounce.min), uBounceSize: u(this.bounce.size), uBounce: u(0), uBounceFade: u(0),
+      uRelief: u(relief.array), uMacroTex: u(relief.macro),
       uDepth: u(null), uHalfDepth: u(null), uCamForward: u(new THREE.Vector3()), uVolumeSize: u(new THREE.Vector2()), uInvViewProj: u(new THREE.Matrix4()), uHaze: u(0.05), uUseDepth: u(1), uPixel: u(0.001), uFogColor: u(new THREE.Vector3()),
     };
     this.visuals = new Visuals(noise, this.shared.uTime);
@@ -159,7 +159,7 @@ export class Engine {
 
   /** Detail of the picture. Medium is what the show was tuned for. */
   private detail = GRAPHICS.medium;
-  setGraphics(level: keyof typeof GRAPHICS) { this.detail = GRAPHICS[level]; this.width = 0; }
+  setGraphics(level: keyof typeof GRAPHICS) { this.detail = GRAPHICS[level]; this.shared.uBounce.value = this.detail.bounce ? (this.venue.bounce ?? 0) : 0; this.width = 0; }
   set crowdDensity(d: number) { this.crowd.density = d; }
 
   setSize(cssW: number, cssH: number, dpr: number, maxPixels = 2560 * 1440) {
@@ -208,8 +208,21 @@ export class Engine {
     this.shared.uWet.value = v.mirror.wet;
     this.shared.uHaze.value = v.haze;
     this.post.upsample.uniforms.uFog.value = v.fog;
-    this.shared.uBounce.value = v.bounce ?? 0;
-    if (v.bounce && v.room) this.bounce.setBounds(-v.room.half, 0, v.room.back, v.room.half, v.room.height, v.room.front);
+    this.shared.uBounce.value = this.detail.bounce ? (v.bounce ?? 0) : 0;
+    this.shared.uBounceFade.value = v.room ? 0 : 1;
+    if (v.bounce) {
+      if (v.room) {
+        this.bounce.setBounds(-v.room.half, 0, v.room.back, v.room.half, v.room.height, v.room.front);
+      } else {
+        const [bx0, bz0, bx1, bz1] = v.bounds, [mx0, mz0, mx1, mz1] = v.mirror.rect;
+        const x0 = v.place ? Math.max(bx0, mx0 - 4) : Math.max(bx0, v.rig.cx - Math.max(22, v.rig.halfWidth * 1.35));
+        const x1 = v.place ? Math.min(bx1, mx1 + 4) : Math.min(bx1, v.rig.cx + Math.max(22, v.rig.halfWidth * 1.35));
+        const z0 = v.place ? Math.max(bz0, mz0) : Math.max(bz0, v.rig.cz - 22);
+        const z1 = v.place ? Math.min(bz1, mz1) : Math.min(bz1, Math.max(v.rig.cz + 36, mz1 + 6));
+        const y1 = v.place ? 14 : Math.max(12, (v.rig.top ?? v.rig.cy * 1.8) + 2);
+        this.bounce.setBounds(x0, 0, z0, x1, y1, z1);
+      }
+    }
     this.sky.visible = !v.room;
     const dusk = v.sky === 'dusk' || v.sky === 'late' || v.sky === 'rose' || v.sky === 'coast';
     this.shared.uDusk.value = v.sky === 'coast' ? 4 : v.sky === 'rose' ? 3 : v.sky === 'late' ? 2 : dusk ? 1 : 0;
@@ -335,7 +348,9 @@ export class Engine {
   private updateLights({ mixer, time, dt }: FrameInput) {
     const w = this.world, F = this.field;
     let n = 0, ar = 0, ag = 0, ab = 0, fl = 0;
-    const B = this.bounce, room = this.venue.bounce ? this.venue.room : null;
+    const B = this.bounce, hasBounce = !!(this.venue.bounce && this.detail.bounce), room = hasBounce ? this.venue.room : null;
+    const isCellar = this.venue.id === 'cellar';
+    const [btr, btg, btb] = bounceTint(this.venue);
     B.begin();
     const fa = this.flares.arrays, zones = this.zones;
     let zoneCount = 0;
@@ -374,12 +389,20 @@ export class Engine {
         this.lastAim[i * 2] = mixer.yaw[i]; this.lastAim[i * 2 + 1] = mixer.pitch[i];
         this.lengths[i] = this.colliders.cast(x, y, z, dx, dy, dz, opt.reach);
       }
-      if (room) {
-        // Where the beam lands, that patch of wall becomes a lamp with the colour of brick.
-        const len = this.lengths[i], hx = x + dx * len, hy = Math.max(0.05, y + dy * len), hz = z + dz * len, floor = hy < 0.12, flux = power * k * k * 1.3 * (floor ? 0.35 : 1);
-        let nx = floor ? 0 : -hx, ny = floor ? 1 : room.height * 0.35 - hy, nz = 0; const q = Math.hypot(nx, ny) || 1; nx /= q; ny /= q;
-        if (hz < room.back + 0.3 || hz > room.front - 0.3) { nx = 0; ny = 0; nz = hz < 0 ? 1 : -1; }
-        B.add(hx + nx * 0.15, hy + ny * 0.15, hz + nz * 0.15, nx, ny, nz, r * flux * 0.62, g * flux * 0.4, b * flux * 0.36);
+      if (hasBounce) {
+        const len = this.lengths[i];
+        if (room) {
+          // Where the beam lands, that patch of wall or floor becomes a lamp with the room's colour.
+          const hx = x + dx * len, hy = Math.max(0.05, y + dy * len), hz = z + dz * len, floor = hy < 0.12, flux = power * k * k * 1.3 * (floor ? (isCellar ? 0.35 : 0.55) : 1);
+          let nx = floor ? 0 : -hx, ny = floor ? 1 : room.height * 0.35 - hy, nz = 0; const q = Math.hypot(nx, ny) || 1; nx /= q; ny /= q;
+          if (hz < room.back + 0.3 || hz > room.front - 0.3) { nx = 0; ny = 0; nz = hz < 0 ? 1 : -1; }
+          B.add(hx + nx * 0.15, hy + ny * 0.15, hz + nz * 0.15, nx, ny, nz, r * flux * btr, g * flux * btg, b * flux * btb);
+        } else if (len < opt.reach * 0.96) {
+          // Outdoors: only beams that strike ground, stage or structures bounce back upwards.
+          const hx = x + dx * len, hy = Math.max(0.05, y + dy * len), hz = z + dz * len, flux = power * k * k * 1.25;
+          let nx = -dx * 0.3, ny = 1, nz = -dz * 0.3; const q = Math.hypot(nx, ny, nz) || 1; nx /= q; ny /= q; nz /= q;
+          B.add(hx + nx * 0.15, hy + ny * 0.15, hz + nz * 0.15, nx, ny, nz, r * flux * btr, g * flux * btg, b * flux * btb);
+        }
       }
       F.set(n++, x, y, z, dx, dy, dz, k, opt.lens / k, this.lengths[i], r * power, g * power, b * power, opt.soft, this.gobos[i], time * 0.5 * (i % 2 ? 1 : -1), this.shadowLights.indexOf(i));
     }
@@ -404,9 +427,11 @@ export class Engine {
       this.pointCol[i3] = q.r; this.pointCol[i3 + 1] = q.g; this.pointCol[i3 + 2] = q.b;
     }
     this.shared.uPointCount.value = pts.length;
-    if (room) {
-      for (const q of pts) B.add(q.x * 0.92, q.y * 0.94, q.z, 0, 0, 0, q.r * 0.8, q.g * 0.8, q.b * 0.8);
-      for (const q of this.world.stripLamps) B.add(q.x * 0.9, q.y * 0.94, q.z, 0, 0, 0, q.r * 1.6, q.g * 1.6, q.b * 1.6);
+    if (hasBounce) {
+      const ps = isCellar ? 0.8 : room ? 0.65 : 0.55, ss = isCellar ? 1.6 : 1.1;
+      const sx = room ? 0.92 : 1, sy = room ? 0.94 : 1;
+      for (const q of pts) B.add(q.x * sx, q.y * sy, q.z, 0, 0, 0, q.r * ps, q.g * ps, q.b * ps);
+      for (const q of this.world.stripLamps) B.add(q.x * (room ? 0.9 : 1), q.y * sy, q.z, 0, 0, 0, q.r * ss, q.g * ss, q.b * ss);
       B.update(dt);
     }
     // Bounce: a small share of all the light comes back from floor, smoke and structure.
@@ -569,6 +594,19 @@ export class Engine {
     s.uReflection.value = keep;
   }
   dispose() { this.renderer.dispose(); }
+}
+
+/** Wall/ground bounce colour per venue; Cellar keeps its exact brick tint. */
+function bounceTint(v: Venue): RGB {
+  if (v.id === 'cellar') return [0.62, 0.4, 0.36];
+  if (v.id === 'warehouse') return [0.58, 0.38, 0.32];
+  if (v.id === 'dunes') return [0.64, 0.52, 0.44];
+  if (v.id === 'cafe') return [0.58, 0.5, 0.38];
+  if (v.id === 'well') return [0.48, 0.42, 0.35];
+  if (v.id === 'wicker' || v.id === 'paperbark') return [0.54, 0.4, 0.3];
+  if (v.id === 'salt') return [0.52, 0.5, 0.54];
+  if (v.ground === 'field') return [0.54, 0.56, 0.46];
+  return [0.58, 0.6, 0.66];
 }
 
 /** Edges of the near plane for a field of view: left, right, top, bottom. */

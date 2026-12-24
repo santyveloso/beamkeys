@@ -27,7 +27,7 @@ export const festival: Venue = {
     stage: { pos: [4.6, DECK + 3.1, -9.2], look: [-3.4, 5.4, 14], fov: 68 },
   },
   mirror: { y: DECK, rect: [-16, -12, 16, 0], wet: 1 },
-  ground: 'field', room: null, haze: 0.05, fog: 0.0035, bounds: [-62, -34, 62, 66], walk: [-59.6, 4.6, 59.6, 64.8], decor,
+  ground: 'field', room: null, bounce: 1.45, floorRough: 5.36, haze: 0.05, fog: 0.0035, bounds: [-62, -34, 62, 66], walk: [-59.6, 4.6, 59.6, 64.8], decor,
   solid: STALLS.map(([x, z]) => ({ x, z, hx: 1.6, hz: 2.2, sin: 0, cos: 1, bottom: 0, top: 3 })),
   outside: (x, z) => Math.abs(x) < 1.6 && z > 47,
   build() {
