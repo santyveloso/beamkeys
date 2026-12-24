@@ -57,7 +57,11 @@ export function justPlayed(h: Here, codes: string[], gap = 3) {
 export type Make = (h: Here) => Secret;
 
 const PLACES: Partial<Record<StageId, () => Promise<{ make: Make }>>> = {
+  cafe: () => import('./cafe'),
+  cellar: () => import('./cellar'),
+  club: () => import('./club'),
   helix: () => import('./helix'),
+  lattice: () => import('./lattice'),
   salt: () => import('./salt'),
   shards: () => import('./shards'),
   street: () => import('./street'),
@@ -84,7 +88,7 @@ export class Secrets implements Here {
   constructor(readonly show: Show, readonly walker: Walker | null = null, readonly sound: Sound | null = null, private go: (to: StageId) => void = () => undefined) {
     this.id = show.doc.stage.id;
     show.engine.world.solids.add(this.root);
-    show.engine.onPose = () => { this.here?.pose?.(this); for (const w of this.world) w.pose?.(this); };
+    show.engine.onPose = () => { this.here?.pose?.(this); for (const w of this.world) w.pose?.(this); if (this.root.children.length) this.root.updateMatrixWorld(true); };
     addEventListener('pagehide', this.keep);
     void Promise.all(WORLD.map((f) => f())).then((all) => { this.world = all.map((m) => m.make(this)); }).catch(() => undefined);
     this.enter();

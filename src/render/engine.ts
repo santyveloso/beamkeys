@@ -71,6 +71,8 @@ export class Engine {
   set mirrored(on: boolean) { this.post.final.uniforms.uFlip.value = on ? 1 : 0; }
   /** Called when every lamp has its place, before their light is counted. */
   onPose: (() => void) | null = null;
+  /** Called with every laser line of the frame, before they are sent. */
+  onLaser: ((l: { count: number; capacity: number; arrays: Record<'iFrom' | 'iTo' | 'iColor', Float32Array> }) => void) | null = null;
   venue: Venue = VENUES.festival;
   /** Editor helpers drawn over the finished scene. */
   readonly overlay = new THREE.Scene();
@@ -566,6 +568,7 @@ export class Engine {
       });
     }
     for (const q of this.extra.lines) if (L.count < L.capacity) { L.arrays.iFrom.set([q[0], q[1], q[2]], L.count * 3); L.arrays.iTo.set([q[3], q[4], q[5]], L.count * 3); L.arrays.iColor.set([q[6], q[7], q[8]], L.count++ * 3); }
+    if (L.count) this.onLaser?.(L as never);
     const x = this.extra; x.beams.length = x.lines.length = x.flares.length = x.lamps.length = 0;
     L.commit();
     V.commit();
