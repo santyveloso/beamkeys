@@ -12,7 +12,8 @@ export class Walker {
   active = false;
   x = 0; y = 0; z = 0; yaw = 0; pitch = 0;
   /** Set when you step up to a door; the controller travels. */
-  onDoor: ((to: StageId) => void) | null = null;
+  onDoor: ((to: StageId, door: boolean) => void) | null = null;
+  onStep: (() => void) | null = null;
   /** The browser took the mouse back (Escape). */
   onUnlocked: (() => void) | null = null;
   /** Mouse sensitivity, and whether a menu has the attention right now. */
@@ -106,7 +107,9 @@ export class Walker {
       this.y += (floorAt(this.solid, this.x, this.z, this.y) - this.y) * (1 - Math.exp(-h * 14));
     }
     const went = Math.hypot(this.x - ox, this.z - oz);
+    const previous = this.stride;
     this.stride += went * 2.1;
+    if (Math.floor(previous / Math.PI) !== Math.floor(this.stride / Math.PI)) this.onStep?.();
     const cam = this.engine.rig.camera, bob = Math.min(1, went / Math.max(dt, 1e-3) / 3.5);
     cam.position.set(this.x + Math.cos(this.stride * 0.5) * 0.018 * bob * c, this.y + EYES + Math.sin(this.stride) * 0.028 * bob, this.z - Math.cos(this.stride * 0.5) * 0.018 * bob * s);
     const cp = Math.cos(this.pitch);
@@ -116,6 +119,6 @@ export class Walker {
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     const door = this.doors.find((d) => inDoor(d, this.x, this.z));
-    if (door) this.onDoor?.(door.to);
+    if (door) this.onDoor?.(door.to, !door.look);
   }
 }

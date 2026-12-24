@@ -1,6 +1,10 @@
 /** English first, European Portuguese as an option. */
 export type Lang = 'en' | 'pt';
 const T = {
+  vipRotate: ['Drag or use the arrow keys to rotate', 'Arrasta ou usa as setas para rodar'],
+  vipFlip: ['Flip pass', 'Virar passe'],
+  vipBack: ['Issued at Café Lua', 'Emitido no Café Lua'],
+  vipAccess: ['ALL STAGES', 'TODOS OS PALCOS'],
   walk: ['Explore', 'Explorar'], takePass: ['Take the VIP pass', 'Pegar no passe VIP'], needPass: ['VIP only. The pass is on the counter at Café Lua.', 'Só com passe VIP. Está no balcão do Café Lua.'], gotPass: ['You have the VIP pass. The stairs to every stage are open.', 'Tens o passe VIP. As escadas de todos os palcos estão abertas.'], walkHint: ['WASD to walk, drag or click to look around. Doors lead somewhere.', 'WASD para andar, clica ou arrasta para olhar. As portas vão dar a algum lado.'], walkHintDesk: ['Walk up to the light desk to play it', 'Vai até à mesa de luzes para a tocares'], sitDown: ['Play the lights', 'Tocar as luzes'],
   resume: ['Resume', 'Continuar'], map: ['Map', 'Mapa'], youAreHere: ['You are here', 'Estás aqui'], mapHint: ['Click a place to go there. Your keys play every stage at once.', 'Clica num sítio para lá ir. As tuas teclas tocam os palcos todos.'], mapFail: ['The map could not be loaded.', 'Não foi possível abrir o mapa.'], soundTitle: ['Sound', 'Som'], effectSounds: ['Effect sounds', 'Som dos efeitos'], volume: ['Volume', 'Volume'], picture: ['Picture', 'Imagem'], graphics: ['Quality', 'Qualidade'], cables: ['Cables', 'Cabos'], hang_auto: ['By itself', 'Sozinho'], hang_left: ['Left', 'Esquerda'], hang_level: ['Level', 'Nivelado'], hang_right: ['Right', 'Direita'], hang_front: ['Forward', 'Frente'], hang_low: ['Down', 'Em baixo'], timeOfDay: ['Time of day', 'Hora do dia'], timeAuto: ['Runs by itself', 'Avança sozinha'], timeDawn: ['Dawn', 'Nascer do sol'], timeDay: ['Day', 'Dia'], timeDusk: ['Dusk', 'Pôr do sol'], timeNight: ['Night', 'Noite'],
   low: ['Low', 'Baixa'], medium: ['Medium', 'Média'], high: ['High', 'Alta'], resolution: ['Resolution', 'Resolução'], auto: ['Auto', 'Auto'], autoNote: ['Adjusts by itself to keep the show smooth.', 'Ajusta-se sozinha para o espetáculo correr sem falhas.'],
@@ -9,7 +13,9 @@ const T = {
   opening: ['Press any key to take over', 'Carrega numa tecla para assumires o controlo'],
   shiftHint: ['Shift + key keeps it on', 'Shift + tecla deixa-a ligada'], ambiences: ['Ambience', 'Ambiente'], movement: ['Movement', 'Movimento'], light: ['Light', 'Luz'], effects: ['Effects', 'Efeitos'],
   speed: ['Speed', 'Velocidade'], intensity: ['Intensity', 'Intensidade'], tap: ['Tap', 'Marcar'], record: ['Record', 'Gravar'], stopRec: ['Close loop', 'Fechar loop'], loop: ['Loop', 'Loop'], mute: ['Mute', 'Silenciar'], unmute: ['Unmute', 'Ativar'], remove: ['Delete', 'Apagar'],
-  sound: ['Turn sound on', 'Ligar som'], soundWhat: ['Synthesised flames, CO₂ and fireworks. No music.', 'Chamas, CO₂ e fogo de artifício sintetizados. Sem música.'], soundOff: ['Turn sound off', 'Desligar som'], metronome: ['Metronome', 'Metrónomo'], quantize: ['Snap to', 'Acertar com'], off: ['Off', 'Não'], beat: ['Beat', 'Batida'], bar: ['Bar', 'Compasso'],
+  sound: ['Turn sound on', 'Ligar som'],
+  soundWhat: ['Ambience, crowd and effects. No music.', 'Ambiente, público e efeitos. Sem música.'],
+  soundOff: ['Turn sound off', 'Desligar som'], metronome: ['Metronome', 'Metrónomo'], quantize: ['Snap to', 'Acertar com'], off: ['Off', 'Não'], beat: ['Beat', 'Batida'], bar: ['Bar', 'Compasso'],
   camera: ['Camera', 'Câmara'], crowd: ['Crowd', 'Público'], wide: ['Wide', 'Geral'], drone: ['Drone', 'Drone'], stage: ['Stage', 'Palco'], venue: ['Venue', 'Local'], more: ['More', 'Mais'], less: ['Less', 'Menos'], close: ['Close', 'Fechar'],
   fullscreen: ['Fullscreen', 'Ecrã inteiro'], hideKeys: ['Hide keyboard', 'Esconder teclado'], showKeys: ['Show keyboard', 'Mostrar teclado'], language: ['Português', 'English'], demo: ['Play the opening show', 'Ver o espetáculo de abertura'],
   fullStrobe: ['Full-speed strobe', 'Strobe sem limite'], strobeTitle: ['Flashing lights can cause seizures', 'Luzes a piscar podem causar convulsões'],

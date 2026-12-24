@@ -10,6 +10,7 @@ import { Keyboard } from './Keyboard';
 import { Menu } from './Menu';
 import { KeyPanel } from './KeyPanel';
 import { StagePanel } from './StagePanel';
+import { VipPickup } from './VipPickup';
 import { WorldMap } from './WorldMap';
 import { Segmented, TopBar } from './TopBar';
 import { POSES } from '../core/flown';
@@ -27,7 +28,7 @@ export function App() {
   }, []);
   useEffect(() => startAutosave(() => setUi({ notice: 'saveFail' })), []);
   useEffect(() => { document.documentElement.lang = lang === 'pt' ? 'pt-PT' : 'en'; }, [lang]);
-  useEffect(() => { if (!notice) return; const id = setTimeout(() => setUi({ notice: null }), 5000); return () => clearTimeout(id); }, [notice]);
+  useEffect(() => { if (!notice || notice === 'gotPass') return; const id = setTimeout(() => setUi({ notice: null }), 5000); return () => clearTimeout(id); }, [notice]);
   // Buttons give the keyboard back to the show after a mouse click. An open window keeps it: Enter must reach its safe answer.
   const unfocus = useCallback((e: React.PointerEvent) => { if (!(e.target instanceof Element) || e.target.closest('input[type=number],input[type=text],select')) return; requestAnimationFrame(() => { const a = document.activeElement; if (a instanceof HTMLElement && a.matches('button, input[type=range], input[type=checkbox]') && !a.closest('dialog')) a.blur(); }); }, []);
 
@@ -45,13 +46,13 @@ export function App() {
             </div>
             {tab === 'keys' ? <KeyPanel /> : <StagePanel />}
           </aside>}
-          {mode === 'walk' && <><p className={`hint walk${nearDesk || near ? ' near' : ''}`}>{near === 'pass' ? <><kbd>E</kbd> {t('takePass')}</> : near === 'rope' ? <>{t('needPass')}{nearDesk && <> <kbd>E</kbd> {t('sitDown')}</>}</> : nearDesk ? <><kbd>E</kbd> {t('sitDown')}</> : t(place ? 'walkHint' : 'walkHintDesk')}</p><i className="aim" /></>}
+          {mode === 'walk' && notice !== 'gotPass' && <><p className={`hint walk${nearDesk || near ? ' near' : ''}`}>{near === 'pass' ? <><kbd>E</kbd> {t('takePass')}</> : near === 'rope' ? <>{t('needPass')}{nearDesk && <> <kbd>E</kbd> {t('sitDown')}</>}</> : nearDesk ? <><kbd>E</kbd> {t('sitDown')}</> : t(place ? 'walkHint' : 'walkHintDesk')}</p><i className="aim" /></>}
           {menu && <Menu />}
           {map && <WorldMap />}
           <div className={`fade${fade ? ' on' : ''}`} />
           {(opening || mixHint) && <p className="hint">{t(opening ? 'opening' : 'mix')}</p>}
           {(mode === 'play' ? keyboard : mode === 'edit' && tab === 'keys') && <Keyboard />}
-          {notice && <p className="notice" role="status">{notice === 'saved' ? t('saved') : t(notice as 'badFile')}</p>}
+          {notice === 'gotPass' ? <VipPickup /> : notice && <p className="notice" role="status">{notice === 'saved' ? t('saved') : t(notice as 'badFile')}</p>}
         </AppContext.Provider>
       )}
     </div>
