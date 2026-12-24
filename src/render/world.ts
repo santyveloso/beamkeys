@@ -15,7 +15,9 @@ import { FINISH, ModelBuilder } from './builder';
 import type { VenueScene } from './springs';
 import { createLitMaterial, type Uniforms } from './lit';
 import * as M from './models';
-import { personGeometry } from './people';
+import { character } from './character';
+import { loadWardrobe, presets, type Look } from '../core/wardrobe';
+import { EYES } from '../explore/walk';
 import { createScreenMaterial } from './visuals';
 
 const geo = new Map<string, THREE.BufferGeometry>();
@@ -70,6 +72,48 @@ export class World {
   private heads: HeadSlot[] = [];
   private panels: { light: number; mesh: THREE.InstancedMesh; slot: number }[] = [];
   private dynamic: THREE.InstancedMesh[] = [];
+  private outfit = loadWardrobe().active;
+  private reflection: THREE.Mesh | null = null;
+  private onFoot = false;
+  set walking(on: boolean) {
+    if (this.onFoot === on) return;
+    this.onFoot = on;
+    this.updateDJ();
+  }
+  // The resident takes the decks while the player is on the floor.
+  private boothLook() {
+    return this.onFoot ? presets[this.outfit.top === 'cut' ? 2 : 1] : this.outfit;
+  }
+  private updateDJ() {
+    if (!this.dj) return;
+    this.dj.geometry.dispose();
+    this.dj.geometry = character(this.boothLook(), 'dj');
+  }
+  wear(look: Look) {
+    this.outfit = look;
+    if (!this.onFoot) this.updateDJ();
+    if (this.reflection) {
+      this.reflection.geometry.dispose();
+      this.solids.remove(this.reflection);
+      this.reflection = null;
+    }
+  }
+  reflectPlayer(cam: THREE.PerspectiveCamera, visible: boolean) {
+    if (!this.onFoot || !visible) {
+      if (this.reflection) this.reflection.visible = false;
+      return;
+    }
+    if (!this.reflection) {
+      this.reflection = new THREE.Mesh(character(this.outfit), this.lit);
+      this.solids.add(this.reflection);
+    }
+    const m = this.reflection, d = cam.getWorldDirection(this._d);
+    m.visible = true;
+    m.position.copy(cam.position);
+    m.position.y -= EYES;
+    m.rotation.y = Math.atan2(d.x, d.z);
+    m.updateMatrixWorld(true);
+  }
   private dj: THREE.Mesh | null = null;
   private djBase = new THREE.Vector3();
   root = new THREE.Group();
@@ -329,7 +373,8 @@ export class World {
     mergeInto(casterLit, this.casters);
     const b = by('booth')[0];
     if (b) {
-      this.dj = new THREE.Mesh(shape('dj', djGeometry), this.lit);
+      this.dj = new THREE.Mesh(character(this.boothLook(), 'dj'), this.lit);
+      this.dj.userData.owned=true;
       this.djBase.set(0, -0.02, -0.72).applyQuaternion(quatOf(b.r, quat)).add(pos.set(...b.p));
       this.dj.quaternion.copy(quat);
       this.casters.add(this.dj);
@@ -611,17 +656,6 @@ export class World {
     const arr = (mesh.geometry.getAttribute('iEmit') as THREE.InstancedBufferAttribute).array as Float32Array, l = mixer.level[i] ** 2 * gain, s3 = slot * 3, i3 = i * 3;
     arr[s3] = mixer.color[i3] * l + 0.004; arr[s3 + 1] = mixer.color[i3 + 1] * l + 0.004; arr[s3 + 2] = mixer.color[i3 + 2] * l + 0.004;
   }
-}
-
-/** The DJ uses the crowd's body generator with the ordinary surface material. */
-function djGeometry() {
-  const g = personGeometry('dj', 0.03).toNonIndexed(), n = g.getAttribute('position').count, info = g.getAttribute('aInfo');
-  const albedo = new Float32Array(n * 3), surface = new Float32Array(n * 3), tone = [[0.3, 0.17, 0.11], [0.02, 0.02, 0.022], [0.015, 0.015, 0.02], [0.02, 0.013, 0.01], [0, 0, 0]];
-  for (let i = 0; i < n; i++) { albedo.set(tone[Math.round(info.getX(i))], i * 3); surface.set([0.75, 0, 0], i * 3); }
-  g.setAttribute('aAlbedo', new THREE.BufferAttribute(albedo, 3));
-  g.setAttribute('aSurface', new THREE.BufferAttribute(surface, 3));
-  g.deleteAttribute('aInfo');
-  return g;
 }
 
 /** Lines of light over a block: a diamond lattice drawn with short dashes, a dot in every cell, and bright corners. */

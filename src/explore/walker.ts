@@ -78,6 +78,7 @@ export class Walker {
   pause(on: boolean) { this.paused = on; this.release(); if (on && this.locked) document.exitPointerLock(); }
   setActive(on: boolean) {
     this.active = on;
+    this.engine.world.walking = on;
     this.release();
     if (on) this.engine.rig.manual = true;
     else if (this.locked) document.exitPointerLock();

@@ -3,6 +3,9 @@
  * thousands of people cost two texture reads each instead of a light loop per vertex.
  */
 import * as THREE from 'three';
+import { character } from './character';
+import { outfit, vibeAt, type Look } from '../core/wardrobe';
+import type { StageId } from '../core/types';
 import { hash } from '../core/math';
 import { FULLSCREEN_VERT, LIGHTS_GLSL } from './glsl';
 import type { Uniforms } from './lit';
@@ -22,7 +25,7 @@ export interface CrowdZone {
 }
 const MAP = 160;
 /** Body detail: mesh cell size, and the distance up to which it is used. */
-const DETAIL = [{ cell: 0.036, to: 9 }, { cell: 0.085, to: 26 }, { cell: 0.15, to: 1e9 }];
+const DETAIL = [{ cell: 0.062, to: 6 }, { cell: 0.102, to: 19 }, { cell: 0.15, to: 1e9 }];
 
 const MAP_FRAG = /* glsl */ `
 ${LIGHTS_GLSL}
@@ -47,7 +50,7 @@ void main() {
 const VERT = /* glsl */ `
 attribute vec2 aInfo;
 attribute vec4 iPlace;  // x, y, z, yaw
-attribute vec4 iLook;   // seed, height, shirt, skin
+attribute vec4 iLook;   // dance + seed, height, packed clothing, packed skin/hair
 uniform sampler2D uCrowdLight, uCrowdDir;
 uniform vec4 uMapRect;
 uniform float uTime, uBeat, uEnergy;
@@ -55,24 +58,25 @@ uniform vec3 uAmbient;
 uniform vec4 uStageBox;
 varying vec3 vN, vCol, vLight, vDir, vW;
 varying float vPhone, vOpen;
-vec3 shirt(float h) {
-  if (h < 0.5) return vec3(0.03 + h * 0.06);
-  if (h < 0.62) return vec3(0.32, 0.31, 0.29);
-  if (h < 0.7) return vec3(0.22, 0.02, 0.025);
-  if (h < 0.78) return vec3(0.02, 0.05, 0.16);
-  if (h < 0.86) return vec3(0.24, 0.13, 0.03);
-  if (h < 0.93) return vec3(0.02, 0.11, 0.08);
-  return vec3(0.3, 0.09, 0.2);
+#ifdef CLOSE
+attribute vec3 aAlbedo;
+#endif
+vec3 unpackColor(float c) {
+  vec3 rgb = mod(floor(c / vec3(256.,16.,1.)),16.) / 15.;
+  return rgb*rgb;
 }
 void main() {
   // Nobody stands right in front of a raised camera; on foot you may come closer.
   if (distance(iPlace.xz, cameraPosition.xz) < (cameraPosition.y - iPlace.y > 2.2 ? 2.1 : 0.9)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec3 p = position, n = normal;
-  float s = iLook.x, e = uEnergy, own = 0.75 + 0.5 * fract(s * 7.3);
+  float dance = floor(iLook.x), s = fract(iLook.x), e = uEnergy, own = 0.75 + 0.5 * fract(s * 7.3);
   // Everyone feels the same beat with their own delay; energy decides how high they jump.
   float b = uBeat + (fract(s * 3.7) - 0.5) * 0.22, hop = abs(sin(3.14159 * b));
   float jump = smoothstep(0.35, 0.9, e * own) * step(0.35, fract(s * 5.1));
   float sway = sin(uTime * (0.7 + 0.5 * s) + s * 40.0);
+  if (dance == 1.) { sway = sin(b * 3.14159 + s) * 1.5; hop *= 0.62; }
+  if (dance == 2.) { hop = hop * hop; jump = max(jump, 0.48 * e); }
+  if (dance == 3.) { sway += 1.6 * sin(b * 1.5708 + s); jump *= 0.25; }
   if (aInfo.y > 0.0) {
     // Arms come down in front of the chest. Both sides turn together, so joined hands never tear apart.
     float up = smoothstep(0.12, 0.42, e * own + 0.12 * sway), w = smoothstep(0.0, 0.3, aInfo.y);
@@ -97,9 +101,12 @@ void main() {
   vec2 bd = (iPlace.xz - uStageBox.xy) / uStageBox.z;
   vLight += uAmbient * 0.8 * open / (1.0 + 2.5 * dot(bd, bd));
   int part = int(aInfo.x + 0.5);
-  vec3 skin = mix(vec3(0.42, 0.24, 0.16), vec3(0.09, 0.045, 0.028), iLook.w);
-  float hr = fract(s * 11.0);
-  vCol = part == 0 ? skin : part == 1 ? shirt(iLook.z) : part == 2 ? vec3(0.03, 0.035, 0.05) : part == 3 ? mix(vec3(0.03, 0.022, 0.018), vec3(0.16, 0.09, 0.035), step(0.75, hr) * hr) : vec3(0.01);
+  #ifdef CLOSE
+    vCol = aAlbedo;
+  #else
+    float code = part == 0 ? iLook.w : part == 1 ? iLook.z : part == 2 ? iLook.z / 4096. : iLook.w / 4096.;
+    vCol = part == 4 ? vec3(0.01) : unpackColor(code);
+  #endif
   vPhone = part == 4 ? 1.0 : 0.0;
   gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
 }`;
@@ -125,7 +132,13 @@ void main() {
 const CALM = [0, 5, 9, 10, 11];
 const POSE_SHARE = [0.2, 0.34, 0.46, 0.52, 0.6, 0.7, 0.78, 0.87, 0.93, 1.01];
 
+// Two RGB444 swatches fit exactly into a 24-bit float mantissa.
+function pack(c: number) { return ((c >> 12) & 0xf00) | ((c >> 8) & 0xf0) | ((c >> 4) & 15); }
+interface Guest { pose: number; look: Look }
 export class Crowd {
+  private closeMaterial: THREE.ShaderMaterial;
+  private close = new Map<Guest, THREE.Mesh>();
+  stage: StageId = 'festival';
   readonly group = new THREE.Group();
   readonly mapTarget = new THREE.WebGLRenderTarget(MAP, MAP, { count: 2, type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter });
   readonly mapMaterial: THREE.ShaderMaterial;
@@ -140,7 +153,7 @@ export class Crowd {
   shadeMesh: THREE.Mesh | null = null;
   private material: THREE.ShaderMaterial;
   private shade: THREE.ShaderMaterial | null = null;
-  private people: { place: Float32Array; look: Float32Array; levels: THREE.InstancedBufferGeometry[]; meshes: THREE.Mesh[] }[] = [];
+  private people: { guests: Guest[]; place: Float32Array; look: Float32Array; levels: THREE.InstancedBufferGeometry[]; meshes: THREE.Mesh[] }[] = [];
   private instGroup = new THREE.Group();
   private mergedRefl: THREE.Mesh | null = null;
   private sortedAt = new THREE.Vector3(1e9, 0, 0);
@@ -152,6 +165,7 @@ export class Crowd {
   constructor(shared: Uniforms) {
     this.mapMaterial = new THREE.ShaderMaterial({ uniforms: { ...shared, uMapRect: { value: this.rect }, uMapY: { value: this.slope } }, glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VERT.replace('varying', 'out'), fragmentShader: MAP_FRAG.replace(/varying/g, 'in').replace('gl_FragColor', 'oLight').replace('layout(location = 1)', 'layout(location = 0) out highp vec4 oLight;\nlayout(location = 1)'), depthTest: false, depthWrite: false });
     const u = { ...shared, uMapRect: { value: this.rect }, uCrowdLight: { value: this.mapTarget.textures[0] }, uCrowdDir: { value: this.mapTarget.textures[1] } };
+    this.closeMaterial = new THREE.ShaderMaterial({ uniforms: u, vertexShader: VERT, fragmentShader: FRAG, defines: { CLOSE: 1 } });
     this.material = new THREE.ShaderMaterial({ uniforms: u, vertexShader: VERT, fragmentShader: FRAG });
   }
 
@@ -159,11 +173,16 @@ export class Crowd {
   build(zones: CrowdZone[], blocked: (x: number, z: number, y: number) => boolean) {
     this.mergedRefl?.geometry.dispose();
     this.mergedRefl = null;
+    for (const p of this.people) for (const g of p.levels) g.dispose();
+    for (const m of this.close.values()) m.geometry.dispose();
+    this.close.clear();
+    this.shadeMesh?.geometry.dispose();
     this.instGroup.clear();
     this.group.clear();
     this.instGroup.matrixAutoUpdate = false;
     this.group.add(this.instGroup);
     const shapes = (Crowd.shapes ??= CROWD_POSES.map((p) => DETAIL.map((d) => personGeometry(p, d.cell))));
+    const guests: Guest[][] = shapes.map(() => []);
     const place: number[][] = shapes.map(() => []), look: number[][] = shapes.map(() => []);
     this.count = 0;
     let n = 0;
@@ -180,10 +199,41 @@ export class Crowd {
         if (hash(n, 1) < (z.rake ? 0.1 : 0.04 + 0.45 * depth * depth)) continue;
         const x = px + (hash(n, 2) - 0.5) * z.gap * 0.75, zz = pz + (hash(n, 3) - 0.5) * z.gap * (z.rake ? 0.1 : 0.75);
         if (blocked(x, zz, z.y)) continue;
-        const r = hash(n, 4), pose = z.mingle ? CALM[Math.floor(r * CALM.length)] : Math.max(0, POSE_SHARE.findIndex((s) => r < s));
-        const yaw = z.mingle ? hash(n, 10) * 6.283 : z.face ? Math.atan2(z.face[0] - x, z.face[1] - zz) : Math.PI + Math.atan2(x * 0.45, zz + 14);
+        const crew = !z.rake && !z.mingle && row === 0 && hash(n, 17) < .11;
+        const r = hash(n, 4), pose = crew ? 0 : z.mingle ? CALM[Math.floor(r * CALM.length)] : Math.max(0, POSE_SHARE.findIndex((s) => r < s));
+        const yaw = z.mingle
+          ? hash(n, 10) * 6.283
+          : z.face
+          ? Math.atan2(z.face[0] - x, z.face[1] - zz)
+          : Math.PI + Math.atan2(x * 0.45, zz + 14);
         place[pose].push(x, z.y + (z.rake ? Math.floor(pz - z.z0) * z.rake : 0), zz, yaw + (hash(n, 5) - 0.5) * 0.6);
-        look[pose].push(hash(n, 6), 0.9 + 0.17 * hash(n, 7), hash(n, 8), hash(n, 9) ** 1.6);
+        const vibe = crew
+            ? (r < .4 ? 'photo' : r < .85 ? 'security' : 'light')
+            : this.stage === 'cafe' && n % 13 === 0
+            ? 'bar'
+            : vibeAt(this.stage, n),
+          outfitAtSpot = outfit(n, vibe),
+          c = outfitAtSpot.colors;
+        if (pose === 3) {
+          outfitAtSpot.hand = 'phone';
+          c.hand = 0x26252b;
+        }
+        guests[pose].push({ pose, look: outfitAtSpot });
+        const dance = z.mingle || crew
+          ? 0
+          : vibe === 'techno'
+          ? 1
+          : ['hard', 'bass', 'rave'].includes(vibe)
+          ? 2
+          : ['house', 'beach'].includes(vibe)
+          ? 3
+          : 0;
+        look[pose].push(
+          dance + hash(n, 6) * .99999,
+          .9 + .17 * hash(n, 7),
+          pack(c.top) + 4096 * pack(c.bottom),
+          pack(c.skin) + 4096 * pack(c.hair || c.skin),
+        );
         this.count++;
       }
     }
@@ -260,7 +310,7 @@ export class Crowd {
         meshes.push(m);
         return ig;
       };
-      this.people.push({ place: new Float32Array(p), look: new Float32Array(look[i]), levels: shapes[i].map(make), meshes });
+      this.people.push({ guests: guests[i], place: new Float32Array(p), look: new Float32Array(look[i]), levels: shapes[i].map(make), meshes });
     });
     this.sortedAt.set(1e9, 0, 0);
   }
@@ -275,20 +325,60 @@ export class Crowd {
   /** Picks a body detail by distance and drops people behind the camera. Redone when the view really changes. */
   updateDetail(cam: THREE.PerspectiveCamera) {
     const p0 = cam.position, d = cam.getWorldDirection(new THREE.Vector3());
-    if (this.sortedAt.distanceToSquared(p0) < 1 && this.sortedDir.dot(d) > 0.998) return;
+    if (this.sortedAt.distanceToSquared(p0) < .36 && this.sortedDir.dot(d) > 0.998) return;
     this.sortedAt.copy(p0);
     this.sortedDir.copy(d);
     // Half the horizontal view plus a margin for what can change before the next sort.
-    const half = Math.min(3, Math.atan(Math.tan((cam.fov * Math.PI) / 360) * cam.aspect) + 0.14), steep = Math.abs(d.y) > 0.6, fl = Math.hypot(d.x, d.z) || 1;
+    const half = Math.min(3, Math.atan(Math.tan((cam.fov * Math.PI) / 360) * cam.aspect) + 0.14),
+      steep = Math.abs(d.y) > 0.6,
+      fl = Math.hypot(d.x, d.z) || 1;
+    const cosHalf = Math.cos(half), sinHalf = Math.sin(half);
+    for (const m of this.close.values()) m.visible = false;
     for (const p of this.people) {
       const n = p.levels.map(() => 0);
       for (let i = 0; i < p.place.length; i += 4) {
         const x = p.place[i] - p0.x, z = p.place[i + 2] - p0.z, dist = Math.hypot(x, z);
-        if (!this.all && !steep && dist > 3 && (x * d.x + z * d.z) / (dist * fl) < Math.cos(half)) continue;
+        // Include the shoulder radius and movement before the next sort, even on a narrow phone.
+        if (
+          !this.all && !steep && dist > 1.15 &&
+          (x * d.x + z * d.z) / fl < cosHalf * Math.sqrt(dist * dist - 1.15 * 1.15) - sinHalf * 1.15
+        ) continue;
+        // Only nearby guests get individual meshes. Keep these across camera turns.
+        const height = p0.y - p.place[i + 1];
+        // The shader hides everyone within .9 m. Allow .6 m of movement between sorts.
+        if (!this.all && dist < .3) continue;
+        if (height < 2.25 && height > -.5 && dist < 4.2) {
+          const guest = p.guests[i / 4];
+          let m = this.close.get(guest);
+          if (!m) {
+            const g = character(guest.look, CROWD_POSES[guest.pose], false);
+            const ig = new THREE.InstancedBufferGeometry();
+            ig.index = g.index;
+            for (const k of ['position', 'normal', 'aInfo', 'aAlbedo']) ig.setAttribute(k, g.getAttribute(k));
+            ig.setAttribute('iPlace', new THREE.InstancedBufferAttribute(p.place.slice(i, i + 4), 4));
+            ig.setAttribute('iLook', new THREE.InstancedBufferAttribute(p.look.slice(i, i + 4), 4));
+            ig.instanceCount = 1;
+            m = new THREE.Mesh(ig, this.closeMaterial);
+            m.frustumCulled = false;
+            m.matrixAutoUpdate = false;
+            this.instGroup.add(m);
+            this.close.set(guest, m);
+          }
+          m.visible = true;
+          continue;
+        }
         const lv = DETAIL.findIndex((q) => dist < q.to), g = p.levels[lv], k = n[lv]++ * 4;
         for (let c = 0; c < 4; c++) { (g.getAttribute('iPlace').array as Float32Array)[k + c] = p.place[i + c]; (g.getAttribute('iLook').array as Float32Array)[k + c] = p.look[i + c]; }
       }
       p.levels.forEach((g, i) => { g.instanceCount = n[i]; p.meshes[i].visible = n[i] > 0; if (n[i] > 0) { g.getAttribute('iPlace').needsUpdate = true; g.getAttribute('iLook').needsUpdate = true; } });
+    }
+    for (const [guest, m] of this.close) {
+      if (this.close.size <= 96) break;
+      if (!m.visible) {
+        this.instGroup.remove(m);
+        m.geometry.dispose();
+        this.close.delete(guest);
+      }
     }
   }
 }

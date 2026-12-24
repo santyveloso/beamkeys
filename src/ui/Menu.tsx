@@ -1,9 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import type { Settings } from '../settings';
 import { VENUES } from '../stages';
 import { setSettings, setUi, useUi } from '../store';
 import { useController, useWords } from './context';
 import { Segmented } from './TopBar';
+
+const Character = lazy(() => import('./Character'));
 
 function Slider({ label, value, text, min, max, step, onChange }: { label: string; value: number; text: string; min: number; max: number; step: number; onChange: (v: number) => void }) {
   return <label className="set"><span>{label}</span><input type="range" min={min} max={max} step={step} value={value} aria-valuetext={text} onChange={(e) => onChange(Number(e.target.value))} /><output>{text}</output></label>;
@@ -11,6 +13,7 @@ function Slider({ label, value, text, min, max, step, onChange }: { label: strin
 
 /** Opened with Escape. The show goes on behind it, so every setting is seen at once. */
 export function Menu() {
+  const [creating, create] = useState(false);
   const ctl = useController(), { t, lang } = useWords(), ref = useRef<HTMLDialogElement>(null);
   const s = useUi((x) => x.settings), mode = useUi((x) => x.mode), sound = useUi((x) => x.sound), place = useUi((x) => !!VENUES[x.doc.stage.id].place), stage = useUi((x) => x.doc.stage.id);
   useEffect(() => { ref.current?.showModal(); }, []);
@@ -23,6 +26,8 @@ export function Menu() {
         {mode === 'walk' ? !place && <button onClick={() => { close(); ctl.sit(); }}>{t('sitDown')}</button> : <button onClick={() => { close(); ctl.explore(); }}>{t('walk')}</button>}
         <button onClick={() => setUi({ menu: false, map: true })}>{t('map')}</button>
       </nav>
+      <button onClick={() => create(true)}>{t('character')}</button>
+      {creating && <Suspense fallback={null}><Character close={() => create(false)} /></Suspense>}
       <section>
         <h3>{t('soundTitle')}</h3>
         <label className="set"><span>{t('effectSounds')}</span><input type="checkbox" checked={sound} onChange={(e) => setUi({ sound: e.target.checked, ...(e.target.checked ? {} : { metronome: false }) })} /></label>
