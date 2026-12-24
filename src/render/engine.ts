@@ -9,6 +9,7 @@ import type { Voice } from '../core/voices';
 import { DOORS } from '../stages/doors';
 import { inside, under } from '../stages/vip';
 import { Winches } from '../core/winch';
+import { Flown, HANGS, type Pose } from '../core/flown';
 import { Fabric } from './fabric';
 import { HOUSE, VENUES, type Venue } from '../stages';
 import { quatOf } from '../stages/kit';
@@ -101,6 +102,10 @@ export class Engine {
   private sunCam = new THREE.OrthographicCamera(-SUN_REACH, SUN_REACH, SUN_REACH, -SUN_REACH, 1, 260);
   private sunDrawn = new THREE.Vector3(9, 9, 9);
   private winches = new Winches();
+  /** How the hanging body is asked to hang, and whether it must stay exactly where the editor draws it. */
+  flown: Pose = 'left'; flownStill = false;
+  private flying = new Flown();
+  private flownAt = [9, 9, 9, 9];
   private lastBeat = 0;
   private floorNormal = new THREE.Vector3();
   private floorPoint = new THREE.Vector3();
@@ -209,6 +214,7 @@ export class Engine {
     mixer.setRig(items, v.rig);
     this.world.build(items, v, mixer);
     this.colliders.build(items, v);
+    this.flownAt.fill(9); if (this.skyOf !== id) this.flying.settle();
     this.field.setBounds(...v.bounds);
     const clear = this.world.access ? [under(this.world.access.flights[0], 1.6)] : [];
     const floor = id + this.crowd.density + clear.join() + JSON.stringify(items.filter((i) => i.kind === 'deck' || i.group === 'towers' || (i.kind === 'speaker' && i.content === 'sub')).map((i) => [i.p, i.s]));
@@ -278,6 +284,7 @@ export class Engine {
     s.uEnergy.value = this.venue.place ? 0 : mixer.energy; // Nobody dances in the street.
     this.rig.update(f.dt, f.time, this.venue, mixer.total);
     cam.updateMatrixWorld();
+    this.fly(f);
     this.world.update(mixer, f.beat, f.ambience);
     if (this.ambCacheId !== f.ambience) { this.ambCacheId = f.ambience; this.ambCache = amb.colors.map((c) => hexToLinear(c)); }
     const palLin = this.ambCache;
@@ -511,6 +518,17 @@ export class Engine {
     if (this.flares.count !== flaresBefore) this.flares.commit();
   }
 
+  /** Swings the hanging body and everything bolted to it. */
+  private fly(f: FrameInput) {
+    const h = this.venue.hung; if (!h) return;
+    if (this.flownStill) this.flying.settle(); else this.flying.update(f.dt, this.flown, f.beat);
+    const n = this.flying.now;
+    if (n.every((v, i) => Math.abs(v - this.flownAt[i]) < 0.0002)) return;
+    this.flownAt = [...n];
+    const L = HANGS.left, was = new THREE.Quaternion().setFromEuler(new THREE.Euler(L[0], L[1], L[2])), turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(n[0], n[1], n[2])).multiply(was.invert()), at = new THREE.Vector3(...h.at);
+    const by = new THREE.Matrix4().compose(at.clone().add(this._v0.set(0, n[3], 0)).sub(at.clone().applyQuaternion(turn)), turn, new THREE.Vector3(1, 1, 1));
+    this.world.fly(by, turn); this.colliders.move(by, turn); this.lastAim.fill(99);
+  }
   /** Sky, sun and their light for this frame. */
   private daylight(dt: number) {
     const v = this.venue, s = this.shared, day = this.post.final.uniforms.uDay, light = s.uSkyLight.value as THREE.Vector3, sun = s.uSunCol.value as THREE.Vector3, dir = s.uSunDir.value as THREE.Vector3, own = v.sky ?? 'night', l = v.skyLight ?? (own === 'night' ? CITY_LIGHT : EVENING_LIGHT);

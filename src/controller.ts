@@ -115,6 +115,7 @@ export class Controller {
     show.safeStrobe = !s.fullStrobe;
     show.speed = s.speed;
     show.intensity = s.intensity;
+    show.engine.flown = s.flown; show.engine.flownStill = s.mode === 'edit' && s.tab === 'stage';
   }
 
   // ---- Walking ----

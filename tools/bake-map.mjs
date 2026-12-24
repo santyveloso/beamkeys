@@ -25,5 +25,5 @@ if (IDS.every((id) => existsSync(`${DIR}/${id}.json`))) {
   const h = Buffer.from(JSON.stringify(head)), pad = Buffer.alloc((4 - ((4 + h.length) % 4)) % 4, 32), n = Buffer.alloc(4); n.writeUInt32LE(h.length + pad.length);
   const file = gzipSync(Buffer.concat([n, h, pad, ...parts]), { level: 9 }); writeFileSync('src/assets/map.bin', file);
   console.log('total', head.reduce((s, x) => s + x.tris, 0), 'tris', (file.length / 1e6).toFixed(2), 'MB');
-}
+} else { console.error('map.bin NOT written: .tmp/bake lacks other venues. Run once without arguments.'); process.exit(1); }
 process.exit();

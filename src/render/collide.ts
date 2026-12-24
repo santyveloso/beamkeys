@@ -3,7 +3,7 @@ import type { Item } from '../core/types';
 import { quatOf } from '../stages/kit';
 import type { Venue } from '../stages';
 
-interface Box { c: THREE.Vector3; inv: THREE.Quaternion; h: THREE.Vector3 }
+interface Box { c: THREE.Vector3; inv: THREE.Quaternion; h: THREE.Vector3; rest?: { c: THREE.Vector3; q: THREE.Quaternion } }
 
 /** Size and centre offset of an item's bounding box, in its own space. Shared by beams and the editor. */
 export function itemBox(i: Item): { size: [number, number, number]; offset: [number, number, number] } {
@@ -35,9 +35,12 @@ export class Colliders {
     this.venue = venue;
     this.boxes = items.filter((i) => ['deck', 'screen', 'wall', 'booth'].includes(i.kind)).map((i) => {
       const b = itemBox(i), q = quatOf(i.r);
-      return { c: new THREE.Vector3(...b.offset).applyQuaternion(q).add(new THREE.Vector3(...i.p)), inv: q.clone().invert(), h: new THREE.Vector3(...b.size).multiplyScalar(0.5) };
+      const c = new THREE.Vector3(...b.offset).applyQuaternion(q).add(new THREE.Vector3(...i.p));
+      return { c, inv: q.clone().invert(), h: new THREE.Vector3(...b.size).multiplyScalar(0.5), rest: venue.hung?.groups.includes(i.group) ? { c: c.clone(), q: q.clone() } : undefined };
     });
   }
+  /** Follows the body that hangs from motors. */
+  move(by: THREE.Matrix4, turn: THREE.Quaternion) { for (const b of this.boxes) if (b.rest) { b.c.copy(b.rest.c).applyMatrix4(by); b.inv.copy(turn).multiply(b.rest.q).invert(); } }
   insideDeck(items: readonly Item[], x: number, z: number, margin: number, y = 0) {
     return items.some((i) => ((i.kind === 'deck' && i.p[1] + i.s[1] / 2 > y + 0.1 && i.p[1] - i.s[1] / 2 < 1.5) || (y === 0 && i.kind === 'speaker' && i.content === 'sub') || i.kind === 'truss' && i.p[1] - i.s[0] / 2 < 1 && i.group === 'towers') && Math.abs(x - i.p[0]) < (i.kind === 'deck' ? i.s[0] / 2 : 0.7) + margin && Math.abs(z - i.p[2]) < (i.kind === 'deck' ? i.s[2] / 2 : 0.7) + margin);
   }

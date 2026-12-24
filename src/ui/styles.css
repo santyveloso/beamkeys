@@ -134,3 +134,8 @@ summary { cursor: pointer; color: var(--dim); margin-bottom: 8px; }
 .map.going .spot, .map.going p, .map.going .close { opacity: 0; transition: opacity 0.2s; }
 .map p { position: absolute; left: 20px; bottom: 18px; margin: 0; font-size: max(14px, 0.85vw); color: #d6d9e2; text-shadow: 0 1px 3px #000; pointer-events: none; }
 .map .close { position: absolute; right: 18px; top: 16px; }
+
+/* Cables of a hanging body, under the camera buttons. */
+.flown { position: fixed; top: 58px; right: 16px; z-index: 3; display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.flown > span { text-shadow: 0 1px 6px #000; }
+.app.mapped .flown { display: none; }
