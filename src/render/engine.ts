@@ -63,6 +63,10 @@ export class Engine {
   readonly particles: Particles;
   readonly colliders = new Colliders();
   readonly field = new LightField();
+  /** Light that is not on the rig: beams of [x, y, z, dx, dy, dz, r, g, b, spread, length or 0 to look for the ground, softness], laser lines, flares and lamps. Emptied after every frame. */
+  readonly extra = { beams: [] as number[][], lines: [] as number[][], flares: [] as number[][], lamps: [] as PointLight[] };
+  /** Called when every lamp has its place, before their light is counted. */
+  onPose: (() => void) | null = null;
   venue: Venue = VENUES.festival;
   /** Editor helpers drawn over the finished scene. */
   readonly overlay = new THREE.Scene();
@@ -73,7 +77,7 @@ export class Engine {
   private items: readonly Item[] = [];
   private post: Post;
   private visuals: Visuals;
-  private shared: Uniforms;
+  readonly shared: Uniforms;
   private hdr!: THREE.WebGLRenderTarget;
   private volume!: THREE.WebGLRenderTarget;
   private halfDepth!: THREE.WebGLRenderTarget;
@@ -277,6 +281,8 @@ export class Engine {
     this.everything.updateMatrixWorld(true);
   }
   resetView() { this.post.resetExposure(); }
+  /** The lamps are not where they were: look again for where each beam lands. */
+  moved() { this.lastAim.fill(99); }
   /** Draws another scene with the same film finish instead of the venue. */
   renderInstead(draw: (r: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget) => void, dt: number, time: number, output: THREE.WebGLRenderTarget | null = null) {
     this.renderer.info.reset();
@@ -310,6 +316,7 @@ export class Engine {
     this.daylight(f.dt);
     this.world.scene?.update({ dt: f.dt, time: f.time, beat: f.beat, energy: mixer.energy, level: mixer.gate * f.intensity * (1 - 0.3 * (s.uNight.value as number)), voices: f.voices, ambience: f.ambience, own: f.ambience === HOUSE[this.venue.id] });
     this.lastBeat = f.beat;
+    this.onPose?.();
     const gate = mixer.gate, fire = (kind: string, i: number) => {
       let l = 0;
       for (const v of f.voices) if (v.anim.sfx === kind && v.env > 0) {
@@ -445,6 +452,8 @@ export class Engine {
       }
       F.set(n++, x, y, z, dx, dy, dz, k, opt.lens / k, lit, r * power * near, g * power * near, b * power * near, opt.soft, this.gobos[i], time * 0.5 * (i % 2 ? 1 : -1), this.shadowLights.indexOf(i));
     }
+    for (const q of this.extra.beams) if (n < MAX_LIGHTS) F.set(n++, q[0], q[1], q[2], q[3], q[4], q[5], q[9], 0.12 / q[9], q[10] || this.colliders.cast(q[0], q[1], q[2], q[3], q[4], q[5], 300), q[6], q[7], q[8], q[11] ?? 0.1, 0, 0, -1);
+    for (const q of this.extra.flares) if (fl < this.flares.capacity) { fa.iPos.set([q[0], q[1], q[2], q[6]], fl * 4); fa.iDir.set([q[7] ?? 0, q[8] ?? 0, q[9] ?? 1, q[10] ?? 0], fl * 4); fa.iColor.set([q[3], q[4], q[5]], fl++ * 3); }
     F.build(n);
     (this.beams.geometry as THREE.InstancedBufferGeometry).instanceCount = n;
     this.beams.visible = n > 0;
@@ -452,6 +461,7 @@ export class Engine {
     this.flares.commit();
     const pts = this.points;
     pts.length = 0;
+    for (const l of this.extra.lamps) if (pts.length < 8 && l.r + l.g + l.b > 1e-4) pts.push(l);
     for (const l of this.world.lamps.length > 14 ? this.nearLamps(14) : this.world.lamps) if (l.r + l.g + l.b > 1e-4) pts.push(l);
     for (const l of this.world.stripLamps) if (pts.length < 16 && l.r + l.g + l.b > 1e-4) pts.push(l);
     this.particles.collectLights(pts, MAX_POINTS - 2, time);
@@ -532,6 +542,8 @@ export class Engine {
         }
       });
     }
+    for (const q of this.extra.lines) if (L.count < L.capacity) { L.arrays.iFrom.set([q[0], q[1], q[2]], L.count * 3); L.arrays.iTo.set([q[3], q[4], q[5]], L.count * 3); L.arrays.iColor.set([q[6], q[7], q[8]], L.count++ * 3); }
+    const x = this.extra; x.beams.length = x.lines.length = x.flares.length = x.lamps.length = 0;
     L.commit();
     V.commit();
     if (this.flares.count !== flaresBefore) this.flares.commit();

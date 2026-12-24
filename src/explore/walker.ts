@@ -23,8 +23,8 @@ export class Walker {
   private vz = 0;
   private stride = 0;
   private held = new Set<string>();
-  private solid: Obstacle[] = [];
-  private bounds: Bounds = [0, 0, 0, 0];
+  solid: Obstacle[] = [];
+  bounds: Bounds = [0, 0, 0, 0];
   private doors: Door[] = [];
   private desk: { x: number; z: number } | null = null;
   private access: Access | null = null;

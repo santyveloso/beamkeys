@@ -88,6 +88,10 @@ export class World {
   wall: THREE.Mesh | null = null;
   private strips: { avgAt: Float32Array; sumGain: Float32Array } | null = null;
   private stripAmb = -1;
+  /** Pieces of a place that can come loose: the solid and its lines of light, each a mesh of its own. */
+  readonly parts = new Map<string, { solid: THREE.Mesh | null; lines: THREE.InstancedMesh | null }>();
+  /** The surface everything on the stage is made of, for things that arrive later. */
+  get material() { return this.lit; }
   /** LED lines light their surroundings through a handful of merged sources. */
   readonly stripLamps: { x: number; y: number; z: number; radius: number; r: number; g: number; b: number; n: number }[] = [];
   private media = new Map<string, THREE.Texture>();
@@ -558,7 +562,10 @@ export class World {
     const ball = (p: RGB, r: number, color: string, label: string, gain: number) => { const m = balloon(label, r, color, gain, this.shared); m.position.set(...p); this.root.add(m); };
     const baskets: THREE.Vector4[] = [], gains: number[] = [], lantern = (p: RGB, r: number, gain: number) => { baskets.push(new THREE.Vector4(...p, r)); gains.push(gain); };
     const lamp = (p: RGB, c: RGB, radius: number) => { this.lamps.push({ x: p[0], y: p[1], z: p[2], radius, r: c[0], g: c[1], b: c[2] }); };
-    const tools: Decor = { b, glow, line, sign, ball, lantern, lamp };
+    const loose = new Map<string, { b: ModelBuilder; shine: typeof shine }>();
+    this.parts.clear();
+    const part: Decor['part'] = (name) => { const p = loose.get(name) ?? { b: new ModelBuilder(), shine: [] as typeof shine }; loose.set(name, p); return { b: p.b, line: (u, q, w, c) => { line(u, q, w, c); p.shine.push(shine.pop()!); }, glow: (u, s, ry, c, rx) => { glow(u, s, ry, c, rx); p.shine.push(shine.pop()!); } }; };
+    const tools: Decor = { b, glow, line, sign, ball, lantern, lamp, part };
     if (this.scene) this.lamps.push(...this.scene.lamps);
     v.decor?.(tools);
     this.stairs(v, tools);
@@ -572,9 +579,17 @@ export class World {
       this.lamps.push({ x: d.x + nx * 0.5, y: 2.5, z: d.z + nz * 0.5, radius: 0.4, r: 0.12, g: 0.6, b: 0.32 });
     }
     if (baskets.length) this.root.add(lanterns(baskets, gains));
-    if (shine.length) {
-      const m = this.instanced(shape('tape', () => M.panel({ c: 0.02, rough: 0.5, metal: 0, emit: 1 })), shine.length, this.emissiveOnly), e = m.geometry.getAttribute('iEmit') as THREE.InstancedBufferAttribute;
-      shine.forEach((x, i) => { m.setMatrixAt(i, x.m); e.setXYZ(i, ...x.c); });
+    const shining = (list: typeof shine) => {
+      if (!list.length) return null;
+      const m = this.instanced(shape('tape', () => M.panel({ c: 0.02, rough: 0.5, metal: 0, emit: 1 })), list.length, this.emissiveOnly), e = m.geometry.getAttribute('iEmit') as THREE.InstancedBufferAttribute;
+      list.forEach((x, i) => { m.setMatrixAt(i, x.m); e.setXYZ(i, ...x.c); });
+      return m;
+    };
+    shining(shine);
+    for (const [name, p] of loose) {
+      const solid = p.b.empty ? null : new THREE.Mesh(p.b.build(), this.lit);
+      if (solid) { solid.frustumCulled = false; solid.matrixAutoUpdate = false; solid.userData.owned = true; solid.renderOrder = 6; this.root.add(solid); }
+      this.parts.set(name, { solid, lines: shining(p.shine) });
     }
   }
 

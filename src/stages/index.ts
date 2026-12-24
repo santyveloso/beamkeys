@@ -46,6 +46,8 @@ export interface Decor {
   ball(p: V3, r: number, color: string, label: string, gain: number): void;
   /** Woven basket lantern with a bulb inside. */
   lantern(p: V3, r: number, gain: number): void;
+  /** Tools for a piece that may come loose from the rest one day. It costs one more draw call, so only where it is needed. */
+  part(name: string): Pick<Decor, 'b' | 'line' | 'glow'>;
   /** Light source that falls on everything around it. */
   lamp(p: V3, color: V3, radius: number): void;
 }

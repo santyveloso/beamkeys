@@ -9,6 +9,7 @@ import { Engine } from './render/engine';
 import type * as THREE from 'three';
 import type { DayClock } from './core/daytime';
 import type { Atlas } from './atlas/atlas';
+import type { Secrets } from './secrets';
 
 export interface PerfSample { cpu: number; frame: number }
 
@@ -30,6 +31,8 @@ export class Show {
   day: DayClock | null = null;
   /** The map of the world, drawn instead of the venue while it is open. */
   atlas: Atlas | null = null;
+  /** What the places do by themselves. Null in the film and the tests of a bare rig. */
+  secrets: Secrets | null = null;
   private blackout = new Set<string>();
   /** Fired for every key event that is played live, for recording and sound. */
   onBeat: ((beat: number) => void) | null = null;
@@ -45,6 +48,7 @@ export class Show {
     this.engine.particles.clear();
     this.engine.setStage(this.doc.stage.id, this.doc.stage.items, this.mixer);
     this.engine.resetView();
+    this.secrets?.enter();
   }
   /** Same venue, items changed by the editor. */
   refreshStage() { this.engine.setStage(this.doc.stage.id, this.doc.stage.items, this.mixer); }
@@ -54,12 +58,14 @@ export class Show {
     else if (code.startsWith('Digit')) this.ambience = (Number(code.slice(5)) + 9) % 10;
     else if (!this.voices.press(code, { source, latch, startBeat: source === 'live' ? this.clock.nextGrid(this.quantize) : this.clock.beat })) return false;
     if (source === 'live') this.recorder.add(code, true, this.clock.beat);
+    this.secrets?.key(code, true, source);
     return true;
   }
   up(code: string, source = 'live') {
     if (code === BLACKOUT_KEY) this.blackout.delete(source);
     else this.voices.release(code, source);
     if (source === 'live' && !this.voices.isLatched(code)) this.recorder.add(code, false, this.clock.beat);
+    this.secrets?.key(code, false, source);
   }
   /** Nothing may stay stuck when the window loses the keyboard. */
   allUp(source?: string) {
@@ -82,15 +88,18 @@ export class Show {
     this.clock.advance(dt);
     if (Math.floor(this.clock.beat) !== Math.floor(from)) this.onBeat?.(Math.floor(this.clock.beat));
     if (this.playing) this.loops.advance(this.doc.takes, from, this.clock.beat, (t: Take, e) => (e.down ? this.down(e.code, false, `loop:${t.id}`) : this.up(e.code, `loop:${t.id}`)));
+    this.secrets?.before(dt);
     this.voices.update(dt, this.clock.beat, this.speed);
     if (this.day) { this.day.advance(dt); this.engine.hour = this.day.hour; }
     if (this.atlas) {
       const a = this.atlas, e = this.engine;
       a.update({ dt, time: this.time, beat: this.clock.beat, bpm: this.doc.bpm, voices: this.voices.voices, ambience: this.ambience, speed: this.speed, intensity: this.intensity, blackout: this.isBlackout, safeStrobe: this.safeStrobe, hour: e.hour }, e.width / e.height);
+      this.secrets?.map(a);
       e.renderInstead((r, t) => a.render(r, t), dt, this.time, output);
       return;
     }
     this.mixer.update({ dt, time: this.time, beat: this.clock.beat, bpm: this.doc.bpm, voices: this.voices.voices, ambience: this.ambience, speed: this.speed, intensity: this.intensity * (1 - 0.9 * this.engine.workLight), blackout: this.isBlackout, safeStrobe: this.safeStrobe });
+    this.secrets?.mixed();
     this.engine.render({ dt, time: this.time, beat: this.clock.beat, mixer: this.mixer, voices: this.voices.voices, ambience: this.ambience, intensity: this.intensity }, output);
   }
 }
