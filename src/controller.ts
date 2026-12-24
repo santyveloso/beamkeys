@@ -110,6 +110,7 @@ export class Controller {
     if (s.map !== p.map && !s.map) this.closeMap();
     if (s.selection !== p.selection || s.gizmo !== p.gizmo || s.snap !== p.snap) this.editor.refresh();
     if (s.sound !== p.sound) { if (s.sound) this.sound.enable(); else this.sound.disable(); }
+    if (s.near === 'pass' && (s.near !== p.near || s.sound !== p.sound)) this.sound.preparePass();
     this.sound.metronome = s.metronome;
     show.quantize = s.quantize;
     show.safeStrobe = !s.fullStrobe;

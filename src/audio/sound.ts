@@ -247,6 +247,8 @@ export class Sound {
     this.last.set(key, t);
     return true;
   }
+  preparePass() { if (this.enabled) void this.load('pass'); }
+
   step(stage: StageId) {
     this.foot = !this.foot;
     const gravel = stage === 'wave' || stage === 'wicker' || stage === 'paperbark';
@@ -273,7 +275,7 @@ export class Sound {
     if (!buffer || this.session !== session || c.currentTime - started > 0.8) return;
     const source = c.createBufferSource(), gain = c.createGain(), p = c.createStereoPanner();
     source.buffer = buffer;
-    source.playbackRate.value = 0.9 + Math.random() * 0.2;
+    source.playbackRate.value = name === 'pass' ? 1 : 0.9 + Math.random() * 0.2;
     gain.gain.value = levels[name] * level * (0.85 + Math.random() * 0.15);
     p.pan.value = Math.max(-0.85, Math.min(0.85, pan));
     source.connect(gain).connect(p).connect(this.master);
