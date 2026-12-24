@@ -147,13 +147,15 @@ CPU: 0,7 a 2 ms por imagem.
 Antisserrilhado com 2 amostras em vez de 4: as linhas finas das treliças ficam ligeiramente mais partidas, só visível com zoom de 2×.
 
 ## Pessoas novas (24 de dezembro de 2026)
-1920×1080, antes (`14eaed3`) e depois, corridas alternadas no mesmo Mac com outras apps abertas. Tempo até a placa gráfica acabar cada imagem, mediana de duas corridas.
+1920×1080, corridas alternadas no mesmo Mac com outras apps abertas. Tempo até a placa gráfica acabar cada imagem, mediana de cada corrida. Antes: `4c2dfed`. Depois: `7f2703a`.
 
 | Situação | Antes | Depois |
 |---|---|---|
-| `node tools/perf.mjs festival 1920 1080 crowd` | 13,0 e 16,6 ms | 11,5 e 12,2 ms |
-| `node tools/perf.mjs salt 1920 1080 crowd` | 8,9 e 9,5 ms | 9,6 e 10,3 ms |
-| De pé no meio do público do Festival, de dia, 3 teclas | 6,4 e 6,7 ms | 8,5 e 11,8 ms |
-| A andar pelo meio do público | 6,4 e 7,1 ms | 9,1 e 9,2 ms |
+| `node tools/perf.mjs festival 1920 1080 crowd` | 12,2 e 16,0 ms | 9,8 e 13,0 ms |
+| `node tools/perf.mjs salt 1920 1080 crowd` | 7,8 e 16,4 ms | 7,7 e 16,8 ms |
 
-Ao longe custa o mesmo ou menos. No meio da multidão custa mais 2 a 3 ms na maioria das corridas, porque quem está a menos de 4,2 m passou de cerca de 4 000 para 10 000 a 15 000 triângulos com esqueleto. Os modelos pesam 4,96 MB e são pedidos depois de o palco aparecer.
+Uma terceira ronda ficou de fora porque outros testes começaram a meio e mediram 22 a 67 ms dos dois lados.
+
+De pé no meio do público do Festival, de dia, com 3 teclas, a imagem passou de 6,4 a 7,3 ms para 8,5 a 11,8 ms: quem está a menos de 4,2 m tem agora 10 000 a 15 000 triângulos e esqueleto, em vez de cerca de 4 000. Este caso foi medido antes de juntar as sombras e o pó ao ramo das pessoas e falta repeti-lo.
+
+Os modelos pesam 4,96 MB e são pedidos depois de o palco aparecer.
