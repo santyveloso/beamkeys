@@ -3,10 +3,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createServer } from 'vite';
-import { launch } from './browser.mjs';
+import { UNCAPPED, launch } from './browser.mjs';
 const [old, stage = 'festival', w = '2560', h = '1440'] = process.argv.slice(2);
 const dirs = { before: resolve(old), after: process.cwd() }, servers = [], pages = {}, ms = { before: [], after: [] };
-const browser = await launch();
+const browser = await launch(UNCAPPED);
 try {
   for (const [i, [name, root]] of Object.entries(dirs).entries()) {
     const s = await createServer({ root, configFile: `${root}/vite.config.ts`, cacheDir: `/tmp/beamkeys-vite-${name}`, server: { port: 5180 + i, host: '127.0.0.1' }, logLevel: 'error' });

@@ -1,8 +1,8 @@
 import { createServer } from 'vite';
-import { launch } from './browser.mjs';
+import { UNCAPPED, launch } from './browser.mjs';
 const server = await createServer({ server: { port: 5199, host: '127.0.0.1' }, logLevel: 'error' });
 await server.listen();
-const browser = await launch();
+const browser = await launch(UNCAPPED);
 try {
   for (const b of ['glsl', 'tsl-webgl', 'webgpu', 'glsl', 'tsl-webgl', 'webgpu']) {
     const page = await browser.newPage();

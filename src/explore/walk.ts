@@ -40,3 +40,9 @@ export function slide(list: readonly Obstacle[], x: number, z: number, y: number
   }
   return [Math.min(b[2] - BODY, Math.max(b[0] + BODY, x)), Math.min(b[3] - BODY, Math.max(b[1] + BODY, z))];
 }
+
+/** One step of a walk. `pads` are the stage and its stairs: up there you stay on them, so nobody falls off the edge. */
+export function stride(solid: readonly Obstacle[], pads: readonly Bounds[], bounds: Bounds, y: number, ox: number, oz: number, x: number, z: number): [number, number] {
+  const on = (px: number, pz: number) => pads.some((r) => px > r[0] && px < r[2] && pz > r[1] && pz < r[3]), high = y > 0.3 && on(ox, oz), [nx, nz] = slide(solid, x, z, y, high ? [-1e3, -1e3, 1e3, 1e3] : bounds);
+  return !high || on(nx, nz) ? [nx, nz] : on(nx, oz) ? [nx, oz] : on(ox, nz) ? [ox, nz] : [ox, oz];
+}

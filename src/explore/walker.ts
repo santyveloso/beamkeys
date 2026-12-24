@@ -4,7 +4,8 @@ import { itemBox } from '../render/collide';
 import type { Engine } from '../render/engine';
 import type { Venue } from '../stages';
 import { DOORS, arrival, inDoor, type Door } from '../stages/doors';
-import { EYES, floorAt, obstaclesOf, slide, type Bounds, type Obstacle } from './walk';
+import { accessOf, openBarriers, ropeOf, stepsOf, type Access } from '../stages/vip';
+import { EYES, floorAt, obstaclesOf, stride, type Bounds, type Obstacle } from './walk';
 
 const MOVE: Record<string, [number, number]> = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 export class Walker {
@@ -25,6 +26,11 @@ export class Walker {
   private bounds: Bounds = [0, 0, 0, 0];
   private doors: Door[] = [];
   private desk: { x: number; z: number } | null = null;
+  private access: Access | null = null;
+  private rope: Obstacle | null = null;
+  private card: { x: number; z: number } | null = null;
+  /** With the pass the rope is gone and the stairs are yours. */
+  vip = false;
   private drag = false;
   private off: (() => void)[] = [];
 
@@ -55,16 +61,19 @@ export class Walker {
   release() { this.held.clear(); this.drag = false; }
 
   load(venue: Venue, items: readonly Item[], from?: StageId) {
-    this.solid = obstaclesOf(items, itemBox, venue.solid);
+    const a = (this.access = accessOf(venue, items));
+    this.solid = [...obstaclesOf(openBarriers(items, a), itemBox, venue.solid), ...(a ? stepsOf(a) : [])];
+    this.rope = a && ropeOf(a);
+    this.card = venue.pass ? { x: venue.pass[0], z: venue.pass[2] } : null;
     const r = venue.room;
     this.bounds = venue.walk ?? (r ? [-r.half + 0.3, r.back + 0.3, r.half - 0.3, r.front - 0.1] : venue.bounds);
     this.doors = DOORS[venue.id];
     const b = items.find((i) => i.kind === 'booth');
     this.desk = b ? { x: b.p[0], z: b.p[2] } : null;
-    const a = arrival(venue.id, from);
+    const at = arrival(venue.id, from);
     // In a venue the first thing you see is the show.
-    if (!venue.place) a.yaw = Math.atan2(a.x - venue.rig.cx, a.z - venue.rig.cz);
-    Object.assign(this, { x: a.x, z: a.z, yaw: a.yaw, pitch: 0.04, y: 0, vx: 0, vz: 0 });
+    if (!venue.place) at.yaw = Math.atan2(at.x - venue.rig.cx, at.z - venue.rig.cz);
+    Object.assign(this, { x: at.x, z: at.z, yaw: at.yaw, pitch: 0.04, y: 0, vx: 0, vz: 0 });
   }
   pause(on: boolean) { this.paused = on; this.release(); if (on && this.locked) document.exitPointerLock(); }
   setActive(on: boolean) {
@@ -76,6 +85,12 @@ export class Walker {
   /** The desk is in reach from the floor in front of the stage too: nobody should have to find the stairs. */
   get nearDesk() { return !!this.desk && Math.hypot(this.x - this.desk.x, this.z - this.desk.z) < 6.5; }
 
+  /** What is in reach besides the desk: the pass on the counter, or a rope you cannot cross yet. */
+  get near(): 'pass' | 'rope' | null {
+    if (this.vip) return null;
+    if (this.card && Math.hypot(this.x - this.card.x, this.z - this.card.z) < 2.1) return 'pass';
+    return this.rope && Math.hypot(this.x - this.rope.x, this.z - this.rope.z) < 2.6 ? 'rope' : null;
+  }
   update(dt: number) {
     if (!this.active) return;
     let mx = 0, mz = 0;
@@ -84,8 +99,12 @@ export class Walker {
     this.vx += (((mx * c - mz * s) / n) * pace - this.vx) * k;
     this.vz += (((-mx * s - mz * c) / n) * pace - this.vz) * k;
     const ox = this.x, oz = this.z;
-    [this.x, this.z] = slide(this.solid, ox + this.vx * dt, oz + this.vz * dt, this.y, this.bounds);
-    this.y += (floorAt(this.solid, this.x, this.z, this.y) - this.y) * (1 - Math.exp(-dt * 14));
+    // Short steps, so a slow frame never carries you through a counter.
+    const solid = this.rope && !this.vip ? [...this.solid, this.rope] : this.solid, pads = this.access?.pads ?? [], n2 = Math.max(1, Math.ceil((Math.hypot(this.vx, this.vz) * dt) / 0.12)), h = dt / n2;
+    for (let i = 0; i < n2; i++) {
+      [this.x, this.z] = stride(solid, pads, this.bounds, this.y, this.x, this.z, this.x + this.vx * h, this.z + this.vz * h);
+      this.y += (floorAt(this.solid, this.x, this.z, this.y) - this.y) * (1 - Math.exp(-h * 14));
+    }
     const went = Math.hypot(this.x - ox, this.z - oz);
     this.stride += went * 2.1;
     const cam = this.engine.rig.camera, bob = Math.min(1, went / Math.max(dt, 1e-3) / 3.5);

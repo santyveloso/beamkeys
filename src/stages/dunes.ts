@@ -34,7 +34,7 @@ const field: Field = (x, y, z) => {
     d = blend(d, Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - 0.8, 2.4);
   }
   // The floor swells up into a stage under the desk.
-  const mx = x / 10.5, mz = (z + 8.2) / 6.4, mound = y - (DECK + 0.02) * Math.max(0, 1 - (mx * mx + mz * mz) ** 1.5);
+  const mx = x / 10.5, mz = (z + 8.2) / 6.4, cut = x > 2.9 ? Math.max(0, DECK * (1 - (x - 3.4) / 3.96) - 0.12) + Math.max(0, Math.abs(z + 6.6) - 1.05) * 4 : 9, mound = y - Math.min(cut, (DECK + 0.02) * Math.max(0, 1 - (mx * mx + mz * mz) ** 1.5));
   // Two tunnels lead out through the wall.
   for (const s of [-1, 1]) { const ox = x - s * 13.4, oz = z - 30.8, along = ox * s * 0.559 + oz * 0.829, side = ox * 0.829 - oz * s * 0.559; if (along > -1 && Math.abs(side) < 4) d = Math.max(d, Math.min(1.75 - Math.hypot(side, Math.max(0, y - 1.3)), 12 - along)); }
   return blend(d, Math.max(mound, -0.6), 0.9);

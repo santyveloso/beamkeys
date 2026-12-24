@@ -26,5 +26,8 @@ export function cleanSettings(raw: unknown): Settings {
 }
 export function loadSettings(): Settings { try { return cleanSettings(JSON.parse(localStorage.getItem(KEY) ?? 'null')); } catch { return { ...DEFAULTS }; } }
 export function saveSettings(s: Settings) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode */ } }
+const PASS = 'beamkeys.pass';
+export function hasPass(): boolean { try { return localStorage.getItem(PASS) === '1'; } catch { return false; } }
+export function savePass() { try { localStorage.setItem(PASS, '1'); } catch { /* private mode */ } }
 /** Pixels to draw. "auto" starts at 1440p and moves by itself. */
 export const pixelsFor = (r: Resolution) => { const h = r === 'auto' ? 1440 : Number(r); return Math.round((h * h * 16) / 9); };

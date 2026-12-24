@@ -2,8 +2,8 @@
 import { writeFileSync } from 'node:fs';
 import { preview, build } from 'vite';
 import { launch } from './browser.mjs';
-await build({ logLevel: 'error' });
-const server = await preview({ preview: { port: 5193, host: '127.0.0.1' } }), browser = await launch(), wait = (ms) => new Promise((r) => setTimeout(r, ms)), URL = 'http://127.0.0.1:5193/?test';
+await build({ logLevel: 'error', build: { outDir: '.tmp/dist-venues' } });
+const server = await preview({ build: { outDir: '.tmp/dist-venues' }, preview: { port: 5196, host: '127.0.0.1' } }), browser = await launch(), wait = (ms) => new Promise((r) => setTimeout(r, ms)), URL = 'http://127.0.0.1:5196/?test';
 let failed = 0; const ok = (name, v, extra = '') => { if (!v) failed++; console.log(v ? 'ok  ' : 'FAIL', name, extra); };
 const errors = [], open = async () => {
   const page = await (await browser.createBrowserContext()).newPage(); await page.setViewport({ width: 1440, height: 860 });
@@ -38,7 +38,7 @@ try {
     await other.evaluate(() => document.activeElement?.blur()); await other.keyboard.down('KeyP'); await wait(200); const plays = await other.evaluate(() => window.beamkeysTest.ctl.show.voices.voices.some((v) => v.code === 'KeyP')); await other.keyboard.up('KeyP');
     ok(id, start.stage.id === id && key && light2 && reloaded && imported && plays, JSON.stringify({ key, light: light2, reload: reloaded, import: imported, plays, ms }));
   }
-  ok('all venues seen', venues.length === 14, String(venues.length)); console.log('slowest key change', JSON.stringify(slowest));
+  ok('all venues seen', venues.length === 16, String(venues.length)); console.log('slowest key change', JSON.stringify(slowest));
   ok('no audio was created', !(await page.evaluate(() => window.audioMade)) && !(await other.evaluate(() => window.audioMade))); ok('no console errors', errors.length === 0, errors.slice(0, 3).join(' | ').slice(0, 500));
 } finally { await browser.close(); await new Promise((r) => server.httpServer.close(r)); }
 console.log(failed ? `${failed} FAILED` : 'ALL PASSED'); process.exit(failed ? 1 : 0);

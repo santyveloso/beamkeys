@@ -4,7 +4,7 @@ import { DROP_KEY, PLAY_KEYS, defaultKeyMap } from './core/keymap';
 import type { Item, KeyBinding, ShowDoc, StageId, Take } from './core/types';
 import type { Lang } from './i18n';
 import { loadLocal, newDoc, saveLocal } from './persist';
-import { loadSettings, saveSettings, type Settings } from './settings';
+import { hasPass, loadSettings, saveSettings, type Settings } from './settings';
 import { VENUES, type CameraId } from './stages';
 
 export interface UiState {
@@ -28,6 +28,10 @@ export interface UiState {
   fade: boolean;
   /** The light desk is close enough to sit down at. */
   nearDesk: boolean;
+  /** Something else in reach while walking. */
+  near: 'pass' | 'rope' | null;
+  /** You carry the VIP pass. */
+  pass: boolean;
   /** Shown once, after the first key press, until two keys have been held together. */
   mixHint: boolean;
   /** Mirrors of show state that the UI draws. */
@@ -49,7 +53,7 @@ const lang = ((): Lang => { try { return localStorage.getItem('beamkeys.lang') =
 function loadPlayable(): ShowDoc { const d = loadLocal(); return !d ? newDoc() : VENUES[d.stage.id].place ? { ...d, stage: VENUES.festival.build() } : d; }
 
 export const useUi = create<UiState>(() => ({
-  doc: loadPlayable(), settings: loadSettings(), menu: false, map: false, fade: false, nearDesk: false, mode: 'play', tab: 'keys', lang, camera: 'crowd', keyboard: true, sound: false, metronome: false, quantize: 'off', fullStrobe: false, recording: false, opening: true, mixHint: false,
+  doc: loadPlayable(), settings: loadSettings(), menu: false, map: false, fade: false, nearDesk: false, near: null, pass: hasPass(), mode: 'play', tab: 'keys', lang, camera: 'crowd', keyboard: true, sound: false, metronome: false, quantize: 'off', fullStrobe: false, recording: false, opening: true, mixHint: false,
   ambience: 0, speed: 1, intensity: 1, editKey: 'KeyQ', selection: [], symmetry: true, snap: true, gizmo: 'move', notice: null, past: [], future: [],
 }));
 export const ui = useUi.getState;
@@ -86,7 +90,8 @@ export function goVenue(id: StageId) { const d = ui().doc; if (id === d.stage.id
 export function walkTo(id: StageId) { const s = ui(), d = s.doc; visited.set(d.stage.id, d.stage); setUi({ selection: [], past: [], future: [], doc: { ...d, stage: visited.get(id) ?? VENUES[id].build() } }); }
 export const resetStage = () => { setUi({ selection: [] }); edit('reset stage', (d) => ({ ...d, stage: VENUES[d.stage.id].build() })); };
 const tapper = new TapTempo();
-export const tap = () => { const b = tapper.tap(performance.now() / 1000); if (b) setBpm(b); };
+/** Uses the time of the press itself, so a busy computer does not bend the tempo. */
+export const tap = (at: number) => { const b = tapper.tap(at / 1000); if (b) setBpm(b); };
 export const isPlayable = (code: string) => PLAY_KEYS.includes(code) || code === DROP_KEY;
 
 let timer = 0;

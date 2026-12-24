@@ -1,10 +1,10 @@
 // What a person gets: the built app, real key presses, real screen refreshes. Counts late frames.
 // Usage: node tools/fps.mjs [seconds] [w] [h] [hz]   hz 0 = as fast as it can; 60 = like a 60 Hz screen
 import { build, preview } from 'vite';
-import { launch } from './browser.mjs';
+import { UNCAPPED, launch } from './browser.mjs';
 const [seconds = '12', w = '2560', h = '1440', hz = '60'] = process.argv.slice(2);
 await build({ logLevel: 'error' });
-const server = await preview({ preview: { port: 5190, host: '127.0.0.1' } }), browser = await launch(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const server = await preview({ preview: { port: 5190, host: '127.0.0.1' } }), browser = await launch(UNCAPPED), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 try {
   const page = await browser.newPage();
   await page.setViewport({ width: +w, height: +h });

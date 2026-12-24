@@ -78,6 +78,8 @@ export interface Venue {
   place?: boolean;
   /** Where people can walk, if not the whole room. */
   walk?: [number, number, number, number];
+  /** Where the VIP pass lies. */
+  pass?: V3;
   /** Furniture that stops people but not light. */
   solid?: Obstacle[];
   decor?(d: Decor): void;

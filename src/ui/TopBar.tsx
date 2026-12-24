@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { exportFile, importFile } from '../persist';
 import { STAGE_IDS, VENUES, type CameraId } from '../stages';
-import { edit, goVenue, redo, resetKeys, resetStage, setBpm, setUi, tap, ui, undo, useUi } from '../store';
+import { edit, redo, resetKeys, resetStage, setBpm, setUi, tap, ui, undo, useUi } from '../store';
 import { useController, useWords } from './context';
 
 const CAMERAS: CameraId[] = ['crowd', 'wide', 'drone', 'stage'];
@@ -74,11 +74,12 @@ export function TopBar() {
     <header className="top">
       <h1>Beamkeys</h1>
       <Segmented label="Mode" value={mode} onChange={(m) => (m === 'walk' ? ctl.explore() : VENUES[stage].place ? undefined : setUi({ mode: m }))} options={[['walk', t('walk')], ['play', t('play')], ['edit', t('edit')]]} />
-      <select aria-label={t('venue')} value={stage} onChange={(e) => { ctl.stopOpening(); const to = e.target.value as typeof stage; if (VENUES[to].place || mode === 'walk') { ctl.explore(); void ctl.travel(to); } else goVenue(to); e.target.blur(); }}>{STAGE_IDS.map((id) => <option key={id} value={id}>{VENUES[id][lang]}</option>)}</select>
+      <select aria-label={t('venue')} value={stage} onChange={(e) => { ctl.visit(e.target.value as typeof stage); e.target.blur(); }}>{STAGE_IDS.map((id) => <option key={id} value={id}>{VENUES[id][lang]}</option>)}</select>
+      <button onClick={() => setUi({ map: true })}>{t('map')}</button>
       {mode === 'edit' && <span className="pair"><button disabled={!past} onClick={undo}>{t('undo')}</button><button disabled={!future} onClick={redo}>{t('redo')}</button></span>}
       <span className="space" />
       {mode !== 'walk' && !(mode === 'edit' && tab === 'stage') && <Segmented label={t('camera')} value={camera} onChange={(c) => ctl.setCamera(c)} options={CAMERAS.map((c) => [c, t(c)])} />}
-      <span className="bpm"><input type="number" aria-label="BPM" min={60} max={200} value={bpm} onChange={(e) => { const v = Number(e.target.value); if (v >= 60) setBpm(v); }} /><i>BPM</i><button onPointerDown={tap}>{t('tap')}</button></span>
+      <span className="bpm"><input type="number" aria-label="BPM" min={60} max={200} value={bpm} onChange={(e) => { const v = Number(e.target.value); if (v >= 60) setBpm(v); }} /><i>BPM</i><button onPointerDown={(e) => tap(e.timeStamp)}>{t('tap')}</button></span>
       <button title={t('soundWhat')} aria-pressed={sound} onClick={() => setUi({ sound: !sound, ...(sound ? { metronome: false } : {}) })}>{t(sound ? 'soundOff' : 'sound')}</button>
       <button className="more-button" aria-expanded={more} onClick={() => setMore(!more)}>{t('more')}</button>
       {more && <More close={() => setMore(false)} />}

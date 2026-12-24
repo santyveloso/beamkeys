@@ -9,11 +9,11 @@ import { StageEditor } from './editor/stageEditor';
 import { getMedia } from './persist';
 import { Walker } from './explore/walker';
 import { Show } from './show';
-import { pixelsFor, type Settings } from './settings';
+import { pixelsFor, savePass, type Settings } from './settings';
 import { HOUSE, VENUES } from './stages';
 import type { StageId } from './core/types';
 import type { CameraId } from './stages';
-import { addTake, isPlayable, redo, setUi, ui, undo, useUi, walkTo } from './store';
+import { addTake, goVenue, isPlayable, redo, setUi, ui, undo, useUi, walkTo } from './store';
 
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3];
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && !['checkbox', 'range', 'color', 'button', 'file'].includes(t.type)));
@@ -66,6 +66,7 @@ export class Controller {
     const s = ui().settings, e = this.show.engine;
     this.sound.setVolume(s.volume);
     this.walker.look = s.look;
+    this.setPass(ui().pass);
     if (!p || p.resolution !== s.resolution) this.quality = new Quality(pixelsFor(s.resolution));
     if (!p || p.graphics !== s.graphics) e.setGraphics(s.graphics);
     if (!p || p.crowd !== s.crowd) e.crowdDensity = s.crowd;
@@ -84,6 +85,7 @@ export class Controller {
       // A loop that stops must let go of the keys it was holding.
       for (const t of p.doc.takes) { const now = s.doc.takes.find((x) => x.id === t.id); if (!now || now.muted) { show.allUp(`loop:${t.id}`); show.loops.forget(t.id); } }
     }
+    if (s.pass !== p.pass) this.setPass(s.pass);
     if (s.camera !== p.camera && s.mode === 'play') show.engine.rig.go(s.camera);
     if (s.mode !== p.mode || s.tab !== p.tab) {
       if (s.mixHint) setUi({ mixHint: false });
@@ -105,7 +107,10 @@ export class Controller {
   }
 
   // ---- Walking ----
+  private setPass(on: boolean) { this.walker.vip = on; this.show.engine.world.setVip(on); }
   explore() { this.stopOpening(); setUi({ mode: 'walk' }); }
+  /** Go to a place chosen from a list or the map: on foot if you are walking or there is nothing to play there. */
+  visit(to: StageId) { this.stopOpening(); if (VENUES[to].place || ui().mode === 'walk') { this.explore(); void this.travel(to); } else goVenue(to); }
   /** Sit down at the light desk of this place. */
   sit() { setUi({ mode: 'play', camera: 'stage', nearDesk: false }); }
   /** Fade out, swap the place while the screen is black, fade in on the other side of the door. */
@@ -171,6 +176,7 @@ export class Controller {
     if (e.altKey && !isPlayable(e.code)) return;
     if (e.key.length === 1 && /^\p{L}$/u.test(e.key)) this.onLetter?.(e.code, e.key.toUpperCase());
     if (s.mode === 'walk') {
+      if (e.code === 'KeyE' && s.near === 'pass') { e.preventDefault(); savePass(); setUi({ pass: true, near: null, notice: 'gotPass' }); return; }
       if (e.code === 'KeyE' && s.nearDesk) { e.preventDefault(); this.sit(); return; }
       if (e.code === 'Escape') { e.preventDefault(); if (!e.repeat) setUi({ menu: true }); return; }
       if (e.code === 'KeyM') { e.preventDefault(); if (!e.repeat && !this.travelling) setUi({ map: true }); return; }
@@ -259,7 +265,7 @@ export class Controller {
     this.runOpening(dt);
     this.editor.update();
     if (!this.travelling) this.walker.update(dt);
-    if (this.walker.active && this.walker.nearDesk !== ui().nearDesk) setUi({ nearDesk: this.walker.nearDesk });
+    if (this.walker.active && (this.walker.nearDesk !== ui().nearDesk || this.walker.near !== ui().near)) setUi({ nearDesk: this.walker.nearDesk, near: this.walker.near });
     // Before drawing: changing the size clears the picture.
     if (ui().settings.resolution === 'auto' && this.quality.update(dt)) this.resize();
     this.show.frame(dt);

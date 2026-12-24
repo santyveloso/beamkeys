@@ -9,9 +9,11 @@ import { applyWithSymmetry, mirrored, partnerOf } from '../src/editor/symmetry';
 import { newDoc, parseDoc } from '../src/persist';
 import { Cloth } from '../src/core/cloth';
 import { Winches } from '../src/core/winch';
-import { BODY, floorAt, obstaclesOf, slide } from '../src/explore/walk';
+import { BODY, floorAt, obstaclesOf, slide, stride, type Bounds, type Obstacle } from '../src/explore/walk';
 import { itemBox } from '../src/render/collide';
 import { STAGE_IDS, VENUES } from '../src/stages';
+import { accessOf, openBarriers, ropeOf, stepsOf } from '../src/stages/vip';
+import { cleanSettings, DEFAULTS } from '../src/settings';
 import { DOORS, arrival, inDoor } from '../src/stages/doors';
 
 const DT = 1 / 60, BPM = 126;
@@ -151,5 +153,39 @@ describe('cloth', () => {
   it('does not stretch like rubber or blow up, even in a storm at a low frame rate', () => {
     const c = new Cloth([sheet]); for (let i = 0; i < 400; i++) c.step(1 / 30, i / 30, 5);
     for (let col = 0; col < 8; col++) { const a = col * 3, b = (40 + col) * 3; expect(Math.hypot(c.pos[a] - c.pos[b], c.pos[a + 1] - c.pos[b + 1], c.pos[a + 2] - c.pos[b + 2])).toBeLessThan(2.5); }
+  });
+});
+
+describe('stairs to the stage', () => {
+  /** Everything you can reach on foot from the door, as [x, z, height]. */
+  function reach(id: (typeof STAGE_IDS)[number], pass: boolean) {
+    const v = VENUES[id], items = v.build().items, a = accessOf(v, items)!, r = v.room, solid: Obstacle[] = [...obstaclesOf(openBarriers(items, a), itemBox, v.solid), ...stepsOf(a), ...(pass ? [] : [ropeOf(a)])];
+    const bounds: Bounds = v.walk ?? (r ? [-r.half + 0.3, r.back + 0.3, r.half - 0.3, r.front - 0.1] : v.bounds), s = arrival(id), seen = new Set<string>(), queue: [number, number, number][] = [[s.x, s.z, 0]], G = 0.42;
+    for (let n = 0; n < queue.length; n++) {
+      const [x, z, y] = queue[n];
+      for (const [dx, dz] of [[G, 0], [-G, 0], [0, G], [0, -G]]) {
+        let px = x, pz = z, py = y;
+        for (let k = 0; k < 3; k++) { [px, pz] = stride(solid, a.pads, bounds, py, px, pz, px + dx / 3, pz + dz / 3); py = floorAt(solid, px, pz, py); }
+        const key = `${Math.round(px / G)},${Math.round(pz / G)},${Math.round(py * 3)}`;
+        if (!seen.has(key)) { seen.add(key); queue.push([px, pz, py]); }
+      }
+    }
+    return { a, queue, booth: items.find((i) => i.kind === 'booth')! };
+  }
+  const high = STAGE_IDS.filter((id) => accessOf(VENUES[id], VENUES[id].build().items));
+  it('exist wherever the stage is too high to step onto', () => {
+    for (const id of STAGE_IDS) { const d = VENUES[id].build().items.find((i) => i.kind === 'deck' && i.group === 'deck'); if (d && d.p[1] + d.s[1] / 2 > 0.55) expect(high, id).toContain(id); }
+    expect(high.length).toBeGreaterThan(9);
+  });
+  it.each(high)('%s: from the door up to the light desk, but only with the pass', (id) => {
+    const { a, queue, booth } = reach(id, true), top = Math.max(...a.flights.map((f) => f.to));
+    expect(queue.some(([x, z, y]) => y > top - 0.1 && Math.hypot(x - booth.p[0], z - booth.p[2]) < 4)).toBe(true);
+    expect(reach(id, false).queue.some(([, , y]) => y > 0.55)).toBe(false);
+  });
+});
+describe('settings', () => {
+  it('survive anything that may be in storage', () => {
+    expect(cleanSettings(null)).toEqual(DEFAULTS);
+    expect(cleanSettings({ volume: 9, crowd: -3, look: 'x', resolution: '9000', graphics: 7 })).toEqual({ ...DEFAULTS, volume: 1, crowd: 0 });
   });
 });

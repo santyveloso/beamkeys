@@ -7,7 +7,7 @@
 [Watch the one-minute film (with music)](https://github.com/santyveloso/beamkeys/raw/main/docs/beamkeys.mp4) · [Case study](CASE-STUDY.md)
 
 - **26 letter keys and a space bar.** Movements (tornado, wave, fan…), rhythm (strobe, chase, pulse…) and effects (lasers, flames, CO₂…). They mix the way a synth mixes voices.
-- **14 venues to play and a city to walk through.** Doors on the street lead to a festival, a café with a techno cellar, a canyon with a stage of woven cane, a stage under simulated cloth and others.
+- **16 venues to play and a city to walk through.** A map on M takes you anywhere, a VIP pass hidden in the city opens the stairs to every stage, and doors on the street lead to a festival, a café with a techno cellar, a canyon with a stage of woven cane, a stage under simulated cloth and others.
 - **Everything is editable.** Click a key to change what it plays. Move, add, mirror or delete any light. Export the show as one file.
 - **Record, loop, play over it.** Takes are stored in beats, so they survive a tempo change.
 - **Silent until you ask.** No audio context exists before you click *Sound on*. A flash limiter keeps strobes to three flashes per second.
@@ -72,7 +72,7 @@ Apple M5 (8 GPU cores), 16 GB, Chrome, 2560×1440, high quality, six keys held, 
 | Monolith (slowest) | 70 | 16.6 ms | 24.9 ms |
 | Helix | 104 | 8.3 ms | 18.3 ms |
 
-In this run, on a 120 Hz display, the 14 playable venues averaged 70 to 119 FPS. A steady 120 was not reached. After a later round of optimisation, every venue has a 15-second run at 60 FPS or more with at most one late frame. Longer sessions are not measured yet, and other apps using the GPU can still cause drops. Every run is in [`DESEMPENHO.md`](DESEMPENHO.md) (in Portuguese). The laptop has no fan, so results move with heat: the same venue gave 108 and 70 in two runs.
+In this run, on a 120 Hz display, the 14 venues that existed then averaged 70 to 119 FPS. A steady 120 was not reached. After a later round of optimisation, every venue has a 15-second run at 60 FPS or more with at most one late frame. Longer sessions are not measured yet, and other apps using the GPU can still cause drops. Every run is in [`DESEMPENHO.md`](DESEMPENHO.md) (in Portuguese). The laptop has no fan, so results move with heat: the same venue gave 108 and 70 in two runs.
 
 Method, older results and what each optimisation gained: [`DESEMPENHO.md`](DESEMPENHO.md) (Portuguese).
 
@@ -84,7 +84,7 @@ node tools/e2e.mjs
 node tools/e2e-venues.mjs
 ```
 
-63 unit tests cover mixing, key handling, recording, the flash limiter, files, collisions, winches and cloth. Four browser scripts (`tools/e2e*.mjs`) play, edit, save, import (in all 14 venues) and walk through every door. They also check that no audio is created and that the console stays clean.
+78 unit tests cover mixing, key handling, recording, the flash limiter, files, collisions, winches and cloth. Six browser scripts (`tools/e2e*.mjs`) play, edit, save, import (in all 16 venues) and walk through every door. They also check that no audio is created and that the console stays clean.
 
 ## Known limits
 

@@ -1,10 +1,10 @@
 // Fixed heavy scene, measured by GPU-complete time. Usage: node tools/perf.mjs [stage] [w] [h] [label]
 import { createServer } from 'vite';
-import { launch } from './browser.mjs';
+import { UNCAPPED, launch } from './browser.mjs';
 const [stage = 'festival', w = '2560', h = '1440', cam = 'crowd'] = process.argv.slice(2);
 const server = await createServer({ server: { port: 5197, host: '127.0.0.1' }, logLevel: 'error' });
 await server.listen();
-const browser = await launch();
+const browser = await launch(UNCAPPED);
 try {
   const page = await browser.newPage();
   page.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 800)));

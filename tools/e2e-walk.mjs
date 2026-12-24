@@ -1,14 +1,16 @@
 // Third user-flow test: walk through every door with the real keys, sit down, play, stand up. Silent.
 import { build, preview } from 'vite';
 import { launch } from './browser.mjs';
-await build({ logLevel: 'error' });
-const server = await preview({ preview: { port: 5194, host: '127.0.0.1' } }), browser = await launch(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+await build({ logLevel: 'error', build: { outDir: '.tmp/dist-walk' } });
+const server = await preview({ build: { outDir: '.tmp/dist-walk' }, preview: { port: 5195, host: '127.0.0.1' } }), browser = await launch(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0; const ok = (n, v, x = '') => { if (!v) failed++; console.log(v ? 'ok  ' : 'FAIL', n, x); };
 try {
   const page = await browser.newPage(), errors = [];
+  // Walking needs no pretty picture: this keeps the computer free for whoever is using it.
+  await page.evaluateOnNewDocument(() => localStorage.setItem('beamkeys.settings.v1', JSON.stringify({ volume: 0.5, resolution: '720', graphics: 'low', crowd: 0.25, look: 1 })));
   await page.evaluateOnNewDocument(() => { window.audioMade = 0; const A = window.AudioContext; window.AudioContext = class extends A { constructor(...a) { super(...a); window.audioMade++; } }; });
   page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (['error', 'warn'].includes(m.type())) errors.push(m.text()); });
-  await page.setViewport({ width: 1280, height: 760 }); await page.goto('http://127.0.0.1:5194/?test'); await page.waitForSelector('.key'); await wait(1000);
+  await page.setViewport({ width: 960, height: 600 }); await page.goto('http://127.0.0.1:5195/?test'); await page.waitForSelector('.key'); await wait(1000);
   const get = (f, ...a) => page.evaluate(f, ...a), shot = (n) => page.screenshot({ path: `.tmp/s/k-${n}.png` });
   const at = () => get(() => { const { ctl, store } = window.beamkeysTest, w = ctl.walker, s = store(); return { x: w.x, y: w.y, z: w.z, yaw: w.yaw, stage: s.doc.stage.id, mode: s.mode, near: s.nearDesk, fade: s.fade, undo: s.past.length }; });
   const press = (text) => get((text) => [...document.querySelectorAll('.top button')].find((b) => b.textContent.trim() === text).click(), text);
@@ -22,8 +24,10 @@ try {
 
   await press('Explore'); await wait(400); let p = await at(); ok('explore starts at the entrance', p.mode === 'walk' && p.z > 55); await shot('entrance');
   await page.keyboard.down('KeyW'); await wait(700); await page.keyboard.up('KeyW'); await wait(200); const q = await at(); ok('W walks forward', q.z < p.z - 1, `${(p.z - q.z).toFixed(1)} m`);
-  await page.mouse.move(600, 380); await page.mouse.down(); await page.mouse.move(740, 380, { steps: 6 }); await page.mouse.up(); await wait(100); ok('the mouse turns the head', Math.abs((await at()).yaw - q.yaw) > 0.1);
+  await page.mouse.move(480, 300); await page.mouse.down(); await page.mouse.move(620, 300, { steps: 6 }); await page.mouse.up(); await wait(100); ok('the mouse turns the head', Math.abs((await at()).yaw - q.yaw) > 0.1);
   await page.evaluate(() => document.exitPointerLock());
+  // Losing the mouse opens the menu, like Escape does.
+  await wait(300); if (await get(() => window.beamkeysTest.store().menu)) { await page.keyboard.press('Escape'); await wait(200); }
   const doors = await get(() => window.beamkeysTest.doors), out = async (id) => { const d = doors[id].find((d) => d.to === 'street'); return through('street', d.x, d.z); };
   await out('festival'); await shot('street');
   for (const d of doors.street) {

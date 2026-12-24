@@ -10,11 +10,12 @@ import { Keyboard } from './Keyboard';
 import { Menu } from './Menu';
 import { KeyPanel } from './KeyPanel';
 import { StagePanel } from './StagePanel';
+import { WorldMap } from './WorldMap';
 import { TopBar } from './TopBar';
 
 export function App() {
   const canvas = useRef<HTMLCanvasElement>(null), [ctl, setCtl] = useState<Controller | null>(null), [broken, setBroken] = useState(false);
-  const { mode, tab, lang, keyboard, notice, opening, mixHint, fade, nearDesk, menu } = useUi(), place = useUi((s) => !!VENUES[s.doc.stage.id].place), t = tr(lang);
+  const { mode, tab, lang, keyboard, notice, opening, mixHint, fade, nearDesk, near, menu, map } = useUi(), place = useUi((s) => !!VENUES[s.doc.stage.id].place), t = tr(lang);
   useEffect(() => {
     let c: Controller;
     try { c = new Controller(canvas.current!); } catch (e) { console.error(e); setBroken(true); return; }
@@ -26,8 +27,8 @@ export function App() {
   useEffect(() => startAutosave(() => setUi({ notice: 'saveFail' })), []);
   useEffect(() => { document.documentElement.lang = lang === 'pt' ? 'pt-PT' : 'en'; }, [lang]);
   useEffect(() => { if (!notice) return; const id = setTimeout(() => setUi({ notice: null }), 5000); return () => clearTimeout(id); }, [notice]);
-  // Buttons give the keyboard back to the show after a mouse click.
-  const unfocus = useCallback((e: React.PointerEvent) => { if (!(e.target instanceof Element) || e.target.closest('input[type=number],input[type=text],select')) return; requestAnimationFrame(() => { const a = document.activeElement; if (a instanceof HTMLElement && a.matches('button, input[type=range], input[type=checkbox]')) a.blur(); }); }, []);
+  // Buttons give the keyboard back to the show after a mouse click. An open window keeps it: Enter must reach its safe answer.
+  const unfocus = useCallback((e: React.PointerEvent) => { if (!(e.target instanceof Element) || e.target.closest('input[type=number],input[type=text],select')) return; requestAnimationFrame(() => { const a = document.activeElement; if (a instanceof HTMLElement && a.matches('button, input[type=range], input[type=checkbox]') && !a.closest('dialog')) a.blur(); }); }, []);
 
   return (
     <div className={`app ${mode} tab-${tab}`} onPointerUp={unfocus}>
@@ -42,8 +43,9 @@ export function App() {
             </div>
             {tab === 'keys' ? <KeyPanel /> : <StagePanel />}
           </aside>}
-          {mode === 'walk' && <><p className={`hint walk${nearDesk ? ' near' : ''}`}>{nearDesk ? <><kbd>E</kbd> {t('sitDown')}</> : t(place ? 'walkHint' : 'walkHintDesk')}</p><i className="aim" /></>}
+          {mode === 'walk' && <><p className={`hint walk${nearDesk || near ? ' near' : ''}`}>{near === 'pass' ? <><kbd>E</kbd> {t('takePass')}</> : near === 'rope' ? <>{t('needPass')}{nearDesk && <> <kbd>E</kbd> {t('sitDown')}</>}</> : nearDesk ? <><kbd>E</kbd> {t('sitDown')}</> : t(place ? 'walkHint' : 'walkHintDesk')}</p><i className="aim" /></>}
           {menu && <Menu />}
+          {map && <WorldMap />}
           <div className={`fade${fade ? ' on' : ''}`} />
           {(opening || mixHint) && <p className="hint">{t(opening ? 'opening' : 'mix')}</p>}
           {(mode === 'play' ? keyboard : mode === 'edit' && tab === 'keys') && <Keyboard />}

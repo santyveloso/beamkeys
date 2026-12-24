@@ -1,10 +1,10 @@
 // What each part of the frame costs: same scene, one part switched off at a time.
 import { createServer } from 'vite';
-import { launch } from './browser.mjs';
+import { UNCAPPED, launch } from './browser.mjs';
 const [stage = 'arena', w = '2560', h = '1440'] = process.argv.slice(2);
 const server = await createServer({ server: { port: 5193, host: '127.0.0.1' }, logLevel: 'error' });
 await server.listen();
-const browser = await launch();
+const browser = await launch(UNCAPPED);
 try {
   const page = await browser.newPage();
   await page.goto(`http://127.0.0.1:5193/lab.html?stage=${stage}&w=${w}&h=${h}`);

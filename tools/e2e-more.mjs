@@ -29,8 +29,8 @@ try {
 
   // Strobe warning.
   await page.click('.more-button'); await get(() => [...document.querySelectorAll('.more .check')].find((l) => /strobe/i.test(l.textContent)).querySelector('input').click()); await wait(200);
-  ok('strobe warning opens first', (await page.$('dialog[open]')) && !(await get(() => window.beamkeysTest.store().fullStrobe))); await shot('strobe');
-  await page.keyboard.press('Enter'); await wait(150); ok('the safe answer is the default', !(await get(() => window.beamkeysTest.store().fullStrobe)) && !(await page.$('dialog[open]')));
+  ok('strobe warning opens first', (await page.$('dialog[open]')) && !(await get(() => window.beamkeysTest.store().fullStrobe))); await shot('strobe'); await wait(150); // a key sent right after a screenshot can get lost
+  await page.keyboard.press('Enter'); await page.waitForFunction(() => !document.querySelector('dialog[open]'), { timeout: 4000 }).catch(() => console.log('dialog stayed open')); ok('the safe answer is the default', !(await get(() => window.beamkeysTest.store().fullStrobe)) && !(await page.$('dialog[open]')));
   await get(() => [...document.querySelectorAll('.more .check')].find((l) => /strobe/i.test(l.textContent))?.querySelector('input').click()); await wait(150);
   await get(() => [...document.querySelectorAll('dialog button')].at(-1)?.click()); await wait(150); ok('limit can be lifted after the warning', await get(() => window.beamkeysTest.store().fullStrobe)); await get(() => { const i = [...document.querySelectorAll('.more .check')].find((l) => /strobe/i.test(l.textContent)).querySelector('input'); i.click(); }); await page.mouse.click(700, 300); await wait(150);
 

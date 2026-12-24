@@ -50,6 +50,7 @@ export const cafe: Venue = {
   mirror: { y: 0, rect: [-4, -4.5, 4, 4.5], wet: 0.35 },
   ground: 'floor', room: { half: 4, height: 3.2, back: -4.5, front: 4.5, style: 'plain', wall: [0.3, 0.25, 0.17] }, haze: 0.006, fog: 0.001, bounds: [-6, -6, 6, 6],
   solid: [box(-2.3, -1.7, 0.45, 2.4, 1.1), ...[[2.7, 2.6], [2.7, 0.4], [1, 2.4]].map(([x, z]) => box(x, z, 0.3, 0.75, 0.75)), ...[0, 1, 2, 3].map((i) => box(-1.35, -3.3 + i * 1.05, 0.16, 0.16, 0.75))],
+  pass: [-2.06, 1.14, 0.2],
   decor,
   build() { return { id: 'cafe', items: [] }; },
 };

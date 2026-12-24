@@ -7,6 +7,7 @@ import { paletteColor } from '../core/palettes';
 import type { Item, RGB } from '../core/types';
 import { VENUES, type Decor, type Venue } from '../stages';
 import { gate } from '../stages/grounds';
+import { WIDTH, accessOf, openBarriers, type Access } from '../stages/vip';
 import { DOORS } from '../stages/doors';
 import { alongTruss, quatOf } from '../stages/kit';
 import { FINISH, ModelBuilder } from './builder';
@@ -85,6 +86,52 @@ export class World {
     this.solids.matrixWorldAutoUpdate = true;
   }
 
+  /** Stairs to the stage of this venue, and the parts that go away once you have the pass. */
+  access: Access | null = null;
+  private closed: THREE.Object3D | null = null;
+  private vip = false;
+  setVip(on: boolean) { this.vip = on; if (this.closed) this.closed.visible = !on; }
+  private stairs(v: Venue, { b, line, sign, lamp }: Decor) {
+    this.closed = null;
+    const shut = new ModelBuilder(), a = this.access, steel = { c: 0.05, rough: 0.55, metal: 0.5 }, tread = v.sculpture ? { c: [0.3, 0.24, 0.19] as RGB, rough: 0.9, metal: 0 } : { c: 0.035, rough: 0.75, metal: 0 }, red = { c: [0.34, 0.012, 0.016] as RGB, rough: 0.8, metal: 0 };
+    for (const f of a?.flights ?? []) {
+      const at = (side: number, y: number, out: number): RGB => [f.x + f.dz * side + f.dx * out, y, f.z + f.dx * side + f.dz * out], t = f.run / f.steps, w = WIDTH / 2, turn = f.dx ? Math.PI / 2 : 0;
+      for (let i = 0; i < f.steps; i++) {
+        const h = f.to - ((f.to - f.from) * i) / f.steps, tall = v.sculpture ? h - f.from : 0.07;
+        b.box(WIDTH, tall, t + 0.03, tread, at(0, h - tall / 2, (i + 0.5) * t), [0, turn, 0], 0.008);
+        line(at(-w + 0.04, h - 0.035, (i + 1) * t + 0.02), at(w - 0.04, h - 0.035, (i + 1) * t + 0.02), 0.014, [0.75, 0.42, 0.16]);
+      }
+      for (const s of [-1, 1]) {
+        if (!v.sculpture) b.tube(at(s * w, f.to - 0.08, 0), at(s * w, f.from + 0.05, f.run), 0.05, steel, 6);
+        b.tube(at(s * w, f.to + 0.98, 0), at(s * w, f.from + 1.02, f.run), 0.026, steel, 7);
+        const n = Math.max(2, Math.round(f.run / 1.3));
+        for (let i = 0; i <= n; i++) { const o = (f.run * i) / n, y = f.to + ((f.from - f.to) * i) / n; b.tube(at(s * w, i === n ? f.from : y - 0.1, o), at(s * w, y + 1, o), 0.022, steel, 6); }
+      }
+      if (f !== a!.flights[0]) continue;
+      // Two brass posts, a rope between them and a sign on a stand.
+      const g = f.run + 0.25, brass = { c: [0.5, 0.33, 0.12] as RGB, rough: 0.3, metal: 0.9 }, face = f.dx ? f.dx * 90 : 0;
+      for (const s of [-1, 1]) b.tube(at(s * (w + 0.12), 0, g), at(s * (w + 0.12), 1.02, g), 0.03, brass, 10).add(new THREE.CylinderGeometry(0.15, 0.17, 0.035, 18), brass, at(s * (w + 0.12), 0.02, g)).add(new THREE.SphereGeometry(0.052, 12, 8), brass, at(s * (w + 0.12), 1.05, g));
+      const rope = (q: number): RGB => at((q * 2 - 1) * (w + 0.1), 0.94 - 0.24 * Math.sin(Math.PI * q), g);
+      for (let i = 0; i < 12; i++) shut.tube(rope(i / 12), rope((i + 1) / 12), 0.026, red, 7);
+      const side = at(w + 0.62, 0, g);
+      b.tube(side, [side[0], 2.4, side[2]], 0.022, steel, 7).add(new THREE.CylinderGeometry(0.17, 0.19, 0.03, 18), steel, [side[0], 0.02, side[2]]).box(0.62, 0.34, 0.05, { c: 0.012, rough: 0.6, metal: 0 }, [side[0], 2.5, side[2]], [0, turn, 0]);
+      sign('VIP', [side[0] + f.dx * 0.04, 2.5, side[2] + f.dz * 0.04], face, 0.5, 0.26, '#ffb648', 1.7);
+      lamp([side[0] + f.dx * 0.5, 2.3, side[2] + f.dz * 0.5], [1.1, 0.62, 0.22], 0.4);
+    }
+    if (v.pass) {
+      // A card on a lanyard, on the counter.
+      const [x, y, z] = v.pass, card = { c: [0.75, 0.42, 0.08] as RGB, rough: 0.35, metal: 0 };
+      shut.box(0.15, 0.012, 0.22, card, [x, y, z], [0, 0.5, 0], 0.004).box(0.11, 0.004, 0.05, { c: 0.02, rough: 0.6, metal: 0 }, [x, y + 0.008, z], [0, 0.5, 0], 0);
+      for (let i = 0; i < 16; i++) { const p = (q: number): RGB => [x - 0.09 + Math.cos(q) * 0.1, y - 0.002, z - 0.19 + Math.sin(q) * 0.13]; shut.tube(p((i / 16) * 6.28), p(((i + 1) / 16) * 6.28), 0.006, red, 5); }
+      lamp([x + 0.3, y + 0.5, z], [1.3, 0.75, 0.25], 0.15);
+    }
+    if (!a && !v.pass) return;
+    const m = new THREE.Mesh(shut.build(), this.lit);
+    m.frustumCulled = false; m.renderOrder = 5; m.visible = !this.vip;
+    this.closed = m;
+    this.root.add(m);
+  }
+
   private instanced(g: THREE.BufferGeometry, n: number, mat: THREE.Material, parent: THREE.Object3D = this.root) {
     if ((mat as THREE.ShaderMaterial).defines?.EMISSIVE !== undefined) {
       // Each instanced mesh needs its own emission colours, so it gets a light copy of the geometry.
@@ -108,6 +155,8 @@ export class World {
     this.dynamic = [];
     this.dj = null;
     const mat = new THREE.Matrix4(), pos = new THREE.Vector3(), quat = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
+    this.access = accessOf(venue, items);
+    items = openBarriers(items, this.access);
     const by = (k: Item['kind'], content?: string) => items.filter((i) => i.kind === k && (content === undefined || i.content === content));
     const place = (list: Item[], g: THREE.BufferGeometry, parent: THREE.Object3D = this.root, scale?: (i: Item) => [number, number, number]) => {
       if (!list.length) return null;
@@ -361,6 +410,7 @@ export class World {
     const lamp = (p: RGB, c: RGB, radius: number) => { this.lamps.push({ x: p[0], y: p[1], z: p[2], radius, r: c[0], g: c[1], b: c[2] }); };
     const tools: Decor = { b, glow, line, sign, ball, lantern, lamp };
     v.decor?.(tools);
+    this.stairs(v, tools);
     for (const d of DOORS[v.id]) if (d.look) gate(tools, d, VENUES[d.to].en);
     else if (!d.own) {
       const a = d.n * Y, nx = Math.sin(a), nz = Math.cos(a), at = (side: number, y: number, out: number): RGB => [d.x + nz * side + nx * out, y, d.z - nx * side + nz * out];

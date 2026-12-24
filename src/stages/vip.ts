@@ -77,12 +77,12 @@ export function accessOf(venue: Venue, items: readonly Item[]): Access | null {
   pads.push(...flights.map((f) => under(f, f.from ? 0.2 : 0.9)).map(([a, b, c, d], i): Rect => (flights[i].dz ? [a + 0.3, b - 0.4, c - 0.3, d] : [a - 0.4, b + 0.3, c + 0.4, d - 0.3])));
   return { flights, pads, gate: { x: best.x + best.dx * (best.run + 0.25), z: best.z + best.dz * (best.run + 0.25) } };
 }
-/** Every step is a low box you can climb. */
+/** Every step is a low box you can climb, and the handrails keep you from cutting in from the side. */
 export function stepsOf(a: Access): Obstacle[] {
-  return a.flights.flatMap((f) => Array.from({ length: f.steps }, (_, i) => {
+  return a.flights.flatMap((f) => [...[-1, 1].map((s): Obstacle => { const m = (f.run + 0.3) / 2, w = WIDTH / 2; return { x: f.x + f.dx * m + f.dz * s * w, z: f.z + f.dz * m + f.dx * s * w, hx: f.dx ? m : 0.03, hz: f.dz ? m : 0.03, sin: 0, cos: 1, bottom: f.from, top: f.to + 1 }; }), ...Array.from({ length: f.steps }, (_, i) => {
     const t = f.run / f.steps, m = (i + 0.5) * t, h = f.to - ((f.to - f.from) * i) / f.steps;
     return { x: f.x + f.dx * m, z: f.z + f.dz * m, hx: f.dx ? t / 2 + 0.01 : WIDTH / 2, hz: f.dz ? t / 2 + 0.01 : WIDTH / 2, sin: 0, cos: 1, bottom: f.from, top: h - 0.02 };
-  }));
+  })]);
 }
 /** The rope across the foot of the stairs. */
 export function ropeOf({ flights: [f], gate }: Access): Obstacle { return { x: gate.x, z: gate.z, hx: f.dx ? 0.08 : WIDTH / 2 + 0.2, hz: f.dz ? 0.08 : WIDTH / 2 + 0.2, sin: 0, cos: 1, bottom: 0, top: 1.15 }; }
