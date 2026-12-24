@@ -28,6 +28,18 @@ try {
   await page.keyboard.down('KeyW'); await wait(500); await page.keyboard.up('KeyW'); await wait(200); p = await st(); ok('walking adds no animation and stops none', p.live === 'KeyD,KeyF', p.live); await shot('explore');
   await key('Escape'); await wait(200); p = await st(); ok('Escape opens the menu', p.menu && p.mode === 'walk'); await shot('menu');
   const z = p.z; await page.keyboard.down('KeyW'); await wait(400); await page.keyboard.up('KeyW'); ok('nobody walks behind the menu', Math.abs((await st()).z - z) < 0.05);
+  await press('My DJ'); await page.waitForSelector('.dj-editor canvas');
+  await press('Techno'); await press('Save look · 0'); await press('Resident'); await press('Save look · 1');
+  await shot('dj');
+  await page.click('.dj-saved button'); await press('Wear');
+  await page.waitForSelector('.dj-editor', { hidden:true });
+  await press('My DJ'); await page.waitForSelector('.dj-editor');
+  ok('two saved looks and the selected DJ survive reopening', await get(() => {
+    const data=JSON.parse(localStorage.getItem('beamkeys.wardrobe.v1'));
+    return document.querySelectorAll('.dj-saved').length===2 && data.active.hair==='bun' && data.saved[1].top==='cut';
+  }));
+  await key('Escape'); await wait(250);
+  ok('Escape leaves the wardrobe before the menu', (await st()).menu && !await page.$('.dj-editor'));
   const full = p.crowd; await slide('Crowd', 0.5); await wait(700); p = await st(); ok('half the crowd', p.crowd > full * 0.4 && p.crowd < full * 0.6, `${full} > ${p.crowd}`);
   await slide('Crowd', 1.5); await wait(900); p = await st(); ok('a bigger crowd', p.crowd > full * 1.3, String(p.crowd));
   await slide('Crowd', 0); await wait(700); ok('an empty venue', (await st()).crowd === 0); await slide('Crowd', 1); await wait(700); ok('and back', (await st()).crowd === full);

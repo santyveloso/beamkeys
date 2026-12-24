@@ -2,6 +2,7 @@
 import { defaultKeyMap } from './core/keymap';
 import type { StageId } from './core/types';
 import { Show } from './show';
+import { loadPeople } from './render/model';
 import { PIECES } from './render/world';
 import { VENUES, type CameraId } from './stages';
 import { StageKit } from './stages/kit';
@@ -33,4 +34,5 @@ const api = {
   async map(over: StageId | null = null) { const { Atlas } = await import('./atlas/atlas'); show.atlas = await Atlas.load(() => show.doc); show.atlas.open(id, show.ambience); show.atlas.over = over; show.engine.resetView(); },
   finish() { const gl = show.engine.renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); },
 };
-(window as unknown as { lab: typeof api }).lab = api;
+// People arrive after the stage; pictures and timings always wait for them.
+void loadPeople().finally(() => { (window as unknown as { lab: typeof api }).lab = api; });
