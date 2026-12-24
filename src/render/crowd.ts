@@ -33,11 +33,11 @@ const MAP_FRAG = /* glsl */ `
 ${LIGHTS_GLSL}
 varying vec2 vUv;
 uniform vec4 uMapRect;
-uniform vec2 uMapY; // height at the front, rake
+uniform vec3 uMapY; // height at the front, rake, where it starts to rise
 layout(location = 1) out highp vec4 oDir;
 void main() {
   vec3 P = vec3(mix(uMapRect.xy, uMapRect.zw, vUv), 0.0).xzy;
-  P.y = 1.62 + uMapY.x + max(P.z - uMapRect.y, 0.0) * uMapY.y;
+  P.y = 1.62 + uMapY.x + max(P.z - uMapY.z, 0.0) * uMapY.y;
   vec3 sum = vec3(0.0), dir = vec3(0.0), L, E; float shadow;
   FOR_LIGHTS(P, if (spotAt(li, P, vec3(0.0), L, E, shadow)) { sum += E; dir += L * dot(E, vec3(0.333)); })
   for (int i = 0; i < uPointCount; i++) { E = pointAt(i, P, L); sum += E; dir += L * dot(E, vec3(0.333)); }
@@ -187,7 +187,7 @@ export class Crowd {
   private sortedAt = new THREE.Vector3(1e9, 0, 0);
   private sortedDir = new THREE.Vector3();
   private rect = new THREE.Vector4(-40, 0, 40, 80);
-  private slope = new THREE.Vector2();
+  private slope = new THREE.Vector3();
   private static shapes: THREE.BufferGeometry[][] | null = null;
   private static models: THREE.BufferGeometry[][] | null = null;
 
@@ -276,7 +276,7 @@ export class Crowd {
       }
     }
     this.rect.set(b[0] - 1, b[1] - 1, b[2] + 1, b[3] + 1);
-    this.slope.set(zones[0]?.y ?? 0, zones[0]?.rake ?? 0);
+    this.slope.set(zones[0]?.y ?? 0, zones[0]?.rake ?? 0, zones[0]?.z0 ?? 0);
     this.people = [];
     if (this.count > 0 && this.count <= 500) {
       // Coarse single-draw-call crowd used only in the 1/3-res blurred floor reflection.

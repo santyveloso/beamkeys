@@ -10,6 +10,7 @@ import { bando } from './bando';
 import { cafe } from './cafe';
 import { cellar } from './cellar';
 import { club } from './club';
+import { dam } from './dam';
 import { dunes } from './dunes';
 import { eightball } from './eightball';
 import { festival } from './festival';
@@ -116,7 +117,7 @@ export interface Venue {
   outside?(x: number, z: number): boolean;
   build(): Stage;
 }
-export const VENUES: Record<StageId, Venue> = { festival, arena, club, loops, lattice, street, cafe, cellar, warehouse, monolith, well, shards, eightball, paperbark, wicker, helix, dunes, salt, champagne, wave, lagoon, bando };
+export const VENUES: Record<StageId, Venue> = { festival, arena, club, loops, lattice, street, cafe, cellar, warehouse, monolith, well, shards, eightball, paperbark, wicker, helix, dunes, salt, champagne, wave, lagoon, bando, dam };
 /** The colours each venue opens with, as numbers in AMBIENCES. The number keys still change them. */
-export const HOUSE: Record<StageId, number> = { festival: 0, arena: 2, club: 6, loops: 5, lattice: 3, cellar: 7, warehouse: 8, monolith: 9, well: 1, shards: 5, eightball: 4, paperbark: 1, wicker: 1, helix: 0, dunes: 1, salt: 3, champagne: 9, wave: 3, lagoon: 9, bando: 1, street: 2, cafe: 3 };
-export const STAGE_IDS: StageId[] = ['festival', 'arena', 'club', 'loops', 'lattice', 'cellar', 'warehouse', 'monolith', 'well', 'shards', 'eightball', 'paperbark', 'wicker', 'helix', 'dunes', 'salt', 'champagne', 'wave', 'lagoon', 'bando', 'street', 'cafe'];
+export const HOUSE: Record<StageId, number> = { festival: 0, arena: 2, club: 6, loops: 5, lattice: 3, cellar: 7, warehouse: 8, monolith: 9, well: 1, shards: 5, eightball: 4, paperbark: 1, wicker: 1, helix: 0, dunes: 1, salt: 3, champagne: 9, wave: 3, lagoon: 9, bando: 1, dam: 1, street: 2, cafe: 3 };
+export const STAGE_IDS: StageId[] = ['festival', 'arena', 'club', 'loops', 'lattice', 'cellar', 'warehouse', 'monolith', 'well', 'shards', 'eightball', 'paperbark', 'wicker', 'helix', 'dunes', 'salt', 'champagne', 'wave', 'lagoon', 'bando', 'dam', 'street', 'cafe'];

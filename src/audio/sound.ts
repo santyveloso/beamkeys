@@ -18,7 +18,7 @@ export function environment(v: Pick<Venue, 'id' | 'room'>): Environment {
     case 'street': return 'rua';
     case 'cafe': return 'cafe';
     case 'wave': return 'desert';
-    case 'champagne': case 'bando': return 'sea';
+    case 'champagne': case 'bando': case 'dam': return 'sea';
     case 'salt': case 'lagoon': return 'lagoon';
     case 'arena': return 'arena';
     case 'warehouse': return 'pier';

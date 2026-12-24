@@ -24,7 +24,7 @@ it('does not open a device or fetch clips until enabled', () => {
 });
 
 it('matches interiors, outdoor venues and landscapes', () => {
-  expect([VENUES.cellar, VENUES.street, VENUES.cafe, VENUES.festival, VENUES.champagne, VENUES.wave, VENUES.lagoon, VENUES.bando]
+  expect([VENUES.cellar, VENUES.street, VENUES.cafe, VENUES.festival, VENUES.champagne, VENUES.wave, VENUES.lagoon, VENUES.bando, VENUES.dam]
     .map(environment)).toEqual(['club', 'rua', 'cafe', 'festival', 'sea', 'desert', 'lagoon', 'sea']);
   expect(attenuation(0)).toBe(1);
   expect(attenuation(50)).toBeLessThan(attenuation(10));

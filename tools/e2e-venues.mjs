@@ -38,7 +38,7 @@ try {
     await other.evaluate(() => document.activeElement?.blur()); await other.keyboard.down('KeyP'); await wait(200); const plays = await other.evaluate(() => window.beamkeysTest.ctl.show.voices.voices.some((v) => v.code === 'KeyP')); await other.keyboard.up('KeyP');
     ok(id, start.stage.id === id && key && light2 && reloaded && imported && plays, JSON.stringify({ key, light: light2, reload: reloaded, import: imported, plays, ms }));
   }
-  ok('all venues seen', venues.length === 20, String(venues.length)); console.log('slowest key change', JSON.stringify(slowest));
+  ok('all venues seen', venues.length === 21, String(venues.length)); console.log('slowest key change', JSON.stringify(slowest));
   ok('no audio was created', !(await page.evaluate(() => window.audioMade)) && !(await other.evaluate(() => window.audioMade))); ok('no console errors', errors.length === 0, errors.slice(0, 3).join(' | ').slice(0, 500));
 } finally { await browser.close(); await new Promise((r) => server.httpServer.close(r)); }
 console.log(failed ? `${failed} FAILED` : 'ALL PASSED'); process.exit(failed ? 1 : 0);

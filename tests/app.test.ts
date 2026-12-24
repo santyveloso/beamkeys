@@ -14,7 +14,7 @@ import { Winches } from '../src/core/winch';
 import { BODY, floorAt, obstaclesOf, slide, stride, type Bounds, type Obstacle } from '../src/explore/walk';
 import { itemBox } from '../src/render/collide';
 import { STAGE_IDS, VENUES } from '../src/stages';
-import { accessOf, openBarriers, ropeOf, stepsOf } from '../src/stages/vip';
+import { accessOf, inside, openBarriers, ropeOf, stepsOf } from '../src/stages/vip';
 import { DAY_SECONDS, DayClock, phaseOf } from '../src/core/daytime';
 import { Flown, HANGS, PULL, REACH, TOP_SPEED } from '../src/core/flown';
 import { cleanSettings, DEFAULTS } from '../src/settings';
@@ -186,7 +186,7 @@ describe('stairs to the stage', () => {
   it.each(high)('%s: from the door up to the light desk, but only with the pass', (id) => {
     const { a, queue, booth } = reach(id, true), top = Math.max(...a.flights.map((f) => f.to));
     expect(queue.some(([x, z, y]) => y > top - 0.1 && Math.hypot(x - booth.p[0], z - booth.p[2]) < 4)).toBe(true);
-    expect(reach(id, false).queue.some(([, , y]) => y > 0.55)).toBe(false);
+    expect(reach(id, false).queue.some(([x, z, y]) => y > 0.55 && a.pads.some((r) => inside(r, x, z)))).toBe(false);
   }, 30_000); // The big grounds take seconds to walk, more on a busy machine.
 });
 describe('settings', () => {
