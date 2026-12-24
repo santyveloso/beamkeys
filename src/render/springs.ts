@@ -13,7 +13,7 @@ import type { Uniforms } from './lit';
 export interface Lamp { x: number; y: number; z: number; radius: number; r: number; g: number; b: number }
 export interface SceneFrame { dt: number; time: number; beat: number; energy: number; level: number; voices: readonly Voice[]; ambience: number; own: boolean }
 /** A part of a venue that draws itself. */
-export interface VenueScene { root: THREE.Object3D; /** What it was made from, for the model on the map. */ plan?: Springs; /** Or that model itself: triangles and bright lines. */ model?(): { t?: number[]; line?: [THREE.Vector3, THREE.Vector3]; c: RGB; kind: 'plain' | 'cloth' | 'lamp' }[]; /** Lies at the mirror or below it, so no reflection ever shows it. */ low: THREE.Object3D[]; lamps: Lamp[]; update(f: SceneFrame): void }
+export interface VenueScene { root: THREE.Object3D; /** What it was made from, for the model on the map. */ plan?: Springs; /** Or that model itself: triangles and bright lines. */ model?(): { t?: number[]; line?: [THREE.Vector3, THREE.Vector3]; c: RGB; kind: 'plain' | 'cloth' | 'lamp' }[]; /** Lies at the mirror or below it, so no reflection ever shows it. */ low: THREE.Object3D[]; lamps: Lamp[]; update(f: SceneFrame): void; /** Work the graphics chip does before the picture is drawn: `draw` fills a small picture with a material; `lights` is how many lamps are on. */ simulate?(draw: (m: THREE.Material, target: THREE.WebGLRenderTarget) => void, lights: number): void; dispose?(): void }
 
 const COMMON = /* glsl */ `
 ${LIGHTS_GLSL}

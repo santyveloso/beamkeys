@@ -2,7 +2,7 @@
 
 Guide for coding agents (Codex, Antigravity/Gemini, Claude). `CLAUDE.md` and `GEMINI.md` are links to this file: edit only `AGENTS.md`.
 
-**What it is:** a 3D concert light show played on the computer keyboard, in the browser. 19 stages, a city and a café to walk through, a live 3D map, an editor, and a day and night cycle. TypeScript, three.js on WebGL2 with hand-written GLSL, React for the interface only. No backend.
+**What it is:** a 3D concert light show played on the computer keyboard, in the browser. 20 stages, a city and a café to walk through, a live 3D map, an editor, and a day and night cycle. TypeScript, three.js on WebGL2 with hand-written GLSL, React for the interface only. No backend.
 
 **Start here**
 1. If `PLANO.md` exists, read it first (local file, not in git, in Portuguese): current state, what is next, and the owner's rules. In a worktree it is only in the main folder: `../../PLANO.md`.
@@ -38,6 +38,7 @@ All test tools use an invisible, muted Chrome (`tools/browser.mjs`). Never open 
 | Surfaces and materials | `src/render/lit.ts`, `relief.ts` |
 | Beams, lasers and flares | `src/render/beams.ts`, `sprites.ts` |
 | Fire, CO₂, sparks, confetti | `src/render/particles.ts` |
+| Flock of birds simulated on the graphics chip (Bando) | `src/render/flock.ts`; which key does what is in its `update()` |
 | Cloth | `src/core/cloth.ts`, `winch.ts`, `src/render/fabric.ts` |
 | Pendulum block on cables | `src/core/flown.ts` (poses, motors), `Venue.hung`, `World.fly`, `Engine.fly` |
 | People | `src/render/people.ts`, `crowd.ts` |

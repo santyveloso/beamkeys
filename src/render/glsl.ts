@@ -152,7 +152,7 @@ void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
 
 /** Colour of the sky in a direction. Shared by the sky itself and by water that mirrors it. */
 export const SKY_GLSL = /* glsl */ `
-uniform float uDusk, uNight, uDayMix, uDawn; uniform vec3 uSunDir; // kind of evening: 1 dusk, 2 late, 3 rose, 4 coast, 5 desert, 6 lagoon; then how much of the sky is night and how much is day
+uniform float uDusk, uNight, uDayMix, uDawn; uniform vec3 uSunDir; // kind of evening: 1 dusk, 2 late, 3 rose, 4 coast, 5 desert, 6 lagoon, 7 storm; then how much of the sky is night and how much is day
 float skyHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec3 nightSky(vec3 d) {
   float y = max(d.y, 0.0);
@@ -170,6 +170,12 @@ vec3 nightSky(vec3 d) {
 }
 vec3 eveningSky(vec3 d) {
   float y = max(d.y, 0.0);
+  // Storm: a lid of slate cloud, torn open for one ember low over the sea.
+  if (uDusk > 6.5) {
+    vec2 q = d.xz / (y + 0.17); float n = texture(uNoise, vec3(q * 0.075, 0.2 + uTime * 0.0012)).r * 0.5 + texture(uNoise, vec3(q * 0.18 + 0.3, 0.5)).r * 0.29 + texture(uNoise, vec3(q * 0.43, 0.8)).r * 0.14 + texture(uNoise, vec3(q * 1.0, 0.4)).r * 0.07, az = atan(d.x, -d.z) - 0.62;
+    vec3 k = mix(vec3(0.27, 0.32, 0.4), vec3(0.085, 0.115, 0.17), smoothstep(0.0, 0.62, y)) * mix(0.5, 1.45, smoothstep(0.38, 0.62, n)); float gap = exp(-y * 8.0) * exp(-az * az * 2.6);
+    return k + vec3(1.5, 0.62, 0.2) * gap * (0.35 + 1.1 * smoothstep(0.4, 0.62, n)) + vec3(2.4, 1.1, 0.4) * exp(-abs(y - 0.035) * 55.0) * exp(-az * az * 9.0) * smoothstep(0.36, 0.5, n) + vec3(0.3, 0.12, 0.09) * smoothstep(0.5, 0.6, n) * exp(-y * 2.6) * exp(-az * az * 0.8);
+  }
   // Coast: a real sun on the water, fire under the clouds, violet above.
   if (uDusk > 3.5 && uDusk < 4.5) {
     float sun = max(dot(normalize(vec3(d.x, 0.0, d.z)), vec3(0.5056, 0.0, -0.8628)), 0.0); vec2 q = d.xz / (y + 0.13);
@@ -211,7 +217,7 @@ vec3 daySky(vec3 d) {
 }
 vec3 skyAt(vec3 d) {
   // Day by the sea: thin white streaks of ice on a deep blue, then a pink evening.
-  if (uDusk > 5.5) {
+  if (uDusk > 5.5 && uDusk < 6.5) {
     float y = max(d.y, 0.0); vec3 c = nightSky(d);
     vec3 b = mix(vec3(0.42, 0.66, 0.95), vec3(0.06, 0.2, 0.6), pow(smoothstep(0.0, 0.75, y), 0.6)); vec2 q = d.xz / (y + 0.16);
     vec2 w = vec2(dot(q, vec2(0.94, 0.34)), dot(q, vec2(-0.34, 0.94))); float bend = texture(uNoise, vec3(w * 0.05, 0.3)).r, m = texture(uNoise, vec3(w * vec2(0.055, 0.21) + vec2(uTime * 0.0004, bend * 0.6), 0.2)).r * 0.55 + texture(uNoise, vec3(w * vec2(0.13, 0.62) + bend, 0.5)).r * 0.3 + texture(uNoise, vec3(w * vec2(0.4, 1.9) + bend * 2.0, 0.8)).r * 0.15;

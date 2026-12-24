@@ -25,7 +25,7 @@ export class Post {
       gl_FragColor = vec4(uNearFar.x * uNearFar.y / (uNearFar.y - d * (uNearFar.y - uNearFar.x)), 0.0, 0.0, 1.0);
     }`, { uDepth: { value: null }, uNearFar: { value: new THREE.Vector2() } });
   readonly upsample = pass(/* glsl */ `
-    varying vec2 vUv; uniform sampler2D uScene, uVolume, uDepth, uHalfDepth; uniform vec2 uVolumeSize; uniform vec2 uNearFar; uniform vec3 uFogColor; uniform float uTime, uFog, uContactGain; uniform sampler2D uContact;
+    varying vec2 vUv; uniform sampler2D uScene, uVolume, uDepth, uHalfDepth; uniform vec2 uVolumeSize; uniform vec2 uNearFar; uniform vec3 uFogColor; uniform float uTime, uFog, uContactGain, uClear; uniform sampler2D uContact;
     float lin(float d) { return uNearFar.x * uNearFar.y / (uNearFar.y - d * (uNearFar.y - uNearFar.x)); }
     void main() {
       // Bilateral: skip full-res depth read on flat regions where all 4 half-res depths agree.
@@ -52,12 +52,12 @@ export class Post {
       }
       // Where many beams cross, light rolls off like film instead of clipping to a white sheet.
       mediump float peak = max(v.r, max(v.g, v.b)), over = max(peak - 0.5, 0.0); v.rgb *= (min(peak, 0.5) + over / (1.0 + over * 0.42)) / max(peak, 1e-4);
-      mediump float fog = 1.0 - exp(-z * uFog);
+      mediump float fog = 1.0 - exp(-z * uFog); if (uClear > 0.5 && z > uNearFar.y * 0.9) fog = 0.0;
       mediump vec3 base = texture2D(uScene, vUv).rgb;
       // Lamps and screens shine through; only surfaces get darker in the corners.
       if (uContactGain > 0.0) base *= mix(1.0, texture2D(uContact, vUv).r, uContactGain * (1.0 - smoothstep(0.6, 2.2, max(base.r, max(base.g, base.b)))));
       gl_FragColor = vec4(base * (1.0 - v.a) * (1.0 - fog * 0.8) + v.rgb + uFogColor * fog, 1.0);
-    }`, { uContact: { value: null }, uContactGain: { value: 0 }, uVolume: { value: null }, uDepth: { value: null }, uHalfDepth: { value: null }, uScene: { value: null }, uVolumeSize: { value: new THREE.Vector2() }, uNearFar: { value: new THREE.Vector2() }, uFogColor: { value: new THREE.Vector3() }, uTime: { value: 0 }, uFog: { value: 0.006 } });
+    }`, { uContact: { value: null }, uContactGain: { value: 0 }, uVolume: { value: null }, uDepth: { value: null }, uHalfDepth: { value: null }, uScene: { value: null }, uVolumeSize: { value: new THREE.Vector2() }, uNearFar: { value: new THREE.Vector2() }, uFogColor: { value: new THREE.Vector3() }, uTime: { value: 0 }, uFog: { value: 0.006 }, uClear: { value: 0 } });
   private down = pass(/* glsl */ `
     varying vec2 vUv; uniform sampler2D uSrc; uniform vec2 uTexel; uniform float uFirst;
     mediump vec3 s(vec2 o) { mediump vec3 c = min(texture2D(uSrc, vUv + o * uTexel).rgb, vec3(60.0)); return uFirst > 0.5 ? c / (1.0 + max(c.r, max(c.g, c.b)) * 0.12) : c; }

@@ -44,7 +44,7 @@ export interface FrameInput { dt: number; time: number; beat: number; mixer: Mix
 /** Fractions of the picture size for smoke and reflections, edge samples, and how many lamps cast shadows. */
 const GRAPHICS = { low: { smoke: 1 / 3, mirror: 1 / 6, samples: 0, shadows: 0, contact: false, bounce: false }, medium: { smoke: 1 / 2, mirror: 1 / 3, samples: 2, shadows: 4, contact: true, bounce: true }, high: { smoke: 2 / 3, mirror: 1 / 2, samples: 4, shadows: 4, contact: true, bounce: true } };
 
-const EVENING: Partial<Record<string, number>> = { dusk: 1, late: 2, rose: 3, coast: 4, desert: 5, day: 6 };
+const EVENING: Partial<Record<string, number>> = { dusk: 1, late: 2, rose: 3, coast: 4, desert: 5, day: 6, storm: 7 };
 /** Shadow map of the sun: pixels a side, and metres from its middle to its edge. */
 const SUN_SIZE = 2048, SUN_REACH = 62;
 const EVENING_LIGHT: RGB = [0.62, 0.37, 0.3], CITY_LIGHT: RGB = [0.3, 0.2, 0.25], DAY = new THREE.Vector3(0.42, 0.54, 0.74), LOW_SUN = new THREE.Vector3(-0.42, 0.6, 0.68).normalize();
@@ -126,6 +126,7 @@ export class Engine {
   private dust!: Dust;
   private shadowTurn = 0;
   private laserLight = 0;
+  private lightCount = 0;
   private floorKey = '';
   private ambCacheId = -1;
   private ambCache: RGB[] = [];
@@ -236,6 +237,8 @@ export class Engine {
     this.shared.uStageBox.value.set(v.rig.cx, v.rig.cz + (v.room ? 8 : 4), this.small ? 12 : 26, v.mirror.y);
     this.shared.uWet.value = v.mirror.wet;
     this.shared.uHaze.value = v.haze;
+    const cam = this.rig.camera, far = v.far ?? 420; if (cam.far !== far) { cam.far = far; cam.updateProjectionMatrix(); }
+    this.sky.scale.setScalar(far / 420); this.post.upsample.uniforms.uClear.value = v.air ? 1 : 0;
     this.post.upsample.uniforms.uFog.value = v.fog;
     this.shared.uBounce.value = this.detail.bounce ? (v.bounce ?? 0) : 0;
     this.shared.uBounceFade.value = v.room ? 0 : 1;
@@ -333,6 +336,7 @@ export class Engine {
     if (s.uScreenCount.value > 0) this.post.draw(this.visuals.material, this.visuals.target);
     if (this.crowd.count) this.post.draw(this.crowd.mapMaterial, this.crowd.mapTarget);
     this.crowd.updateDetail(cam);
+    this.world.scene?.simulate?.((m, t) => this.post.draw(m, t), this.lightCount);
     this.renderShadows(mixer);
 
     s.uPixel.value = (2 * Math.tan((cam.fov * Math.PI) / 360)) / this.height;
@@ -445,7 +449,7 @@ export class Engine {
       }
       F.set(n++, x, y, z, dx, dy, dz, k, opt.lens / k, lit, r * power * near, g * power * near, b * power * near, opt.soft, this.gobos[i], time * 0.5 * (i % 2 ? 1 : -1), this.shadowLights.indexOf(i));
     }
-    F.build(n);
+    F.build((this.lightCount = n));
     (this.beams.geometry as THREE.InstancedBufferGeometry).instanceCount = n;
     this.beams.visible = n > 0;
     this.flares.count = fl;
@@ -479,7 +483,7 @@ export class Engine {
     for (const q of pts) { fr += q.r * 0.00009; fg += q.g * 0.00009; fb += q.b * 0.00009; }
     a.set((ar / m) * k + 0.006 + fr, (ag / m) * k + 0.0065 + fg + this.laserLight, (ab / m) * k + 0.009 + fb);
     a.addScalar(this.workLight * 0.2);
-    (this.shared.uFogColor.value as THREE.Vector3).copy(a).multiplyScalar(this.venue.room ? 0.15 : 0.07);
+    (this.shared.uFogColor.value as THREE.Vector3).copy(a).multiplyScalar(this.venue.room ? 0.15 : 0.07).addScaledVector(this.shared.uSkyLight.value as THREE.Vector3, this.venue.air ?? 0);
     mixer.extraLight = this.particles.glow();
   }
 
@@ -721,7 +725,7 @@ function laserColor(ambience: number): RGB {
 function createSky(shared: Uniforms) {
   const m = new THREE.Mesh(new THREE.SphereGeometry(300, 24, 12), new THREE.ShaderMaterial({
     uniforms: shared, side: THREE.BackSide, depthWrite: false, depthFunc: THREE.LessEqualDepth,
-    vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.0); }',
+    vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * viewMatrix * vec4(mat3(modelMatrix) * position + cameraPosition, 1.0); }',
     fragmentShader: /* glsl */ `
       varying vec3 vD; uniform vec3 uAmbient; uniform float uTime; uniform highp sampler3D uNoise;
       ${SKY_GLSL}

@@ -117,7 +117,7 @@ describe('symmetry', () => {
 });
 
 describe('walking', () => {
-  const wall = { x: 0, z: 0, hx: 2, hz: 0.2, sin: 0, cos: 1, bottom: 0, top: 3 }, far: [number, number, number, number] = [-99, -99, 99, 99];
+  const wall = { x: 0, z: 0, hx: 2, hz: 0.2, sin: 0, cos: 1, bottom: 0, top: 3 }, far: [number, number, number, number] = [-999, -999, 999, 999];
   it('stops at a wall and slides along it', () => { const [x, z] = slide([wall], 0.5, 0.3, 0, far); expect(x).toBeCloseTo(0.5); expect(z).toBeCloseTo(0.2 + BODY); });
   it('gets out when it starts inside something', () => { const [, z] = slide([wall], 0, 0.05, 0, far); expect(Math.abs(z)).toBeGreaterThanOrEqual(0.2 + BODY - 1e-6); });
   it('steps onto a low deck but not onto a high one', () => { expect(floorAt([{ ...wall, top: 0.5 }], 0, 0, 0)).toBe(0.5); expect(floorAt([wall], 0, 0, 0)).toBe(0); });
@@ -164,12 +164,14 @@ describe('stairs to the stage', () => {
   /** Everything you can reach on foot from the door, as [x, z, height]. */
   function reach(id: (typeof STAGE_IDS)[number], pass: boolean) {
     const v = VENUES[id], items = v.build().items, a = accessOf(v, items)!, r = v.room, solid: Obstacle[] = [...obstaclesOf(openBarriers(items, a), itemBox, v.solid), ...stepsOf(a), ...(pass ? [] : [ropeOf(a)])];
-    const bounds: Bounds = v.walk ?? (r ? [-r.half + 0.3, r.back + 0.3, r.half - 0.3, r.front - 0.1] : v.bounds), s = arrival(id), seen = new Set<string>(), queue: [number, number, number][] = [[s.x, s.z, 0]], G = 0.42;
+    const bounds: Bounds = v.walk ?? (r ? [-r.half + 0.3, r.back + 0.3, r.half - 0.3, r.front - 0.1] : v.bounds), s = arrival(id), seen = new Set<string>(), queue: [number, number, number][] = [[s.x, s.z, 0]], G = (bounds[2] - bounds[0]) * (bounds[3] - bounds[1]) > 20000 ? 0.84 : 0.42; // On a beach not every spot is tried, but the steps are as short.
+    // Only what stands close by can stop you: the big grounds would take minutes otherwise.
+    const near = new Map<string, Obstacle[]>(), around = (x: number, z: number) => { const i = Math.floor(x / 6), j = Math.floor(z / 6), k = `${i},${j}`; let l = near.get(k); if (!l) near.set(k, (l = solid.filter((o) => { const m = Math.hypot(o.hx, o.hz) + 7; return Math.abs(o.x - i * 6 - 3) < m && Math.abs(o.z - j * 6 - 3) < m; }))); return l; };
     for (let n = 0; n < queue.length; n++) {
-      const [x, z, y] = queue[n];
+      const [x, z, y] = queue[n], solid = around(x, z);
       for (const [dx, dz] of [[G, 0], [-G, 0], [0, G], [0, -G]]) {
         let px = x, pz = z, py = y;
-        for (let k = 0; k < 3; k++) { [px, pz] = stride(solid, a.pads, bounds, py, px, pz, px + dx / 3, pz + dz / 3); py = floorAt(solid, px, pz, py); }
+        for (let k = 0, n = G / 0.14; k < n - 0.5; k++) { [px, pz] = stride(solid, a.pads, bounds, py, px, pz, px + dx / n, pz + dz / n); py = floorAt(solid, px, pz, py); }
         const key = `${Math.round(px / G)},${Math.round(pz / G)},${Math.round(py * 3)}`;
         if (!seen.has(key)) { seen.add(key); queue.push([px, pz, py]); }
       }

@@ -6,6 +6,7 @@ import type { Obstacle } from '../explore/walk';
 import type { FabricPlan } from '../render/fabric';
 import type { ModelBuilder } from '../render/builder';
 import { arena } from './arena';
+import { bando } from './bando';
 import { cafe } from './cafe';
 import { cellar } from './cellar';
 import { club } from './club';
@@ -61,13 +62,17 @@ export interface Venue {
   /** Height of the reflective floor, and which area is reflective (x0, z0, x1, z1). */
   mirror: { y: number; rect: [number, number, number, number]; wet: number };
   ground: 'field' | 'floor' | 'street' | 'void';
-  sky?: 'night' | 'dusk' | 'late' | 'rose' | 'coast' | 'desert' | 'day';
+  sky?: 'night' | 'dusk' | 'late' | 'rose' | 'coast' | 'desert' | 'day' | 'storm';
   /** Shallow water instead of a wet floor. */
   lake?: boolean;
   /** Nothing here mirrors the show, so no reflection is drawn. */
   dry?: boolean;
   /** A standing mirror that faces the audience, and the depth at which it stands. */
   mirrorWall?: { z: number; build(): THREE.BufferGeometry };
+  /** How far you can see, metres, in places bigger than a festival field. */
+  far?: number;
+  /** Sea air: how much the light of the sky fills the distance. The sky itself stays clear. */
+  air?: number;
   /** Evening light that reaches the ground: less under a roof of cloth or between cliffs. */
   skyLight?: V3;
   /** Where the stairs to the stage must end, when they are a bridge. */
@@ -111,7 +116,7 @@ export interface Venue {
   outside?(x: number, z: number): boolean;
   build(): Stage;
 }
-export const VENUES: Record<StageId, Venue> = { festival, arena, club, loops, lattice, street, cafe, cellar, warehouse, monolith, well, shards, eightball, paperbark, wicker, helix, dunes, salt, champagne, wave, lagoon };
+export const VENUES: Record<StageId, Venue> = { festival, arena, club, loops, lattice, street, cafe, cellar, warehouse, monolith, well, shards, eightball, paperbark, wicker, helix, dunes, salt, champagne, wave, lagoon, bando };
 /** The colours each venue opens with, as numbers in AMBIENCES. The number keys still change them. */
-export const HOUSE: Record<StageId, number> = { festival: 0, arena: 2, club: 6, loops: 5, lattice: 3, cellar: 7, warehouse: 8, monolith: 9, well: 1, shards: 5, eightball: 4, paperbark: 1, wicker: 1, helix: 0, dunes: 1, salt: 3, champagne: 9, wave: 3, lagoon: 9, street: 2, cafe: 3 };
-export const STAGE_IDS: StageId[] = ['festival', 'arena', 'club', 'loops', 'lattice', 'cellar', 'warehouse', 'monolith', 'well', 'shards', 'eightball', 'paperbark', 'wicker', 'helix', 'dunes', 'salt', 'champagne', 'wave', 'lagoon', 'street', 'cafe'];
+export const HOUSE: Record<StageId, number> = { festival: 0, arena: 2, club: 6, loops: 5, lattice: 3, cellar: 7, warehouse: 8, monolith: 9, well: 1, shards: 5, eightball: 4, paperbark: 1, wicker: 1, helix: 0, dunes: 1, salt: 3, champagne: 9, wave: 3, lagoon: 9, bando: 1, street: 2, cafe: 3 };
+export const STAGE_IDS: StageId[] = ['festival', 'arena', 'club', 'loops', 'lattice', 'cellar', 'warehouse', 'monolith', 'well', 'shards', 'eightball', 'paperbark', 'wicker', 'helix', 'dunes', 'salt', 'champagne', 'wave', 'lagoon', 'bando', 'street', 'cafe'];

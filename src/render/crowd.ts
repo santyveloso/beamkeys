@@ -22,7 +22,7 @@ export interface CrowdZone {
 }
 const MAP = 160;
 /** Body detail: mesh cell size, and the distance up to which it is used. */
-const DETAIL = [{ cell: 0.036, to: 9 }, { cell: 0.085, to: 26 }, { cell: 0.15, to: 1e9 }];
+const DETAIL = [{ cell: 0.036, to: 9 }, { cell: 0.085, to: 26 }, { cell: 0.15, to: 100 }, { cell: 0.26, to: 1e9 }];
 
 const MAP_FRAG = /* glsl */ `
 ${LIGHTS_GLSL}

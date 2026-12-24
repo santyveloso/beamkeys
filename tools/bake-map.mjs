@@ -3,7 +3,7 @@ import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { createServer } from 'vite';
 import { launch } from './browser.mjs';
-const IDS = ['festival', 'arena', 'club', 'loops', 'lattice', 'cellar', 'warehouse', 'monolith', 'well', 'shards', 'eightball', 'paperbark', 'wicker', 'helix', 'dunes', 'salt', 'champagne', 'wave', 'lagoon', 'street', 'cafe'], only = process.argv.slice(2);
+const IDS = ['festival', 'arena', 'club', 'loops', 'lattice', 'cellar', 'warehouse', 'monolith', 'well', 'shards', 'eightball', 'paperbark', 'wicker', 'helix', 'dunes', 'salt', 'champagne', 'wave', 'lagoon', 'bando', 'street', 'cafe'], only = process.argv.slice(2);
 const server = await createServer({ server: { port: 5199, host: '127.0.0.1', watch: null }, logLevel: 'error' }); await server.listen();
 const browser = await launch(), DIR = '.tmp/bake'; (await import('node:fs')).mkdirSync(DIR, { recursive: true });
 try {
