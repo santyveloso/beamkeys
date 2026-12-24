@@ -7,13 +7,14 @@ import * as THREE from 'three';
 type P = [number, number, number];
 interface Limb { a: P; b: P; ra: number; rb: number; part: number; arm: boolean }
 /** Parts: 0 skin, 1 top, 2 trousers, 3 hair, 4 phone. */
-interface Pose { limbs: Limb[]; armSide: number }
+interface Arm { side: number; elbow: P; hand: P }
+interface Pose { arms: Arm[]; limbs: Limb[]; armSide: number }
 
 const POSES = ['idle', 'oneArm', 'bothArms', 'phone', 'clap', 'dj', 'longHair', 'cap', 'curly', 'bun', 'hood', 'capCalm', 'curlyCalm'] as const;
 export type PoseName = (typeof POSES)[number];
 export const CROWD_POSES: PoseName[] = ['idle', 'oneArm', 'bothArms', 'phone', 'clap', 'longHair', 'cap', 'curly', 'bun', 'hood', 'capCalm', 'curlyCalm'];
 
-function pose(name: PoseName): Pose {
+export function pose(name: PoseName): Pose {
   const L: Limb[] = [], limb = (a: P, b: P, ra: number, rb: number, part: number, isArm = false) => L.push({ a, b, ra, rb, part, arm: isArm });
   limb([0, 1.0, 0], [0, 1.16, 0.01], 0.125, 0.118, 1);
   limb([0, 1.16, 0.01], [0, 1.34, 0], 0.125, 0.135, 1);
@@ -33,7 +34,9 @@ function pose(name: PoseName): Pose {
   if (name === 'bun') { limb([0, 1.8, -0.07], [0, 1.82, -0.075], 0.05, 0.045, 3); }
   if (name === 'hood') { limb([0, 1.68, -0.035], [0, 1.72, -0.02], 0.122, 0.105, 1); limb([0, 1.6, -0.06], [0, 1.46, -0.06], 0.1, 0.095, 1); }
   if (name === 'idle' || name === 'oneArm' || name === 'clap') { limb([0.03, 1.755, 0.035], [-0.05, 1.75, 0.0], 0.045, 0.05, 3); }
+  const arms: Arm[] = [];
   const arm = (s: number, elbow: P, hand: P) => {
+    arms.push({ side: s, elbow, hand });
     limb([s * 0.185, 1.395, 0], elbow, 0.058, 0.043, 1, true);
     limb(elbow, hand, 0.04, 0.03, 0, true);
     const d = new THREE.Vector3(...hand).sub(new THREE.Vector3(...elbow)).normalize().multiplyScalar(0.09);
@@ -48,7 +51,7 @@ function pose(name: PoseName): Pose {
   } else if (name === 'clap') { for (const s of [-1, 1]) arm(s, [s * 0.3, 1.66, 0.1], [s * 0.07, 1.88, 0.16]); armSide = 2; }
   else if (name === 'dj') { arm(-1, [-0.31, 1.16, 0.08], [-0.24, 1.08, 0.34]); arm(1, [0.31, 1.18, 0.1], [0.28, 1.1, 0.36]); }
   else { down(-1); down(1); }
-  return { limbs: L, armSide };
+  return { arms, limbs: L, armSide };
 }
 
 function limbDistance(p: P, l: Limb): number {
