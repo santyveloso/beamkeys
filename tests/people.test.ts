@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { outfit, parts, presets, slots, styles, validLook } from '../src/core/wardrobe';
+import { loadWardrobe, outfit, parts, presets, slots, styles, validLook } from '../src/core/wardrobe';
 import { dance, suit } from '../src/render/crowd';
 import { actor, bend, guest, loadPeople, person, silhouettes, solve, still } from '../src/render/model';
 import { CROWD_POSES } from '../src/render/people';
@@ -33,6 +33,11 @@ describe('modelled people', () => {
       expect(g.boundingBox!.min.y).toBeGreaterThan(-0.06);
       expect(g.boundingBox!.max.y).toBeLessThan(CROWD_POSES[n % 12] === 'idle' ? 2.3 : 3.4);
     }
+  });
+  it('still opens looks saved before the models existed', () => {
+    const old = JSON.stringify({ active: presets[2], saved: presets }), w = loadWardrobe({ getItem: () => old });
+    expect(w.saved.length).toBe(presets.length);
+    for (const l of [w.active, ...w.saved]) expect(person(l, 'dj', true)!.index!.count).toBeGreaterThan(30000);
   });
   it('walks: the legs of a reflection swing in turn', () => {
     const g = person(presets[1], 'idle', false)!, p = g.getAttribute('position').array, feet = () => {

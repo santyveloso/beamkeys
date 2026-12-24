@@ -45,7 +45,7 @@ def pack(sex, src, out):
             else: groups = [t]
             # Points in the order the triangles use them, and triangles from low to high, squeeze better.
             groups = [q[np.argsort(q.min(1), kind='stable')] for q in groups]; al = np.concatenate(groups).ravel(); _, first = np.unique(al, return_index=True); used = al[np.sort(first)]; new = np.full(n, -1); new[used] = np.arange(len(used)); al = new[al]; P, N, alb, srf, idx, wt = [x[used] for x in (P, N, alb, srf, idx, wt)]; n = len(P)
-            idx, wt = fingers(sex, P, *neckline(sex, P, idx, wt)); w = np.round(wt*31)*8; w[:,0] += 255-w.sum(1); idx = np.where(w > 0, idx, 0)
+            idx, wt = fingers(sex, P, *neckline(sex, P, idx, wt)); w = np.round(wt*21)*12; w[:,0] += 255-w.sum(1); idx = np.where(w > 0, idx, 0)
             Q = np.stack([P[:,0],P[:,2],-P[:,1]],1)*scale; M = np.stack([N[:,0],N[:,2],-N[:,1]],1); assert n < 65536
             for a in (np.round(Q*4000).astype('<i2'), (np.round(M*31)*2).astype('i1'), (np.round(np.sqrt(np.clip(alb,0,1))*63)*2).astype('u1'), (np.round(np.clip(srf,0,1)*[15,15,31,1,31])*[8,8,2,1,4]).astype('u1'), idx.astype('u1'), w.astype('u1')):
                 for c in range(a.shape[1]): body.append(delta(a[:,c]).tobytes())
@@ -114,7 +114,7 @@ def crowd(src, out):
     for name, spec in FIGURES.items():
         sex, levels = figure(src, spec); scale = 1.05 if sex == 'female' else 1.06; item = dict(name=name, sex=sex, levels=[])
         for P, N, code, tone, idx, wt, tri in levels:
-            n = len(P); idx, wt = fingers(sex, P, *neckline(sex, P, idx, wt)); w = np.round(wt*31)*8; w[:,0] += 255-w.sum(1); idx = np.where(w > 0, idx, 0); Q = np.stack([P[:,0],P[:,2],-P[:,1]],1)*scale; M = np.stack([N[:,0],N[:,2],-N[:,1]],1)
+            n = len(P); idx, wt = fingers(sex, P, *neckline(sex, P, idx, wt)); w = np.round(wt*21)*12; w[:,0] += 255-w.sum(1); idx = np.where(w > 0, idx, 0); Q = np.stack([P[:,0],P[:,2],-P[:,1]],1)*scale; M = np.stack([N[:,0],N[:,2],-N[:,1]],1)
             for a in (np.round(Q*4000).astype('<i2'), (np.round(M*31)*2).astype('i1'), np.stack([code, np.round(np.clip(tone/1.5,0,1)*127)],1).astype('u1'), idx.astype('u1'), w.astype('u1')):
                 for c in range(a.shape[1]): body.append(delta(a[:,c]).tobytes())
             body.append(delta(tri.astype('<u2')).tobytes()); item['levels'].append(dict(verts=n, index=len(tri)))

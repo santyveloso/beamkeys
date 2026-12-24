@@ -215,8 +215,13 @@ def top_linen(K):
     u = under(K, (.66,.63,.57)); o = K.top(.80, neck=K.neck+.004, arm=[.080,.104,.118], body=(.236,.182), hem=.80, gap=lambda z: lerp(z,[.8,1.1,K.neck-.05],[.075,.060,.040])); speckle(o, 5, .3, .95, 'linen'); S = tree(o); n = K.neck
     collar(K, S, tint('band',1.05,.95), .004, .040, .004, o=o, gap=.55); K.save('linen','top',(7800,2300),'chest belly',cloth=[u,o])
 def top_mesh(K):
-    u = under(K, None); u.modifiers.clear(); o = shirt(K.b, .87, K.neck, 1.95, None, tight=True, grow=.02, frames=16, faces=1150, levels=0); clear(o, [K.skin, tree(K.legs)], .006, K.rise-.015); clear(o, [tree(u)], .004, None, 1); N_ = tree(o); collar(K, N_, tint('band',.9,.8), 0, .014, o=o); m = bmesh.new(); m.from_mesh(o.data); bmesh.ops.inset_individual(m, faces=list(m.faces), thickness=.0031, use_even_offset=True); b_ = [f for f in m.faces if f.select] ; m.to_mesh(o.data); m.free()
-    bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table(); hole = [f for f in bm.faces if all(len(v.link_edges) == 3 for v in f.verts)]; bmesh.ops.delete(bm, geom=hole, context='FACES_ONLY'); bm.to_mesh(o.data); bm.free(); dress(o, tint('net',.9,.7)); K.save('mesh','top',(13000,3600),'',cloth=[u])
+    u = under(K, None); u.modifiers.clear(); 
+    for n in (1500, 1700, 1350, 1950, 2300):  # so coarse a net sometimes closes over the neck: take the first that stays open
+        o = shirt(K.b, .87, K.neck, 1.95, None, tight=True, grow=.02, frames=16, faces=n, levels=0)
+        if (coords(o)[edge(o)][:,2] > K.neck-.12).sum() > 11: break
+        bpy.data.objects.remove(o)
+    clear(o, [K.skin, tree(K.legs)], .006, K.rise-.015); clear(o, [tree(u)], .004, None, 1); N_ = tree(o); collar(K, N_, tint('band',.9,.8), 0, .014, o=o); m = bmesh.new(); m.from_mesh(o.data); bmesh.ops.inset_individual(m, faces=list(m.faces), thickness=.0031, use_even_offset=True); b_ = [f for f in m.faces if f.select] ; m.to_mesh(o.data); m.free()
+    bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table(); hole = [f for f in bm.faces if all(len(v.link_edges) == 3 for v in f.verts)]; bmesh.ops.delete(bm, geom=hole, context='FACES_ONLY'); bm.to_mesh(o.data); bm.free(); dress(o, tint('net',.9,.7)); K.save('mesh','top',(10500,3200),'',cloth=[u])
 def top_leather(K):
     u = under(K, (.022,.022,.024), -.05, K.rise-.03); S = tree(u, K.b.mesh); lea = tint('leather',1,.35); st = paint('steel',(.6,.6,.62),.25,.95); d = K.neck-1.385; y = 1.215+d; ringat = [(0,-.14,y),(0,.12,y+.02)]
     loop = [[math.cos(a)*.15, math.sin(a)*.12, y-.035-.02*math.sin(a)] for a in np.linspace(0,2*math.pi,61)]; straps(K, tree(u), [(loop, lambda p: (p[0],p[1],0))], lea, .026, n=61, back=.08); P = []

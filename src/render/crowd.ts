@@ -421,8 +421,9 @@ export class Crowd {
       ig.setAttribute('iPlace', new THREE.InstancedBufferAttribute(place, 4));
       ig.setAttribute('iLook', new THREE.InstancedBufferAttribute(look, 4));
       ig.instanceCount = 1;
+      // Whoever is out of view costs nothing.
+      ig.boundingSphere = new THREE.Sphere(new THREE.Vector3(place[0], place[1] + 1.1, place[2]), 1.6);
       const m = new THREE.Mesh(ig, this.closeMaterial);
-      m.frustumCulled = false;
       m.matrixAutoUpdate = false;
       m.visible = false;
       m.onBeforeRender = () => { this.closeMaterial.uniforms.uBones.value = e.matrices; this.closeMaterial.uniformsNeedUpdate = true; };

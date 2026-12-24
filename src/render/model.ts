@@ -63,6 +63,14 @@ const BUILDS: Record<string, Record<string, [number, number]>> = {
 };
 const HATS = new Set(['cap', 'bucket']);
 
+/** Tops that hang outside whatever is worn below. */
+const LOOSE = new Set(['tee', 'tank', 'cut', 'jersey', 'linen', 'track', 'vest', 'apron', 'crew']), hems = new WeakMap<Piece, number>();
+/** Where a shirt ends: the lowest level that most of its rim reaches. */
+function hemOf(p: Piece) {
+  let y = hems.get(p);
+  if (y === undefined) { const l = p.levels[0], all = Array.from({ length: l.n }, (_, i) => l.pos[i * 3 + 1] / 4000).sort((a, b) => a - b); hems.set(p, y = p.name === 'apron' ? 0.9 : all[Math.floor(l.n * 0.03)]); }
+  return y;
+}
 /** Which points of the scalp lie under a hairstyle: painted like it, so that nothing shines through between the locks. */
 const scalps = new WeakMap<Piece, Map<Piece, Uint8Array>>();
 function scalp(skin: Piece, hair: Piece, lv: number, lip: number) {
@@ -94,10 +102,12 @@ export function dressUp(look: Look, fine: boolean) {
   const limbs = kit.bones.map((b) => /^(upper|fore|hand|finger|tip)/.test(b.name)), headBone = kit.at.get('head')!, elbow = kit.bones[kit.at.get('fore.L')!].head, wrist = kit.bones[kit.at.get('fore.L')!].tail;
   const face = look.face, F = isFemale(look) ? { lip: 1.54, chin: 1.497, cheek: 0.047 } : { lip: 1.59, chin: 1.542, cheek: 0.052 };
   const wig = look.hair !== 'none' && kit.pieces.get('hair/' + look.hair), roots = wig ? scalp(kit.pieces.get('skin/skin')!, wig, lv, F.lip) : undefined, dye = rgb(look.colors.hair);
+  // Whatever is covered gives way: trousers under a loose shirt, boots inside trousers.
+  const shirt = LOOSE.has(look.top) ? kit.pieces.get('top/' + look.top) : undefined, hem = shirt ? hemOf(shirt) : 9, long = !['shorts', 'wrap'].includes(look.bottom), ankle = kit.bones[kit.at.get('foot.L')!].head, covered = new Uint8Array(n);
   let at = 0, t = 0;
   for (const p of list) {
     const l = p.levels[lv], k = p.slot === 'brows' ? 'hair' : p.slot as Slot, hue = p.slot === 'skin' ? skin : rgb(p.slot === 'brows' && look.hair === 'none' && look.beard === 'none' ? 0x2a1d17 : look.colors[k]);
-    const isSkin = p.name === 'skin', under = p.slot === 'hair' && HATS.has(look.hat);
+    const tuck = p.slot === 'bottom' && hem < 9, sock = p.name === 'boots' && long, isSkin = p.name === 'skin', squash = p.slot === 'hair' && HATS.has(look.hat);
     for (let i = 0; i < l.n; i++) {
       const o = at + i, i3 = i * 3, o3 = o * 3, i4 = i * 4, o4 = o * 4, i5 = i * 5;
       let x = l.pos[i3] / 4000, y = l.pos[i3 + 1] / 4000, z = l.pos[i3 + 2] / 4000, hand = 0;
@@ -110,7 +120,14 @@ export function dressUp(look: Look, fine: boolean) {
         if (face === 'angular') { x -= sx * 0.0035 * cheek; y -= 0.003 * chin; z += 0.002 * chin; }
         else if (face === 'soft') { x += sx * 0.005 * cheek; z += 0.002 * cheek; y += 0.002 * chin; }
         else if (face === 'mature') { x += sx * 0.003 * cheek; y -= 0.003 * cheek; }
-        if (under && p.name !== 'cap') { const flat = Math.max(0, y - (F.lip + 0.12)); y -= flat * 0.35; }
+        if (squash && p.name !== 'cap') { const flat = Math.max(0, y - (F.lip + 0.12)); y -= flat * 0.35; }
+      }
+      // How far under its cover, in metres: first it moves in a little, further up it is not drawn at all.
+      const under = tuck && (look.top !== 'linen' || z < -0.02) ? y - hem : sock ? y - 0.115 : 0;
+      if (under > 0) {
+        const cx = sock ? Math.sign(x) * ankle[0] : 0, cz = sock ? ankle[2] : 0, d = Math.hypot(x - cx, z - cz), k = 1 - 0.012 * Math.min(1, under / 0.03) / Math.max(d, 0.03);
+        x = cx + (x - cx) * k; z = cz + (z - cz) * k;
+        if (under > 0.045) covered[o] = 1;
       }
       pos[o3] = x; pos[o3 + 1] = y; pos[o3 + 2] = z; nor[o3] = l.nor[i3] / 63; nor[o3 + 1] = l.nor[i3 + 1] / 63; nor[o3 + 2] = l.nor[i3 + 2] / 63;
       if (Math.abs(nor[o3]) + Math.abs(nor[o3 + 1]) + Math.abs(nor[o3 + 2]) < 0.2) nor[o3 + 2] = 1; // folded slivers would spark in the light
@@ -133,7 +150,7 @@ export function dressUp(look: Look, fine: boolean) {
     }
     let from = 0;
     const runs = l.regions ?? [l.index.length];
-    runs.forEach((len, r) => { if (!l.regions || !hidden.has(REGIONS[r])) for (let i = from; i < from + len; i++) index[t++] = l.index[i] + at; from += len; });
+    runs.forEach((len, r) => { if (!l.regions || !hidden.has(REGIONS[r])) for (let i = from; i < from + len; i += 3) { const a = l.index[i] + at, b = l.index[i + 1] + at, c = l.index[i + 2] + at; if (!(covered[a] && covered[b] && covered[c])) { index[t++] = a; index[t++] = b; index[t++] = c; } } from += len; });
     at += l.n;
   }
   const g = new THREE.BufferGeometry(), figure: Figure = { kit, look, n, pos, nor, bones, weights, arm };

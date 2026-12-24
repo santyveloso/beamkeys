@@ -145,3 +145,15 @@ CPU: 0,7 a 2 ms por imagem.
 
 ## O que custa
 Antisserrilhado com 2 amostras em vez de 4: as linhas finas das treliças ficam ligeiramente mais partidas, só visível com zoom de 2×.
+
+## Pessoas novas (24 de dezembro de 2026)
+1920×1080, antes (`14eaed3`) e depois, corridas alternadas no mesmo Mac com outras apps abertas. Tempo até a placa gráfica acabar cada imagem, mediana de duas corridas.
+
+| Situação | Antes | Depois |
+|---|---|---|
+| `node tools/perf.mjs festival 1920 1080 crowd` | 13,0 e 16,6 ms | 11,5 e 12,2 ms |
+| `node tools/perf.mjs salt 1920 1080 crowd` | 8,9 e 9,5 ms | 9,6 e 10,3 ms |
+| De pé no meio do público do Festival, de dia, 3 teclas | 6,4 e 6,7 ms | 8,5 e 11,8 ms |
+| A andar pelo meio do público | 6,4 e 7,1 ms | 9,1 e 9,2 ms |
+
+Ao longe custa o mesmo ou menos. No meio da multidão custa mais 2 a 3 ms na maioria das corridas, porque quem está a menos de 4,2 m passou de cerca de 4 000 para 10 000 a 15 000 triângulos com esqueleto. Os modelos pesam 4,96 MB e são pedidos depois de o palco aparecer.
