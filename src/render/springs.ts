@@ -7,7 +7,7 @@ import { hash, hexToLinear } from '../core/math';
 import { AMBIENCES } from '../core/palettes';
 import type { RGB } from '../core/types';
 import type { Voice } from '../core/voices';
-import { LIGHTS_GLSL, SKY_GLSL } from './glsl';
+import { CAUSTIC_GLSL, LIGHTS_GLSL, SKY_GLSL } from './glsl';
 import type { Uniforms } from './lit';
 
 export interface Lamp { x: number; y: number; z: number; radius: number; r: number; g: number; b: number }
@@ -109,6 +109,7 @@ function waterMaterial(shared: Uniforms) {
     vertexShader: 'attribute vec3 aLook; varying vec3 vW, vL; void main() { vW = position; vL = aLook; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */ `
       ${COMMON}
+      ${CAUSTIC_GLSL}
       varying vec3 vW, vL;
       vec2 slope(vec2 p, float t) { return (texture(uNoise, vec3(p, t)).rg - vec2(0.5, 0.52)); }
       void main() {
@@ -141,8 +142,9 @@ function waterMaterial(shared: Uniforms) {
         float ring = smoothstep(0.05, 0.0, abs(rad - age * 0.24)) * (1.0 - age) * step(0.62, h) * smoothstep(0.25, 0.9, d) / (1.0 + dist * 0.06);
         float calm = 1.0 / (1.0 + dist * 0.05); vec3 N = normalize(vec3(r.x * 0.16 * calm, 1.0, r.y * 0.16 * calm)), R = reflect(-V, N), diff, spec; rig(vW, vec3(0.0, 1.0, 0.0), V, 200.0, diff, spec);
         float fr = 0.03 + 0.97 * pow(1.0 - max(dot(N, V), 0.0), 3.6);
-        // Light goes into the water and comes back with the colour of the bed.
-        vec3 col = bed * (day * 0.62 + diff * 0.45) + mirrored(vW, R, r * vec2(0.02, 0.05) * calm, 0.6) * fr + spec * 0.6;
+        // Light goes into the water and comes back with the colour of the bed. Ripples gather it into moving threads, seen where the bent ray meets the bed.
+        float net = smoothstep(0.03, 0.25, d) * exp(-d * 0.35) / (1.0 + dist * dist * 0.0006); if (net > 0.02) net *= caustic((vW.xz - V.xz / max(V.y, 0.25) * d * 0.55 + r * 0.25) * 0.42, uTime * 0.55); else net = 0.0;
+        vec3 col = bed * (day * 0.62 + sunLight() * net * 0.35 + diff * (0.45 + 1.2 * net)) + diff * net * 0.11 + mirrored(vW, R, r * vec2(0.02, 0.05) * calm, 0.6) * fr + spec * 0.6;
         col += ring * (day * 0.35 + diff * 0.12);
         gl_FragColor = vec4(col, 1.0);
       }`,

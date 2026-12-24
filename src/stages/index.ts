@@ -91,6 +91,8 @@ export interface Venue {
   /** Floor material roughness/relief code when not `aged` (e.g. 6.35 clean concrete, 5.4 stage deck, 3.65 timber, 8.38 wet asphalt, 11.24 ice). */
   floorRough?: number;
   haze: number;
+  /** Dry ground under the crowd: how much dust hangs in the sun, per metre. */
+  dust?: number;
   fog: number;
   bounds: [number, number, number, number];
   /** A place to walk through, without a light desk. */

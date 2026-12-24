@@ -17,7 +17,7 @@ import { createBeams } from './beams';
 import { CameraRig } from './camera';
 import { Colliders } from './collide';
 import { Crowd } from './crowd';
-import { MAX_LIGHTS, MAX_POINTS, MAX_SCREENS, SKY_GLSL } from './glsl';
+import { FULLSCREEN_VERT, MAX_LIGHTS, MAX_POINTS, MAX_SCREENS, SKY_GLSL } from './glsl';
 import { LightField, SLAB_HEIGHT } from './lightField';
 import type { Uniforms } from './lit';
 import { createNoiseVolume } from './noise';
@@ -27,6 +27,7 @@ import { type Instances, createFlares, createLasers, createVeils } from './sprit
 import { Visuals } from './visuals';
 import { Bounce } from './bounce';
 import { Contact } from './contact';
+import { Dust } from './dust';
 import { createReliefMaps } from './relief';
 import { World } from './world';
 
@@ -99,6 +100,9 @@ export class Engine {
   /** Hour of the world, or null to leave every place at the hour it was designed for. */
   hour: number | null = null;
   private sunMap = new THREE.WebGLRenderTarget(SUN_SIZE, SUN_SIZE, { depthTexture: new THREE.DepthTexture(SUN_SIZE, SUN_SIZE, THREE.UnsignedIntType), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  /** The same map with the comparison done by the graphics chip, which blends the edges of the texels. */
+  private sunEdge = new THREE.WebGLRenderTarget(SUN_SIZE, SUN_SIZE, { depthTexture: new THREE.DepthTexture(SUN_SIZE, SUN_SIZE, THREE.UnsignedIntType) });
+  private sunCopy = new THREE.ShaderMaterial({ vertexShader: FULLSCREEN_VERT, fragmentShader: 'varying vec2 vUv; uniform sampler2D uSunMap; void main() { gl_FragDepth = texture2D(uSunMap, vUv).r; gl_FragColor = vec4(0.0); }', depthFunc: THREE.AlwaysDepth, colorWrite: false });
   private sunCam = new THREE.OrthographicCamera(-SUN_REACH, SUN_REACH, SUN_REACH, -SUN_REACH, 1, 260);
   private sunDrawn = new THREE.Vector3(9, 9, 9);
   private winches = new Winches();
@@ -119,6 +123,7 @@ export class Engine {
   private gobos = new Float32Array(MAX_LIGHTS);
   private bounce = new Bounce();
   private contact = new Contact();
+  private dust!: Dust;
   private shadowTurn = 0;
   private laserLight = 0;
   private floorKey = '';
@@ -131,6 +136,8 @@ export class Engine {
   private _v3 = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement) {
+    const edge = this.sunEdge.depthTexture!; edge.compareFunction = THREE.LessEqualCompare; edge.minFilter = edge.magFilter = THREE.LinearFilter;
+    this.sunCopy.uniforms.uSunMap = { value: this.sunMap.depthTexture };
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, depth: false, powerPreference: 'high-performance' }));
     r.outputColorSpace = THREE.LinearSRGBColorSpace;
     r.toneMapping = THREE.NoToneMapping;
@@ -142,7 +149,7 @@ export class Engine {
       uLights: u(this.field.texture), uGrid: u(this.field.grid), uGridBounds: u(this.field.bounds), uSlabHeight: u(SLAB_HEIGHT),
       uPoint: u(this.pointPos), uPointColor: u(this.pointCol), uPointCount: u(0),
       uScreenPos: u(vec4s(MAX_SCREENS)), uScreenDir: u(vec4s(MAX_SCREENS)), uScreenUv: u(vec4s(MAX_SCREENS)), uScreenCount: u(0), uScreenLevel: u(1),
-      uVisual: u(null), uNoise: u(noise), uTime: u(0), uSkyLight: u(new THREE.Vector3()), uDusk: u(0), uNight: u(0), uSunDir: u(new THREE.Vector3(-0.42, 0.6, 0.68).normalize()), uSunCol: u(new THREE.Vector3()), uDayMix: u(0), uDawn: u(0), uSunMap: u(this.sunMap.depthTexture), uSunMatrix: u(new THREE.Matrix4()), uBeat: u(0), uEnergy: u(0), uAmbient: u(new THREE.Vector3()), uStageBox: u(new THREE.Vector4(0, 0, 30, 0)),
+      uVisual: u(null), uNoise: u(noise), uTime: u(0), uSkyLight: u(new THREE.Vector3()), uDusk: u(0), uNight: u(0), uSunDir: u(new THREE.Vector3(-0.42, 0.6, 0.68).normalize()), uSunCol: u(new THREE.Vector3()), uDayMix: u(0), uDawn: u(0), uSunMap: u(this.sunMap.depthTexture), uSunEdge: u(this.sunEdge.depthTexture), uSunMatrix: u(new THREE.Matrix4()), uBeat: u(0), uEnergy: u(0), uAmbient: u(new THREE.Vector3()), uStageBox: u(new THREE.Vector4(0, 0, 30, 0)),
       uGlowA: u(new THREE.Vector3()), uGlowB: u(new THREE.Vector3()), uGlowSky: u(new THREE.Vector3(1, 0.86, 0.76)), uWall: u(null), uWallMatrix: u(new THREE.Matrix4()), uPlain: u(0), uClipY: u(-100), uReflection: u(null), uReflectMatrix: u(new THREE.Matrix4()), uWet: u(1), uShadow: u(this.shadow.depthTexture), uShadowMatrix: u([0, 1, 2, 3].map(() => new THREE.Matrix4())),
       uBounceTex: u(this.bounce.texture), uBounceMin: u(this.bounce.min), uBounceSize: u(this.bounce.size), uBounce: u(0), uBounceFade: u(0),
       uRelief: u(relief.array), uMacroTex: u(relief.macro),
@@ -150,7 +157,10 @@ export class Engine {
     };
     this.visuals = new Visuals(noise, this.shared.uTime);
     this.shared.uVisual.value = this.visuals.target.texture;
-    this.post = new Post(r);
+    this.post = new Post(r); this.dust = new Dust(this.shared);
+    // Drawn once empty: a shadow sampler with no picture behind it stops everything that uses it, also in the halls.
+    for (const t of [this.sunMap, this.sunEdge]) { this.renderer.setRenderTarget(t); this.renderer.clear(true, true, false); }
+    this.renderer.setRenderTarget(null);
     this.world = new World(this.shared);
     this.crowd = new Crowd(this.shared);
     this.world.solids.add(this.crowd.group);
@@ -199,7 +209,7 @@ export class Engine {
     this.shared.uHalfDepth.value = this.halfDepth.texture;
     this.shared.uVolumeSize.value.set(hw, hh);
     this.post.resize(w, h);
-    this.contact.resize(w, h);
+    this.contact.resize(w, h); this.dust.resize(w, h);
     this.rig.camera.aspect = w / h;
     this.rig.camera.updateProjectionMatrix();
   }
@@ -348,6 +358,7 @@ export class Engine {
     r.setClearColor(0x000000, 0);
     r.clear(true, false, false);
     r.render(this.volumeScene, cam);
+    if (this.venue.dust && this.detail.contact && (s.uSunCol.value as THREE.Vector3).x > 0.05) this.dust.render(this.venue, mixer.energy, cam, this.volume, (m, t) => this.post.draw(m, t));
 
     const up = this.post.upsample.uniforms;
     up.uContactGain.value = this.venue.bounce && this.detail.contact ? 0.95 : 0;
@@ -576,10 +587,12 @@ export class Engine {
     r.setRenderTarget(this.sunMap); r.clear(true, true, false);
     cam.position.set(this.venue.rig.cx, 0, z).addScaledVector(dir, 130); cam.lookAt(this.venue.rig.cx, 0, z); cam.updateMatrixWorld();
     (this.shared.uSunMatrix.value as THREE.Matrix4).multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
-    if (bare) return;
-    hidden.forEach((c) => (c.visible = false)); solids.overrideMaterial = this.shadowMat;
-    r.render(solids, cam);
-    solids.overrideMaterial = null; hidden.forEach((c) => (c.visible = true));
+    if (!bare) {
+      hidden.forEach((c) => (c.visible = false)); solids.overrideMaterial = this.shadowMat;
+      r.render(solids, cam);
+      solids.overrideMaterial = null; hidden.forEach((c) => (c.visible = true));
+    }
+    this.post.draw(this.sunCopy, this.sunEdge);
   }
 
   private renderShadows(mixer: Mixer) {

@@ -59,11 +59,19 @@ uniform float uPlain;
 uniform vec3 uSunDir;
 #endif
 uniform vec3 uSunCol;
-uniform sampler2D uSunMap; uniform mat4 uSunMatrix;
-/** Sun that is not stopped by the stage. Beyond the map everything is in the open. */
+uniform sampler2D uSunMap; uniform highp sampler2DShadow uSunEdge; uniform mat4 uSunMatrix;
+/** Sun that is not stopped by the stage. Sharp where a thing touches the ground, softer the further its shadow falls. Beyond the map everything is in the open. */
 float sunAt(vec3 P, vec3 N) {
-  vec3 c = (uSunMatrix * vec4(P + N * 0.09, 1.0)).xyz * 0.5 + 0.5; if (min(c.x, c.y) < 0.002 || max(c.x, c.y) > 0.998 || c.z > 1.0) return 1.0;
-  float s = 0.0; for (int k = 0; k < 4; k++) s += step(c.z - 0.0007, texture2D(uSunMap, c.xy + (vec2(float(k & 1), float(k >> 1)) - 0.5) * 0.0008).r); return s * 0.25;
+  vec3 c = (uSunMatrix * vec4(P + N * 0.09, 1.0)).xyz * 0.5 + 0.5; if (min(c.x, c.y) < 0.004 || max(c.x, c.y) > 0.996 || c.z > 1.0) return 1.0;
+  c.z -= 0.0007;
+  // What stands in the way, looked for over the widest edge there can be, and how far off it is.
+  float n = 0.0, z = 0.0, d;
+  for (int k = 0; k < 6; k++) { float a = float(k) * 2.4; d = texture2D(uSunMap, c.xy + vec2(cos(a), sin(a)) * sqrt((float(k) + 0.3) / 6.0) * 0.0034).r; if (d < c.z) { n += 1.0; z += d; } }
+  if (n < 0.5) return textureLod(uSunEdge, c, 0.0);
+  // The pattern never turns, so nothing flickers; every tap blends four texels, so no steps show.
+  float r = clamp((c.z - z / n) * 0.05, 0.0003, 0.0034), s = 0.0;
+  for (int k = 0; k < 10; k++) { float a = float(k) * 2.4 + 0.7; s += textureLod(uSunEdge, vec3(c.xy + vec2(cos(a), sin(a)) * sqrt((float(k) + 0.5) * 0.1) * r, c.z), 0.0); }
+  return s * 0.1;
 }
 #ifndef MATTE
 uniform sampler2D uShadow;

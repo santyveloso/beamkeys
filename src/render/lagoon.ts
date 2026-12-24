@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { hash, hexToLinear, smooth } from '../core/math';
 import { AMBIENCES } from '../core/palettes';
 import type { RGB } from '../core/types';
-import { LIGHTS_GLSL, SKY_GLSL } from './glsl';
+import { CAUSTIC_GLSL, LIGHTS_GLSL, SKY_GLSL } from './glsl';
 import type { Uniforms } from './lit';
 import type { Lamp, VenueScene } from './springs';
 
@@ -47,6 +47,7 @@ const PLAIN = 'varying vec3 vW; void main() { vW = position; gl_Position = proje
 
 const WATER = /* glsl */ `
   ${COMMON}
+  ${CAUSTIC_GLSL}
   varying vec3 vW; varying float vSea, vShore, vSun;
   void main() {
     vec3 V = cameraPosition - vW; float dist = length(V); V /= dist; float far = 1.0 / (1.0 + dist * 0.02), sea = smoothstep(0.0, 6.0, vSea);
@@ -58,7 +59,9 @@ const WATER = /* glsl */ `
     vec3 pink = mix(vec3(0.56, 0.2, 0.26), vec3(0.52, 0.28, 0.42), smoothstep(0.35, 0.65, broad + (mid - 0.5) * 0.4)); pink = mix(pink, vec3(0.74, 0.3, 0.26), smoothstep(13.0, 1.0, vShore) * 0.8);
     vec3 body = mix(pink * (0.86 + 0.3 * mid), mix(vec3(0.008, 0.085, 0.16), vec3(0.03, 0.25, 0.29), smoothstep(24.0, 2.0, vSea)), sea);
     vec3 day = uSkyLight * mix(0.8, 1.0, vSun) + uSunCol * uSunDir.y * vSun;
-    vec3 col = body * (day * 0.3183 + diff * 0.2) + mirrored(vW, R, w * vec2(0.02, 0.06) * far, 0.4) * fr + spec * 0.5 + uSunCol * pow(max(dot(normalize(R), uSunDir), 0.0), 500.0) * 2.0 * vSun;
+    // The lake is ankle deep: ripples draw a net of light on the salt under them.
+    float net = (1.0 - sea) / (1.0 + dist * dist * 0.0008); if (net > 0.02) net *= caustic((vW.xz - V.xz / max(V.y, 0.25) * 0.25 + w * 0.5) * 0.45, uTime * 0.5); else net = 0.0;
+    vec3 col = body * (day * 0.3183 + uSunCol * (net * 0.3 * vSun) + diff * (0.2 + 1.2 * net)) + mirrored(vW, R, w * vec2(0.02, 0.06) * far, 0.4) * fr + spec * 0.5 + uSunCol * pow(max(dot(normalize(R), uSunDir), 0.0), 500.0) * 2.0 * vSun;
     // Salt that the wind pushes into lines, and surf on the sea side.
     float vein = abs(n3(vec3(vW.xz * 0.035 + a * 0.25, 0.2)) - 0.5) + 0.35 * abs(n3(vec3(vW.xz * 0.16, 0.6)) - 0.5), salt = smoothstep(0.03, 0.008, vein) * smoothstep(0.44, 0.62, broad + 0.25 * smoothstep(34.0, 0.0, vShore)) * (1.0 - sea) * 0.55;
     float roll = sin(vSea * 0.5 + uTime * 0.6 + 7.0 * n3(vec3(vW.xz * 0.012, 0.1))), surf = sea * smoothstep(0.52, 0.66, n3(vec3(vW.xz * 0.15, uTime * 0.03)) + 0.32 * smoothstep(0.5, 1.0, roll) * exp(-vSea * 0.05) + 0.3 * exp(-vSea * 0.3)) * exp(-vSea * 0.05);

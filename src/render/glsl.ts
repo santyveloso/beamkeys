@@ -138,6 +138,13 @@ vec3 agx(vec3 c) {
 }
 `;
 
+/** Net of light that ripples throw on the bed under them. About 0 in the meshes and 1 on the threads; `t` in seconds. */
+export const CAUSTIC_GLSL = /* glsl */ `
+float caustic(vec2 at, float t) {
+  vec2 p = mod(at * 6.2832, 6.2832) - 250.0, i = p; float c = 1.0;
+  for (int n = 0; n < 4; n++) { float s = t * (1.0 - 3.5 / float(n + 1)); i = p + vec2(cos(s - i.x) + sin(s + i.y), sin(s - i.y) + cos(s + i.x)); c += 1.0 / length(vec2(p.x / (sin(i.x + s) * 200.0), p.y / (cos(i.y + s) * 200.0))); }
+  c = 1.17 - pow(c * 0.25, 1.4); c = abs(c); c *= c; c *= c; return min(c * c, 1.6);
+}`;
 export const FULLSCREEN_VERT = /* glsl */ `
 varying vec2 vUv;
 void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
