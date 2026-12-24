@@ -88,6 +88,8 @@ export class World {
   wall: THREE.Mesh | null = null;
   private strips: { avgAt: Float32Array; sumGain: Float32Array } | null = null;
   private stripAmb = -1;
+  /** All lines of light that run with the beat, the tubes of a venue last. */
+  tape: THREE.InstancedMesh | null = null;
   /** Pieces of a place that can come loose: the solid and its lines of light, each a mesh of its own. */
   readonly parts = new Map<string, { solid: THREE.Mesh | null; lines: THREE.InstancedMesh | null }>();
   /** The surface everything on the stage is made of, for things that arrive later. */
@@ -264,7 +266,7 @@ export class World {
     this.ribbons(by('truss', 'ribbon'), tape, at, gain, venue.hung ? hungLit : rootLit);
     for (const w of by('wall', 'grid')) latticeLines(w, tape, at, gain);
     for (const u of venue.tubes ?? []) { const A = new THREE.Vector3(...u.a), D = new THREE.Vector3(...u.b).sub(A), len = D.length(); tape.push(new THREE.Matrix4().compose(A.addScaledVector(D, 0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), D.divideScalar(len)), new THREE.Vector3(len, 0.075, 0.075))); at.push(u.t); gain.push(u.gain); }
-    this.strips = null;
+    this.strips = null; this.tape = null;
     this.stripLamps.length = 0;
     if (tape.length) {
       const baseG = shape('tape', () => M.panel({ c: 0.02, rough: 0.5, metal: 0, emit: 1 }));
@@ -277,7 +279,7 @@ export class World {
       const m = new THREE.InstancedMesh(g, this.stripMat, tape.length);
       m.frustumCulled = false; m.matrixAutoUpdate = false;
       for (let i = 0; i < tape.length; i++) m.setMatrixAt(i, tape[i]);
-      (hung?.solid ?? this.root).add(m);
+      (hung?.solid ?? this.root).add(m); this.tape = m;
       this.strips = this.groupStrips(tape, at, gain);
       if (hung) hung.lamps = this.stripLamps.map((l) => new THREE.Vector3(l.x, l.y, l.z));
     }

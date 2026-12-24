@@ -51,7 +51,7 @@ function rockMaterial(shared: Uniforms) {
     vertexShader: 'attribute vec3 aGlow; attribute vec2 aTone; varying vec3 vW, vN, vG; varying vec2 vT; void main() { vW = position; vN = normal; vG = aGlow; vT = aTone; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */ `
       ${ROCK}
-      uniform float uClipY; varying vec3 vW, vN, vG; varying vec2 vT;
+      uniform float uClipY; uniform vec4 uNeedle; uniform sampler2D uGroove; varying vec3 vW, vN, vG; varying vec2 vT;
       void main() {
         if (vW.y < uClipY) discard;
         vec3 V = cameraPosition - vW; float dist = length(V); V /= dist;
@@ -66,7 +66,14 @@ function rockMaterial(shared: Uniforms) {
         for (int i = 0; i < uPointCount; i++) { E = pointAt(i, vW, L); d += E * max(dot(N, L), 0.0); }
         d += vG * 0.5 * max(0.0, 1.0 + 2.6 * (dot(N, normalize(vN)) - 1.0)) * uGlowTone * (0.55 + 0.45 * uLevel);
         d += ambientAt(vW) * (0.6 + 0.4 * N.y) * vT.y + vec3(0.15, 0.15, 0.17) * max(dot(N, vec3(0.36, 0.8, 0.48)), 0.0) * vT.y;
-        gl_FragColor = vec4(base * d * 0.3183, 1.0);
+        vec3 c = base * d * 0.3183;
+        // The beds as grooves: what passed under the needle stays bright for a while.
+        if (uNeedle.y > 0.0) {
+          float a = atan(vW.x, vW.z + 8.5) * 0.159155, ago = fract(a - uNeedle.x); vec4 e = texture(uGroove, vec2(a, 0.5));
+          float q = floor(s * 3.1), t = s * 3.1 + e.a * (0.24 * sin(a * (900.0 + 260.0 * sin(q * 1.9)) + q * 1.7) + 0.12 * sin(a * 2900.0 + q * 2.3)), w = fwidth(t), far = smoothstep(0.35, 1.1, w), ln = mix(exp(-pow((fract(t) - 0.5) / (0.055 + 0.45 * w), 2.0)), 0.14, far), some = smoothstep(0.3, 0.62, n3(vec3(floor(t) * 0.37, 0.4, a * 1.5)));
+          c += (0.3 + base * 2.6) * (e.rgb * ln * (0.12 + 1.7 * some) * exp(-ago * 3.6) * smoothstep(1.0, 0.93, ago) + vec3(1.0, 0.72, 0.45) * ln * (exp(-ago * 150.0) * 1.2 + 0.05 * exp(-ago * 12.0))) * uNeedle.y * smoothstep(-0.5, 1.5, vW.y) * smoothstep(27.0, 17.0, vW.y);
+        }
+        gl_FragColor = vec4(c, 1.0);
       }`,
   });
 }
@@ -169,6 +176,7 @@ function rock(g: THREE.BufferGeometry, w: Canyon, tone: (i: number) => [number, 
 }
 
 export function canyon(shared: Uniforms, w: Canyon): VenueScene {
+  shared.uNeedle ??= { value: new THREE.Vector4() }; shared.uGroove ??= { value: null };
   const n = w.crystals.length + 1, u: Uniforms = { ...shared, uCrystal: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) }, uRun: { value: new THREE.Vector4() }, uLevel: { value: 1 }, uGlowTone: { value: new THREE.Vector3(1, 1, 1) } }, stone = rockMaterial(u), root = new THREE.Group();
   const add = (g: THREE.BufferGeometry, order: number) => { const m = new THREE.Mesh(g, stone); m.frustumCulled = false; m.renderOrder = order; root.add(m); };
   // The wall, once around.

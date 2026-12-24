@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { hexToLinear } from '../core/math';
 export { smooth as smoothstep } from '../core/math';
+export const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 import { AMBIENCES } from '../core/palettes';
 import type { RGB } from '../core/types';
 import type { Sound } from '../audio/sound';

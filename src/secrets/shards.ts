@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { clamp, hash } from '../core/math';
+import { hash } from '../core/math';
 import { FINISH, ModelBuilder } from '../render/builder';
 import { CORE, GLASS, SHARDS, blade } from '../stages/shards';
 import type { Here, Secret } from './index';
-import { Drone, Mirrors, V, smoothstep, tones } from './kit';
+import { Drone, Mirrors, V, clamp, smoothstep, tones } from './kit';
 
 /** Seconds at the lowest speed before anything gives way, seconds back to the middle, and seconds out again. */
 export const HOLD = 9, BACK = 24, OUT = 6.5;

@@ -49,11 +49,18 @@ export interface Secret {
   leave?(h: Here, to: StageId): void;
   dispose?(): void;
 }
+/** True when the newest presses are exactly these keys, in this order, each within `gap` seconds of the last. */
+export function justPlayed(h: Here, codes: string[], gap = 3) {
+  const p = h.played.slice(-codes.length);
+  return p.length === codes.length && p.every((q, i) => q.code === codes[i] && (!i || q.time - p[i - 1].time <= gap));
+}
 export type Make = (h: Here) => Secret;
 
 const PLACES: Partial<Record<StageId, () => Promise<{ make: Make }>>> = {
+  helix: () => import('./helix'),
   shards: () => import('./shards'),
   warehouse: () => import('./warehouse'),
+  wave: () => import('./wave'),
 };
 /** Things that do not belong to one place. */
 export interface WorldSecret extends Secret { map?(h: Here, a: Atlas): void }

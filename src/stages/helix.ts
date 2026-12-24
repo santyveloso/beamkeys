@@ -8,7 +8,7 @@ import { FINISH } from '../render/builder';
 import type { Decor, Venue } from './index';
 import { FLOOR, StageKit, alongTruss, eulerOf } from './kit';
 
-const HEIGHT = 32, CY = 11.9, RY = 4.9, RZ = 6.2, RQ = 5.4, HALF = 18, SPAN = 9.6, WIDE = 1.65;
+export const HEIGHT = 32, CY = 11.9, RY = 4.9, RZ = 6.2, RQ = 5.4, HALF = 18, SPAN = 9.6, WIDE = 1.65;
 // The ribbon is drawn on the cylinder unrolled flat: x along it, q = angle × radius around it. Bends stay smooth and the width stays even.
 const flat = (() => {
   const p: THREE.Vector3[] = [], th = (x: number) => 0.55 + ((x + HALF) / (2 * HALF)) * SPAN;
@@ -18,12 +18,12 @@ const flat = (() => {
   const c = new THREE.CatmullRomCurve3(p, false, 'centripetal'); c.arcLengthDivisions = 900; return c;
 })();
 const LENGTH = flat.getLength();
-/** Point of the ribbon: s along it (0..1), e across it (-1 and 1 are the rails), lift away from the cylinder. */
-const at = (s: number, e: number, lift = 0) => {
-  const p = flat.getPointAt(Math.min(1, Math.max(0, s))), t = flat.getTangentAt(Math.min(1, Math.max(0, s))), x = p.x - t.y * e * WIDE, a = (p.y + t.x * e * WIDE) / RQ;
+/** Point of the ribbon: s along it (0..1), e across it (-1 and 1 are the rails), lift away from the cylinder, turn around its axis. */
+export const at = (s: number, e: number, lift = 0, turn = 0) => {
+  const p = flat.getPointAt(Math.min(1, Math.max(0, s))), t = flat.getTangentAt(Math.min(1, Math.max(0, s))), x = p.x - t.y * e * WIDE, a = (p.y + t.x * e * WIDE) / RQ + turn;
   return new THREE.Vector3(x, CY + Math.cos(a) * (RY + lift), Math.sin(a) * (RZ + lift));
 };
-const RUNGS = Math.round(LENGTH / 0.3);
+export const RUNGS = Math.round(LENGTH / 0.3);
 
 function decor({ b }: Decor) {
   // Motor chains from the crests to the roof, with a shackle on each rail.
