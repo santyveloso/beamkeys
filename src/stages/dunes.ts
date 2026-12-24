@@ -35,6 +35,8 @@ const field: Field = (x, y, z) => {
   }
   // The floor swells up into a stage under the desk.
   const mx = x / 10.5, mz = (z + 8.2) / 6.4, mound = y - (DECK + 0.02) * Math.max(0, 1 - (mx * mx + mz * mz) ** 1.5);
+  // Two tunnels lead out through the wall.
+  for (const s of [-1, 1]) { const ox = x - s * 13.4, oz = z - 30.8, along = ox * s * 0.559 + oz * 0.829, side = ox * 0.829 - oz * s * 0.559; if (along > -1 && Math.abs(side) < 4) d = Math.max(d, Math.min(1.75 - Math.hypot(side, Math.max(0, y - 1.3)), 12 - along)); }
   return blend(d, Math.max(mound, -0.6), 0.9);
 };
 /** Cool light on the right, warm everywhere else. */
@@ -65,9 +67,9 @@ function decor({ b, lamp }: Decor) {
   b.add(g, { c: [0.09, 0.085, 0.09], rough: 0.62, metal: 0.05 }, [0, DECK - 0.1, -5.7]);
   lamp([0, 4.6, -10.6], [16, 6.6, 2.8], 1.6); lamp([0, 6.8, 3], [5, 3, 2.2], 3); lamp([13, 5, 4], [2, 2, 8], 3); lamp([-13, 3, 10], [8, 3, 1.2], 3);
   // Two ways out, lit from inside the wall.
-  for (const [x, z, c] of [[-16.5, 28.5, [9, 3.4, 1.1]], [16.5, 28.5, [2.6, 3, 11]]] as [number, number, Vec3][]) lamp([x, 1.8, z], c, 0.6);
+  for (const [x, z, c] of [[-16.2, 35, [16, 6, 2]], [16.2, 35, [4, 4.6, 18]]] as [number, number, Vec3][]) lamp([x, 1.8, z], c, 0.6);
 }
-const ring = Array.from({ length: 46 }, (_, i) => { const t = (i / 46) * 2 * Math.PI, [x, , z] = place(t, 0, 1.235); const tx = Math.cos(t) * AX, tz = Math.sin(t) * AZ, a = Math.atan2(-tz, tx); return { x, z, hx: 2.1, hz: 0.3, sin: Math.sin(a), cos: Math.cos(a), bottom: 0, top: 6 }; });
+const ring = Array.from({ length: 46 }, (_, i) => { const t = (i / 46) * 2 * Math.PI, [x, , z] = place(t, 0, 1.235); const tx = Math.cos(t) * AX, tz = Math.sin(t) * AZ, a = Math.atan2(-tz, tx); return { x, z, hx: 2.1, hz: 0.3, sin: Math.sin(a), cos: Math.cos(a), bottom: 0, top: 6 }; }).filter((o) => Math.abs(Math.abs(o.x) - 16.2) > 3.2 || o.z < 28);
 
 export const dunes: Venue = {
   id: 'dunes', en: 'Dunes', pt: 'Dunas',
@@ -79,7 +81,7 @@ export const dunes: Venue = {
   },
   mirror: { y: 0, rect: [-30, -22, 30, 44], wet: 0.3 },
   ground: 'floor', room: { half: 22, height: 15, back: -14, front: 35, style: 'vault' }, haze: 0.022, fog: 0.004, bounds: [-30, -22, 30, 44], walk: [-27.5, -14, 27.5, 41],
-  solid: ring, decor, glow: [[1, 0.27, 0.11], [0.2, 0.14, 1]],
+  solid: [...ring, ...[-1, 1].flatMap((s) => [-1, 1].map((e) => ({ x: s * (16.4 + e * 1.9 * 0.829), z: 35.4 - e * 1.9 * 0.559, hx: 0.25, hz: 3.4, sin: s * 0.559, cos: 0.829, bottom: 0, top: 6 })))], decor, glow: [[1, 0.27, 0.11], [0.2, 0.14, 1]],
   sculpture: () => (hall ??= sculpt(field, [-31, -0.45, -22], [31, 22, 45], 0.32, { c: CLAY, rough: 0.82 }, HIDDEN)),
   outside: (x, z) => Math.hypot(x / AX, (z - CZ) / AZ) > 1.17 || Math.hypot(x / 10.2, (z + 8) / 6.4) < 1,
   build() {

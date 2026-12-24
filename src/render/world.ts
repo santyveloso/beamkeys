@@ -5,7 +5,8 @@ import { hash } from '../core/math';
 import type { Mixer } from '../core/mixer';
 import { paletteColor } from '../core/palettes';
 import type { Item, RGB } from '../core/types';
-import type { Venue } from '../stages';
+import { VENUES, type Decor, type Venue } from '../stages';
+import { gate } from '../stages/grounds';
 import { DOORS } from '../stages/doors';
 import { alongTruss, quatOf } from '../stages/kit';
 import { FINISH, ModelBuilder } from './builder';
@@ -357,8 +358,10 @@ export class World {
     const ball = (p: RGB, r: number, color: string, label: string, gain: number) => { const m = balloon(label, r, color, gain, this.shared); m.position.set(...p); this.root.add(m); };
     const baskets: THREE.Vector4[] = [], gains: number[] = [], lantern = (p: RGB, r: number, gain: number) => { baskets.push(new THREE.Vector4(...p, r)); gains.push(gain); };
     const lamp = (p: RGB, c: RGB, radius: number) => { this.lamps.push({ x: p[0], y: p[1], z: p[2], radius, r: c[0], g: c[1], b: c[2] }); };
-    v.decor?.({ b, glow, line, sign, ball, lantern, lamp });
-    for (const d of DOORS[v.id]) if (!d.own) {
+    const tools: Decor = { b, glow, line, sign, ball, lantern, lamp };
+    v.decor?.(tools);
+    for (const d of DOORS[v.id]) if (d.look) gate(tools, d, VENUES[d.to].en);
+    else if (!d.own) {
       const a = d.n * Y, nx = Math.sin(a), nz = Math.cos(a), at = (side: number, y: number, out: number): RGB => [d.x + nz * side + nx * out, y, d.z - nx * side + nz * out];
       for (const s of [-1, 1]) b.box(0.14, 2.3, 0.3, FINISH.darkAlu, at(s * 0.72, 1.15, 0), [0, a, 0]);
       b.box(1.58, 0.14, 0.3, FINISH.darkAlu, at(0, 2.36, 0), [0, a, 0]).box(1.3, 2.3, 0.08, { c: 0.02, rough: 0.5, metal: 0.2 }, at(0, 1.15, -0.06), [0, a, 0]);

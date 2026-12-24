@@ -9,6 +9,8 @@ import { hash } from '../core/math';
 import type { Vec3 } from '../core/types';
 import { FINISH } from '../render/builder';
 import type { Drape, FabricPlan } from '../render/fabric';
+import { DOORS } from './doors';
+import { fence } from './grounds';
 import type { Decor, Venue } from './index';
 import { FLOOR, StageKit } from './kit';
 
@@ -52,7 +54,9 @@ for (const [i, dye] of SAILS) {
 const fabric: FabricPlan = { drapes, centre: [0, CZ], wind: 0.75 };
 
 const WOOD = { c: [0.24, 0.14, 0.08] as Vec3, rough: 0.9, metal: 0 };
-function decor({ b, glow, line, lamp }: Decor) {
+function decor(d: Decor) {
+  const { b, glow, line, lamp } = d;
+  fence(d, [[-35.5, -2], [-35.5, 46.6], [35.5, 46.6], [35.5, -2]], DOORS.paperbark);
   // Trunks painted from orange at the top to pink at the foot.
   const post = (x: number, z: number, h: number, r: number) => { for (let k = 0; k < 6; k++) { const t = k / 5; b.tube([x, (h * k) / 6, z], [x, (h * (k + 1)) / 6 + 0.02, z], r * (1.08 - 0.16 * t), { c: [0.78, 0.2 + 0.05 * t, 0.36 * (1 - t) + 0.04], rough: 0.85, metal: 0 }, 12); } };
   for (const a of POSTS) { const p = on(23.4, a, 0); post(p[0], p[2], 13.4, 0.3); }

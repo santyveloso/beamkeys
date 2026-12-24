@@ -8,6 +8,8 @@ import { hash, lerp, smooth } from '../core/math';
 import type { Vec3 } from '../core/types';
 import { FINISH, type ModelBuilder } from '../render/builder';
 import type { Drape, FabricPlan } from '../render/fabric';
+import { DOORS } from './doors';
+import { fence } from './grounds';
 import type { Decor, Venue } from './index';
 import { FLOOR, StageKit } from './kit';
 
@@ -96,7 +98,9 @@ for (const s of [-1, 1]) for (let i = 0; i < 6; i++) {
 }
 const fabric: FabricPlan = { drapes, centre: [0, 0], wind: 0.9 };
 
-function decor({ b, lantern, lamp }: Decor) {
+function decor(d: Decor) {
+  const { b, lantern, lamp } = d;
+  fence(d, [[-24, 58.6], [24, 58.6]], DOORS.wicker);
   FLAMES.forEach((f, i) => weave(b, f, i));
   vault(b, 0, 6.6, 7.5, 0.4, -7.6); for (const s of [-1, 1]) vault(b, s * 16.1, 2.6, 4.3, 0.5, -5);
   for (const s of [-1, 1]) canyon(b, s);
@@ -131,6 +135,7 @@ export const wicker: Venue = {
   id: 'wicker', en: 'Wicker', pt: 'Vime',
   rig: { cx: 0, cy: 8, cz: 0, floor: DECK, halfWidth: 20, rest: 0.22, top: 14 },
   crowd: [{ x0: -19, x1: 19, z0: 5.4, z1: 31, gap: 0.92, y: 0 }, { x0: -22, x1: 22, z0: 31, z1: 46, gap: 2.3, y: 0, mingle: true }],
+  outside: (x, z) => z > 44 && Math.abs(x - 6) < 1.5,
   cameras: {
     crowd: { pos: [0.6, 2.8, 29], look: [0, 9.4, -2], fov: 62 }, wide: { pos: [-17, 4.2, 26], look: [1.5, 8.6, -2], fov: 64 },
     drone: { pos: [-5, 25, 49], look: [0.5, 5.5, -4], fov: 56 }, stage: { pos: [0.5, DECK + 2.7, -7.2], look: [0, 6.2, 10], fov: 88 },

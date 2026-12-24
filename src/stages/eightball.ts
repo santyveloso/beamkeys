@@ -5,6 +5,8 @@ import { hash } from '../core/math';
 import type { Vec3 } from '../core/types';
 import { FINISH } from '../render/builder';
 import type { Drape, FabricPlan } from '../render/fabric';
+import { DOORS } from './doors';
+import { bulbs, fence, stall } from './grounds';
 import type { Decor, Venue } from './index';
 import { FLOOR, StageKit } from './kit';
 
@@ -28,7 +30,11 @@ const fabric: FabricPlan = { drapes, centre: [0, -2], wind: 1 };
 const DARK = { c: 0.012, rough: 0.95, metal: 0 }, CANVAS = { c: [0.2, 0.17, 0.13] as Vec3, rough: 0.9, metal: 0 };
 const BALLS: [number, number, string, string][] = [[-12.4, 8.6, '#a06be8', '8'], [-7.7, 10.2, '#4fb4f5', '✦'], [-2.9, 10.7, '#5fd23f', '3'], [2.9, 10.7, '#d3142c', '1'], [7.7, 10.2, '#ef1f2d', '7'], [12.4, 8.6, '#ff9a5e', '5']];
 
-function decor({ b, glow, ball, lamp }: Decor) {
+function decor(d: Decor) {
+  const { b, glow, ball, lamp } = d;
+  fence(d, [[-42, 6], [-42, 62.4], [42, 62.4], [42, 6]], DOORS.eightball);
+  stall(d, -31, 59.5, 180, [0.4, 0.07, 0.05], 'BAR', false); stall(d, 31, 59.5, 180, [0.05, 0.14, 0.24], 'ICE CREAM', false);
+  for (const s of [-1, 1]) bulbs(d, [s * 3.1, 3.9, 60], [s * 3.1, 3.6, 55], 7, 0.4);
   lamp([0, DECK + 3.4, 0.4], [16, 11, 8], 2.5);
   // Stage house: black drapes, pitched roof.
   b.add(new THREE.BoxGeometry(38, 17, 0.3), DARK, [0, 8.5, -13]);
@@ -72,6 +78,8 @@ export const eightball: Venue = {
   },
   mirror: { y: DECK, rect: [-18, -12.8, 18, 3], wet: 0.1 },
   ground: 'field', soil: [0.11, 0.09, 0.05], room: null, sky: 'dusk', haze: 0.012, fog: 0.0016, bounds: [-62, -34, 62, 68], walk: [-40, 5.6, 40, 62],
+  outside: (x, z) => (Math.abs(x) < 1.6 && z > 55) || (Math.abs(Math.abs(x) - 31) < 3 && z > 56.5),
+  solid: [-31, 31].map((x) => ({ x, z: 59.5, hx: 2.2, hz: 1.3, sin: 0, cos: 1, bottom: 0, top: 3 })),
   fabric, decor,
   build() {
     const k = new StageKit();

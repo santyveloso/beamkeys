@@ -31,6 +31,8 @@ function decor({ b, line, lamp }: Decor) {
   lamp([0, 2.6, -3.4], [3, 2, 1.6], 1);
   // Mountains on the far shore, and the hexagons that salt draws when it dries.
   for (let i = 0; i < 90; i++) { const a = (i / 90) * Math.PI * 2, r = 400 + 30 * hash(i, 1); b.add(new THREE.ConeGeometry(34 + 30 * hash(i, 2), 7 + 11 * hash(i, 3) ** 2, 7), { c: [0.09, 0.07, 0.1], rough: 1, metal: 0 }, [Math.cos(a) * r, 2, Math.sin(a) * r], [0, i, 0]); }
+  // Small lamps on stakes: the water gets deeper behind them.
+  for (let i = 0; i < 9; i++) for (const q of [-1, 1]) { const z = 3 + i * 7; b.tube([q * 39, 0, z], [q * 39, 0.8, z], 0.03, FINISH.darkAlu, 6); line([q * 39, 0.7, z], [q * 39, 0.86, z], 0.1, [8, 4.4, 1.8]); }
   // A causeway of planks leads back to the shore, between two rows of small lanterns.
   for (let z = 34; z < 66; z += 0.42) b.box(2.5, 0.05, 0.36, { c: [0.24 + 0.08 * hash(z, 4), 0.19, 0.16], rough: 0.85, metal: 0 }, [0.05 * Math.sin(z * 9), 0.1, z], [0, 0.02 * Math.sin(z * 5), 0], 0);
   for (let i = 0; i < 6; i++) for (const q of [-1, 1]) { const z = 35 + i * 5; b.tube([q * 1.5, 0, z], [q * 1.5, 0.9, z], 0.03, FINISH.darkAlu, 6); line([q * 1.5, 0.72, z], [q * 1.5, 0.9, z], 0.09, [9, 5, 2]); if (i % 2 === 0 && q > 0) lamp([0, 1, z], [3.4, 1.9, 0.8], 0.6); }

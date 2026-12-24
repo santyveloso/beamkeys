@@ -11,6 +11,8 @@ export interface Door {
   w?: number;
   /** Drawn by the venue itself instead of the standard exit. */
   own?: boolean;
+  /** Outdoors there are no doors: an arch, or a trail between two posts. */
+  look?: 'arch' | 'trail';
 }
 export const DOORS: Record<StageId, Door[]> = {
   street: [
@@ -26,16 +28,16 @@ export const DOORS: Record<StageId, Door[]> = {
   cafe: [{ to: 'street', x: -1.6, z: 4.4, n: 180 }, { to: 'cellar', x: 2.4, z: -4.4, n: 0, own: true }],
   cellar: [{ to: 'cafe', x: 0, z: 20.8, n: 180 }, { to: 'well', x: -6.5, z: 3, n: 90, own: true }],
   well: [{ to: 'cellar', x: 0, z: 10.5, n: 180 }],
-  eightball: [{ to: 'street', x: 0, z: 61, n: 180 }],
+  eightball: [{ to: 'street', x: 0, z: 61, n: 180, w: 1.6, look: 'arch' }],
   helix: [{ to: 'street', x: 0, z: 43.2, n: 180 }],
-  wicker: [{ to: 'street', x: 0, z: 58, n: 180 }, { to: 'dunes', x: -14, z: 58, n: 180 }],
-  dunes: [{ to: 'wicker', x: -17.4, z: 30.4, n: 145 }, { to: 'salt', x: 17.4, z: 30.4, n: -145 }],
-  salt: [{ to: 'dunes', x: 0, z: 62.6, n: 180, w: 1.4 }],
-  paperbark: [{ to: 'street', x: 0, z: 44.6, n: 180 }],
+  wicker: [{ to: 'street', x: 6, z: 58, n: 180, w: 1.5, look: 'trail' }, { to: 'dunes', x: -12, z: 57, n: 155, w: 1.5, look: 'trail' }],
+  dunes: [{ to: 'wicker', x: -16.6, z: 35.6, n: 146, w: 1.6, own: true }, { to: 'salt', x: 16.6, z: 35.6, n: -146, w: 1.6, own: true }],
+  salt: [{ to: 'dunes', x: 0, z: 62.6, n: 180, w: 1.3, look: 'trail' }],
+  paperbark: [{ to: 'street', x: 0, z: 44.6, n: 180, w: 1.5, look: 'trail' }],
   monolith: [{ to: 'street', x: 0, z: 23.8, n: 180, own: true }],
   shards: [{ to: 'warehouse', x: 0, z: 12.6, n: 180 }],
   warehouse: [{ to: 'street', x: 0, z: 23.8, n: 180 }, { to: 'shards', x: -11.7, z: 17, n: 90, own: true }],
-  festival: [{ to: 'street', x: 0, z: 64, n: 180 }],
+  festival: [{ to: 'street', x: 0, z: 64, n: 180, w: 2, look: 'arch' }],
   arena: [{ to: 'street', x: -18.4, z: 47.6, n: 180 }],
   club: [{ to: 'street', x: 6.4, z: 20.8, n: 180 }],
   loops: [{ to: 'street', x: 0, z: 37.7, n: 180 }],

@@ -1,8 +1,20 @@
 /** Stage 1, "Cathedral of Ribs": seven curved trusses lean over the crowd like a ribcage of light. */
-import type { Venue } from './index';
+import type { Decor, Venue } from './index';
+import { DOORS } from './doors';
+import { bulbs, fence, stall, wheel } from './grounds';
 import { FLOOR, StageKit } from './kit';
 
 const DECK = 2.2;
+
+/** The rest of the festival: a food street on each side, a big wheel behind the fence. */
+const STALLS: [number, number, number, [number, number, number], string][] = [[-54, 22, 90, [0.42, 0.06, 0.05], 'PIZZA'], [-54, 33, 90, [0.05, 0.2, 0.26], 'BAR'], [-54, 44, 90, [0.42, 0.24, 0.04], 'TACOS'], [54, 22, -90, [0.05, 0.22, 0.12], 'VEGAN'], [54, 33, -90, [0.05, 0.2, 0.26], 'BAR'], [54, 44, -90, [0.38, 0.07, 0.2], 'CHURROS']];
+function decor(d: Decor) {
+  fence(d, [[-60, 2], [-60, 65], [60, 65], [60, 2]], DOORS.festival, { steel: true, tall: 1.9, step: 3.4 });
+  STALLS.forEach(([x, z, r, c, t]) => stall(d, x, z, r, c, t));
+  for (const s of [-1, 1]) { for (let i = 0; i < 3; i++) bulbs(d, [s * 47, 4.4, 18 + i * 10.5], [s * 47, 4.4, 28.5 + i * 10.5], 12, 0.7); for (let i = 0; i < 4; i++) d.b.tube([s * 47, 0, 18 + i * 10.5], [s * 47, 4.6, 18 + i * 10.5], 0.05, { c: 0.1, rough: 0.6, metal: 0.4 }, 6); }
+  for (const s of [-1, 1]) bulbs(d, [s * 3.4, 3.8, 62], [s * 3.4, 3.8, 50], 14, 0.6);
+  wheel(d, -84, 38, 13, 72);
+}
 
 export const festival: Venue = {
   id: 'festival', en: 'Festival', pt: 'Festival',
@@ -15,7 +27,9 @@ export const festival: Venue = {
     stage: { pos: [4.6, DECK + 3.1, -9.2], look: [-3.4, 5.4, 14], fov: 68 },
   },
   mirror: { y: DECK, rect: [-16, -12, 16, 0], wet: 1 },
-  ground: 'field', room: null, haze: 0.05, fog: 0.0035, bounds: [-62, -34, 62, 66],
+  ground: 'field', room: null, haze: 0.05, fog: 0.0035, bounds: [-62, -34, 62, 66], walk: [-59.6, 4.6, 59.6, 64.8], decor,
+  solid: STALLS.map(([x, z]) => ({ x, z, hx: 1.6, hz: 2.2, sin: 0, cos: 1, bottom: 0, top: 3 })),
+  outside: (x, z) => Math.abs(x) < 1.6 && z > 47,
   build() {
     const k = new StageKit();
     k.add('deck', 'deck', [0, DECK / 2, -6], { s: [32, DECK, 12] });
