@@ -17,7 +17,7 @@ export class Post {
   private exposure = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { ...HDR, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }));
   private flip = 0;
   readonly upsample = pass(/* glsl */ `
-    varying vec2 vUv; uniform sampler2D uScene, uVolume, uDepth; uniform vec2 uVolumeSize; uniform vec2 uNearFar; uniform vec3 uFogColor; uniform float uTime, uFog;
+    varying vec2 vUv; uniform sampler2D uScene, uVolume, uDepth; uniform vec2 uVolumeSize; uniform vec2 uNearFar; uniform vec3 uFogColor; uniform float uTime, uFog, uContactGain; uniform sampler2D uContact;
     float lin(float d) { return uNearFar.x * uNearFar.y / (uNearFar.y - d * (uNearFar.y - uNearFar.x)); }
     void main() {
       // Bilateral: a half-resolution sample only counts if it lies at a similar depth.
@@ -32,8 +32,11 @@ export class Post {
       // Where many beams cross, light rolls off like film instead of clipping to a white sheet.
       float peak = max(v.r, max(v.g, v.b)), over = max(peak - 0.5, 0.0); v.rgb *= (min(peak, 0.5) + over / (1.0 + over * 0.42)) / max(peak, 1e-4);
       float fog = 1.0 - exp(-z * uFog);
-      gl_FragColor = vec4(texture2D(uScene, vUv).rgb * (1.0 - v.a) * (1.0 - fog * 0.8) + v.rgb + uFogColor * fog, 1.0);
-    }`, { uVolume: { value: null }, uDepth: { value: null }, uScene: { value: null }, uVolumeSize: { value: new THREE.Vector2() }, uNearFar: { value: new THREE.Vector2() }, uFogColor: { value: new THREE.Vector3() }, uTime: { value: 0 }, uFog: { value: 0.006 } });
+      vec3 base = texture2D(uScene, vUv).rgb;
+      // Lamps and screens shine through; only surfaces get darker in the corners.
+      if (uContactGain > 0.0) base *= mix(1.0, texture2D(uContact, vUv).r, uContactGain * (1.0 - smoothstep(0.6, 2.2, max(base.r, max(base.g, base.b)))));
+      gl_FragColor = vec4(base * (1.0 - v.a) * (1.0 - fog * 0.8) + v.rgb + uFogColor * fog, 1.0);
+    }`, { uContact: { value: null }, uContactGain: { value: 0 }, uVolume: { value: null }, uDepth: { value: null }, uScene: { value: null }, uVolumeSize: { value: new THREE.Vector2() }, uNearFar: { value: new THREE.Vector2() }, uFogColor: { value: new THREE.Vector3() }, uTime: { value: 0 }, uFog: { value: 0.006 } });
   private down = pass(/* glsl */ `
     varying vec2 vUv; uniform sampler2D uSrc; uniform vec2 uTexel; uniform float uFirst;
     vec3 s(vec2 o) { vec3 c = min(texture2D(uSrc, vUv + o * uTexel).rgb, vec3(60.0)); return uFirst > 0.5 ? c / (1.0 + max(c.r, max(c.g, c.b)) * 0.12) : c; }

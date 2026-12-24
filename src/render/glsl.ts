@@ -93,10 +93,18 @@ vec3 screenAt(int i, vec3 P, vec3 N, out vec3 L) {
   L = d * inv; facing *= inv;
   return textureLod(uVisual, uScreenUv[i].xy, 6.0).rgb * uScreenDir[i].w * uScreenPos[i].w * facing / (d2 * 3.14 + uScreenPos[i].w);
 }
+uniform sampler3D uBounceR, uBounceG, uBounceB;
+uniform vec3 uBounceMin, uBounceSize;
+uniform float uBounce;             // 0 = this venue uses the plain ambient
+/** Light that arrives at P from the walls and the floor around it, for a surface that faces N. */
+vec3 bounceAt(vec3 P, vec3 N) {
+  vec3 q = (P + N * 0.3 - uBounceMin) / uBounceSize; vec4 n = vec4(N * 0.66, 0.42);
+  return max(vec3(dot(textureLod(uBounceR, q, 0.0), n), dot(textureLod(uBounceG, q, 0.0), n), dot(textureLod(uBounceB, q, 0.0), n)), 0.0) * uBounce;
+}
 /** Ambient bounce fades with distance from the stage. */
 vec3 ambientAt(vec3 P) {
   vec2 d = (P.xz - uStageBox.xy) / uStageBox.z;
-  return uAmbient / (1.0 + 2.5 * dot(d, d)) + uSkyLight;
+  return uAmbient * (uBounce > 0.0 ? 0.3 : 1.0) / (1.0 + 2.5 * dot(d, d)) + uSkyLight;
 }
 `;
 

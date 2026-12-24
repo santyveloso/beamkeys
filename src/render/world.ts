@@ -274,7 +274,7 @@ export class World {
     };
     const [x0, z0, x1, z1] = v.mirror.rect;
     if (v.lake) flat(x0, z0, x1, z1, v.mirror.y + 0.004, [0.5, 0.45, 0.47], 0.3, (this.water ??= createLitMaterial(this.shared, { mirror: true, lake: true })));
-    else flat(x0, z0, x1, z1, v.mirror.y + 0.004, 0.018, 0.42, this.mirror);
+    else flat(x0, z0, x1, z1, v.mirror.y + 0.004, 0.018, v.aged ? 2.62 : 0.42, this.mirror);
     this.wall = null;
     if (v.mirrorWall) { this.wall = new THREE.Mesh(v.mirrorWall.build(), (this.glassy ??= createWallMaterial(this.shared))); this.wall.frustumCulled = false; this.wall.renderOrder = 7; this.root.add(this.wall); }
     if (v.ground === 'field') flat(-420, -420, 420, 300, 0, v.soil ?? [0.028, 0.032, 0.017], 0.95, this.matte);

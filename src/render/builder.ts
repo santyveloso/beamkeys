@@ -7,6 +7,8 @@ export interface Finish {
   rough: number;
   metal: number;
   emit?: number;
+  /** Aged brick on a curved wall: distance along the curve, in metres, so the courses follow it. */
+  course?: (x: number, y: number, z: number) => number;
 }
 export const FINISH = {
   black: { c: 0.03, rough: 0.5, metal: 0.25 },
@@ -30,13 +32,13 @@ export class ModelBuilder {
   add(g: THREE.BufferGeometry, f: Finish, at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], scale: V3 = [1, 1, 1]): this {
     const geo = g.index ? g.toNonIndexed() : g;
     geo.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), new THREE.Vector3(...scale)));
-    const n = geo.getAttribute('position').count, albedo = new Float32Array(n * 3), surface = new Float32Array(n * 3);
+    const p = geo.getAttribute('position'), n = p.count, albedo = new Float32Array(n * 3), surface = new Float32Array(n * 3);
     const c = typeof f.c === 'number' ? [f.c, f.c, f.c] : f.c;
     for (let i = 0; i < n; i++) {
       albedo.set(c, i * 3);
       surface[i * 3] = f.rough;
       surface[i * 3 + 1] = f.metal;
-      surface[i * 3 + 2] = f.emit ?? 0;
+      surface[i * 3 + 2] = f.course ? f.course(p.getX(i), p.getY(i), p.getZ(i)) : f.emit ?? 0;
     }
     geo.deleteAttribute('uv');
     geo.setAttribute('aAlbedo', new THREE.BufferAttribute(albedo, 3));
