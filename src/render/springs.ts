@@ -13,7 +13,7 @@ import type { Uniforms } from './lit';
 export interface Lamp { x: number; y: number; z: number; radius: number; r: number; g: number; b: number }
 export interface SceneFrame { dt: number; time: number; beat: number; energy: number; level: number; voices: readonly Voice[]; ambience: number; own: boolean }
 /** A part of a venue that draws itself. */
-export interface VenueScene { root: THREE.Object3D; /** Lies at the mirror or below it, so no reflection ever shows it. */ low: THREE.Object3D[]; lamps: Lamp[]; update(f: SceneFrame): void }
+export interface VenueScene { root: THREE.Object3D; /** What it was made from, for the model on the map. */ plan: Springs; /** Lies at the mirror or below it, so no reflection ever shows it. */ low: THREE.Object3D[]; lamps: Lamp[]; update(f: SceneFrame): void }
 
 const COMMON = /* glsl */ `
 ${LIGHTS_GLSL}
@@ -301,7 +301,7 @@ export function springs(shared: Uniforms, w: Springs): VenueScene {
   wood.frustumCulled = false; wood.renderOrder = 6; root.add(wood, ...leafMeshes(u, w.leaves), steam(shared, w.steam));
   const lamps: Lamp[] = w.lights.map((l) => ({ x: l.at[0], y: l.at[1], z: l.at[2], radius: l.radius, r: 0, g: 0, b: 0 })), level = w.leaves.map(() => 0.6);
   return {
-    root, lamps, low: [...root.children.slice(0, 3), root.children[root.children.length - 1]],
+    root, plan: w, lamps, low: [...root.children.slice(0, 3), root.children[root.children.length - 1]],
     update(x) {
       const pal = AMBIENCES[x.ambience].colors.map((h) => hexToLinear(h)), held = x.voices.filter((v) => v.env > 0.01).slice(-4);
       w.leaves.forEach((l, i) => {

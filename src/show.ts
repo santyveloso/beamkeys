@@ -7,6 +7,7 @@ import type { ShowDoc, Take } from './core/types';
 import { VoiceBank } from './core/voices';
 import { Engine } from './render/engine';
 import type * as THREE from 'three';
+import type { Atlas } from './atlas/atlas';
 
 export interface PerfSample { cpu: number; frame: number }
 
@@ -24,6 +25,8 @@ export class Show {
   safeStrobe = true;
   quantize: Quantize = 'off';
   playing = true;
+  /** The map of the world, drawn instead of the venue while it is open. */
+  atlas: Atlas | null = null;
   private blackout = new Set<string>();
   /** Fired for every key event that is played live, for recording and sound. */
   onBeat: ((beat: number) => void) | null = null;
@@ -77,6 +80,12 @@ export class Show {
     if (Math.floor(this.clock.beat) !== Math.floor(from)) this.onBeat?.(Math.floor(this.clock.beat));
     if (this.playing) this.loops.advance(this.doc.takes, from, this.clock.beat, (t: Take, e) => (e.down ? this.down(e.code, false, `loop:${t.id}`) : this.up(e.code, `loop:${t.id}`)));
     this.voices.update(dt, this.clock.beat, this.speed);
+    if (this.atlas) {
+      const a = this.atlas, e = this.engine;
+      a.update({ dt, time: this.time, beat: this.clock.beat, bpm: this.doc.bpm, voices: this.voices.voices, ambience: this.ambience, speed: this.speed, intensity: this.intensity, blackout: this.isBlackout, safeStrobe: this.safeStrobe }, e.width / e.height);
+      e.renderInstead((r, t) => a.render(r, t), dt, this.time, output);
+      return;
+    }
     this.mixer.update({ dt, time: this.time, beat: this.clock.beat, bpm: this.doc.bpm, voices: this.voices.voices, ambience: this.ambience, speed: this.speed, intensity: this.intensity * (1 - 0.9 * this.engine.workLight), blackout: this.isBlackout, safeStrobe: this.safeStrobe });
     this.engine.render({ dt, time: this.time, beat: this.clock.beat, mixer: this.mixer, voices: this.voices.voices, ambience: this.ambience, intensity: this.intensity }, output);
   }

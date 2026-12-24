@@ -31,7 +31,7 @@ export function App() {
   const unfocus = useCallback((e: React.PointerEvent) => { if (!(e.target instanceof Element) || e.target.closest('input[type=number],input[type=text],select')) return; requestAnimationFrame(() => { const a = document.activeElement; if (a instanceof HTMLElement && a.matches('button, input[type=range], input[type=checkbox]') && !a.closest('dialog')) a.blur(); }); }, []);
 
   return (
-    <div className={`app ${mode} tab-${tab}`} onPointerUp={unfocus}>
+    <div className={`app ${mode} tab-${tab}${map ? ' mapped' : ''}`} onPointerUp={unfocus}>
       <canvas ref={canvas} aria-label="Concert stage" />
       {broken && <p className="broken" role="alert">{t('noWebgl')}</p>}
       {ctl && (

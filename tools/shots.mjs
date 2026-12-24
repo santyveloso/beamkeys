@@ -14,6 +14,7 @@ try {
   let stage = '';
   for (const s of JSON.parse(json)) {
     if (s.stage !== stage || s.fresh) { stage = s.stage; await page.goto(`http://127.0.0.1:5198/lab.html?stage=${stage}&w=${w}&h=${h}${s.slice ? '&slice' : ''}`); await page.waitForFunction('window.lab', { timeout: 60000 }); }
+    if (s.map) await page.evaluate((o) => window.lab.map(o), s.over ?? null);
     const info = await page.evaluate((s) => {
       const { lab } = window; lab.show.allUp(); lab.cam(s.cam ?? 'crowd'); if (s.amb !== undefined) lab.show.ambience = s.amb; if (s.clock !== undefined) lab.show.engine.sunClock = s.clock;
       if (s.pos) { lab.show.engine.rig.manual = true; const c = lab.show.engine.rig.camera; c.position.set(...s.pos); c.fov = s.fov ?? 40; c.lookAt(...s.look); c.updateProjectionMatrix(); } else lab.show.engine.rig.manual = false;

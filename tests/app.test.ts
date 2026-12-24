@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ANIMATIONS, ANIM_BY_ID } from '../src/core/animations';
+import { route } from '../src/atlas/land';
 import { AMBIENCE_KEYS, DROP_KEY, PLAY_KEYS, defaultKeyMap, defaultLayer } from '../src/core/keymap';
 import { Mixer } from '../src/core/mixer';
 import { OPENING, OPENING_LENGTH } from '../src/core/opening';
@@ -188,4 +189,14 @@ describe('settings', () => {
     expect(cleanSettings(null)).toEqual(DEFAULTS);
     expect(cleanSettings({ volume: 9, crowd: -3, look: 'x', resolution: '9000', graphics: 7 })).toEqual({ ...DEFAULTS, volume: 1, crowd: 0 });
   });
+});
+
+describe('the map', () => {
+  it('has a model of every place, with lamps that exist', async () => {
+    const { gunzipSync } = await import('node:zlib' as string), { readFileSync } = await import('node:fs' as string);
+    const b = gunzipSync(readFileSync('src/assets/map.bin')), heads = JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)).toString()) as { id: string; tris: number; verts: number; index: number }[], base = 4 + b.readUInt32LE(0);
+    expect(heads.map((h) => h.id).sort()).toEqual([...STAGE_IDS].sort());
+    for (const h of heads) { expect(h.tris).toBeGreaterThan(500); let top = 0; for (let i = 0; i < h.tris * 3; i++) top = Math.max(top, b.readUInt32LE(base + h.index + i * 4)); expect(top).toBeLessThan(h.verts); }
+  });
+  it('leads from every place to every other', () => { for (const a of STAGE_IDS) for (const b of STAGE_IDS) if (a !== b) expect(route(a, b).size).toBeGreaterThan(0); });
 });

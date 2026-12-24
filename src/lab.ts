@@ -27,6 +27,8 @@ const api = {
   run(seconds: number, dt = 1 / 60) { for (let t = 0; t < seconds - 1e-6; t += dt) show.frame(dt); },
   keys(down: string[], up: string[] = []) { up.forEach((c) => show.up(c)); down.forEach((c) => show.down(c)); },
   cam(c: CameraId) { show.engine.rig.cut(c); },
+  /** Opens the map of the world. */
+  async map(over: StageId | null = null) { const { Atlas } = await import('./atlas/atlas'); show.atlas = await Atlas.load(() => show.doc); show.atlas.open(id, show.ambience); show.atlas.over = over; show.engine.resetView(); },
   finish() { const gl = show.engine.renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); },
 };
 (window as unknown as { lab: typeof api }).lab = api;
