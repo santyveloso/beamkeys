@@ -90,6 +90,7 @@ export class World {
       // Each instanced mesh needs its own emission colours, so it gets a light copy of the geometry.
       const c = new THREE.BufferGeometry();
       for (const k of Object.keys(g.attributes)) c.setAttribute(k, g.getAttribute(k));
+      c.setIndex(g.index);
       c.setAttribute('iEmit', new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
       g = c;
     }
