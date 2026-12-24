@@ -106,7 +106,7 @@ void main() {
 const FRAG = /* glsl */ `
 varying vec3 vN, vCol, vLight, vDir, vW;
 varying float vPhone, vOpen;
-uniform vec3 uFogColor, uSkyLight;
+uniform vec3 uFogColor, uSkyLight, uSunDir, uSunCol;
 void main() {
   mediump vec3 N = normalize(vN), V = normalize(cameraPosition - vW);
   mediump float dl = length(vDir), focus = min(dl, 1.0); mediump vec3 L = vDir / max(dl, 1e-3);
@@ -116,6 +116,7 @@ void main() {
   mediump vec3 c = vCol * vLight * wrap * 0.3183 + vLight * rim * 0.26 * (vCol + 0.08);
   c += vPhone * vec3(0.07, 0.085, 0.11) * max(dot(N, V), 0.0) * step(0.0, V.z);
   c += vCol * uSkyLight * (0.75 + 0.45 * N.y) * (0.25 + 0.75 * vOpen) * 0.62;
+  if (uSunCol.r > 0.0) c += vCol * uSunCol * (max(dot(N, uSunDir), 0.0) * 0.9 + 0.06) * 0.3183;
   gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -133,7 +134,10 @@ export class Crowd {
   density = 1;
   /** Keep people behind the camera too: a standing mirror shows them. */
   all = false;
+  /** Everyone throws a shadow on the floor. */
+  sunny = false;
   private material: THREE.ShaderMaterial;
+  private shade: THREE.ShaderMaterial | null = null;
   private people: { place: Float32Array; look: Float32Array; levels: THREE.InstancedBufferGeometry[]; meshes: THREE.Mesh[] }[] = [];
   private instGroup = new THREE.Group();
   private mergedRefl: THREE.Mesh | null = null;
@@ -229,6 +233,13 @@ export class Crowd {
       m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = -1; m.visible = false;
       this.group.add(m);
       this.mergedRefl = m;
+    }
+    if (this.sunny && this.count) {
+      const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 2, 1, 0, 3, 2]); g.setAttribute('iPlace', new THREE.InstancedBufferAttribute(new Float32Array(place.flat()), 4)); g.instanceCount = this.count;
+      const m = new THREE.Mesh(g, (this.shade ??= new THREE.ShaderMaterial({ uniforms: this.material.uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+        vertexShader: 'attribute vec4 iPlace; uniform vec3 uSunDir; varying vec2 vP; void main() { vP = position.xy; vec2 a = -uSunDir.xz / uSunDir.y, d = normalize(a), s = vec2(-d.y, d.x); vec2 p = iPlace.xz - d * 0.2 + a * 1.65 * position.y + s * position.x * 0.3; gl_Position = projectionMatrix * viewMatrix * vec4(p.x, iPlace.y + 0.02, p.y, 1.0); }',
+        fragmentShader: 'uniform vec3 uSunCol; varying vec2 vP; void main() { float w = mix(0.62, 0.95, smoothstep(0.1, 0.5, vP.y)) * (1.0 - 0.6 * smoothstep(0.78, 0.86, vP.y)); gl_FragColor = vec4(0.05, 0.03, 0.06, 0.42 * min(1.0, uSunCol.r * 0.3) * (1.0 - smoothstep(w * 0.55, w, abs(vP.x))) * smoothstep(0.0, 0.08, vP.y) * smoothstep(1.0, 0.9, vP.y)); }' })));
+      m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = 10; this.instGroup.add(m);
     }
     place.forEach((p, i) => {
       if (!p.length) return;

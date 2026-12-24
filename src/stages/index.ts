@@ -13,6 +13,7 @@ import { dunes } from './dunes';
 import { eightball } from './eightball';
 import { festival } from './festival';
 import { helix } from './helix';
+import { lagoon } from './lagoon';
 import { lattice } from './lattice';
 import { loops } from './loops';
 import { monolith } from './monolith';
@@ -60,7 +61,7 @@ export interface Venue {
   /** Height of the reflective floor, and which area is reflective (x0, z0, x1, z1). */
   mirror: { y: number; rect: [number, number, number, number]; wet: number };
   ground: 'field' | 'floor' | 'street' | 'void';
-  sky?: 'night' | 'dusk' | 'late' | 'rose' | 'coast' | 'desert';
+  sky?: 'night' | 'dusk' | 'late' | 'rose' | 'coast' | 'desert' | 'day';
   /** Shallow water instead of a wet floor. */
   lake?: boolean;
   /** Nothing here mirrors the show, so no reflection is drawn. */
@@ -106,7 +107,7 @@ export interface Venue {
   outside?(x: number, z: number): boolean;
   build(): Stage;
 }
-export const VENUES: Record<StageId, Venue> = { festival, arena, club, loops, lattice, street, cafe, cellar, warehouse, monolith, well, shards, eightball, paperbark, wicker, helix, dunes, salt, champagne, wave };
+export const VENUES: Record<StageId, Venue> = { festival, arena, club, loops, lattice, street, cafe, cellar, warehouse, monolith, well, shards, eightball, paperbark, wicker, helix, dunes, salt, champagne, wave, lagoon };
 /** The colours each venue opens with, as numbers in AMBIENCES. The number keys still change them. */
-export const HOUSE: Record<StageId, number> = { festival: 0, arena: 2, club: 6, loops: 5, lattice: 3, cellar: 7, warehouse: 8, monolith: 9, well: 1, shards: 5, eightball: 4, paperbark: 1, wicker: 1, helix: 0, dunes: 1, salt: 3, champagne: 9, wave: 3, street: 2, cafe: 3 };
-export const STAGE_IDS: StageId[] = ['festival', 'arena', 'club', 'loops', 'lattice', 'cellar', 'warehouse', 'monolith', 'well', 'shards', 'eightball', 'paperbark', 'wicker', 'helix', 'dunes', 'salt', 'champagne', 'wave', 'street', 'cafe'];
+export const HOUSE: Record<StageId, number> = { festival: 0, arena: 2, club: 6, loops: 5, lattice: 3, cellar: 7, warehouse: 8, monolith: 9, well: 1, shards: 5, eightball: 4, paperbark: 1, wicker: 1, helix: 0, dunes: 1, salt: 3, champagne: 9, wave: 3, lagoon: 9, street: 2, cafe: 3 };
+export const STAGE_IDS: StageId[] = ['festival', 'arena', 'club', 'loops', 'lattice', 'cellar', 'warehouse', 'monolith', 'well', 'shards', 'eightball', 'paperbark', 'wicker', 'helix', 'dunes', 'salt', 'champagne', 'wave', 'lagoon', 'street', 'cafe'];

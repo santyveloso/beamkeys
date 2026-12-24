@@ -42,6 +42,8 @@ export interface FrameInput { dt: number; time: number; beat: number; mixer: Mix
 const GRAPHICS = { low: { smoke: 1 / 3, mirror: 1 / 6, samples: 0, shadows: 0, contact: false, bounce: false }, medium: { smoke: 1 / 2, mirror: 1 / 3, samples: 2, shadows: 4, contact: true, bounce: true }, high: { smoke: 2 / 3, mirror: 1 / 2, samples: 4, shadows: 4, contact: true, bounce: true } };
 
 /** What is left of the sky at night. */
+const LAGOON = new THREE.Vector3(0.1, 0.075, 0.13);
+const DUSK = new THREE.Vector3(0.5, 0.32, 0.42);
 const NIGHT = new THREE.Vector3(0.006, 0.008, 0.014);
 /** Two and a half minutes of sunset, dusk for two more, a long night, and the light comes back. */
 export function nightAt(t: number) { const u = t % 720, f = (a: number, b: number) => { const x = Math.min(1, Math.max(0, (u - a) / (b - a))); return x * x * (3 - 2 * x); }; return f(150, 270) - f(600, 720); }
@@ -125,7 +127,7 @@ export class Engine {
       uLights: u(this.field.texture), uGrid: u(this.field.grid), uGridBounds: u(this.field.bounds), uSlabHeight: u(SLAB_HEIGHT),
       uPoint: u(this.pointPos), uPointColor: u(this.pointCol), uPointCount: u(0),
       uScreenPos: u(vec4s(MAX_SCREENS)), uScreenDir: u(vec4s(MAX_SCREENS)), uScreenUv: u(vec4s(MAX_SCREENS)), uScreenCount: u(0), uScreenLevel: u(1),
-      uVisual: u(null), uNoise: u(noise), uTime: u(0), uSkyLight: u(new THREE.Vector3()), uDusk: u(0), uNight: u(0), uBeat: u(0), uEnergy: u(0), uAmbient: u(new THREE.Vector3()), uStageBox: u(new THREE.Vector4(0, 0, 30, 0)),
+      uVisual: u(null), uNoise: u(noise), uTime: u(0), uSkyLight: u(new THREE.Vector3()), uDusk: u(0), uNight: u(0), uSunDir: u(new THREE.Vector3(-0.42, 0.6, 0.68).normalize()), uSunCol: u(new THREE.Vector3()), uBeat: u(0), uEnergy: u(0), uAmbient: u(new THREE.Vector3()), uStageBox: u(new THREE.Vector4(0, 0, 30, 0)),
       uGlowA: u(new THREE.Vector3()), uGlowB: u(new THREE.Vector3()), uGlowSky: u(new THREE.Vector3(1, 0.86, 0.76)), uWall: u(null), uWallMatrix: u(new THREE.Matrix4()), uPlain: u(0), uClipY: u(-100), uReflection: u(null), uReflectMatrix: u(new THREE.Matrix4()), uWet: u(1), uShadow: u(this.shadow.depthTexture), uShadowMatrix: u([0, 1, 2, 3].map(() => new THREE.Matrix4())),
       uBounceTex: u(this.bounce.texture), uBounceMin: u(this.bounce.min), uBounceSize: u(this.bounce.size), uBounce: u(0), uBounceFade: u(0),
       uRelief: u(relief.array), uMacroTex: u(relief.macro),
@@ -200,6 +202,7 @@ export class Engine {
     this.field.setBounds(...v.bounds);
     const clear = this.world.access ? [under(this.world.access.flights[0], 1.6)] : [];
     const floor = id + this.crowd.density + clear.join() + JSON.stringify(items.filter((i) => i.kind === 'deck' || i.group === 'towers' || (i.kind === 'speaker' && i.content === 'sub')).map((i) => [i.p, i.s]));
+    this.crowd.sunny = v.sky === 'day';
     if (floor !== this.floorKey) this.crowd.build(v.crowd, (x, z, y) => DOORS[v.id].some((d) => Math.hypot(d.x - x, d.z - z) < 1.9) || v.outside?.(x, z) || clear.some((r) => inside(r, x, z)) || this.colliders.insideDeck(items, x, z, 0.75, y));
     this.floorKey = floor;
     this.particles.setItems(items, (i) => { const d = new THREE.Vector3(0, 1, 0).applyQuaternion(quatOf(i.r)); return [d.x, d.y, d.z]; });
@@ -224,11 +227,12 @@ export class Engine {
       }
     }
     this.sky.visible = !v.room;
-    const dusk = v.sky === 'dusk' || v.sky === 'late' || v.sky === 'rose' || v.sky === 'coast' || v.sky === 'desert';
-    this.shared.uDusk.value = v.sky === 'desert' ? 5 : v.sky === 'coast' ? 4 : v.sky === 'rose' ? 3 : v.sky === 'late' ? 2 : dusk ? 1 : 0;
+    const dusk = v.sky === 'dusk' || v.sky === 'late' || v.sky === 'rose' || v.sky === 'coast' || v.sky === 'desert' || v.sky === 'day';
+    this.shared.uDusk.value = v.sky === 'day' ? 6 : v.sky === 'desert' ? 5 : v.sky === 'coast' ? 4 : v.sky === 'rose' ? 3 : v.sky === 'late' ? 2 : dusk ? 1 : 0;
     this.crowd.all = !!v.mirrorWall;
     this.shared.uSkyLight.value.set(...(dusk ? v.skyLight ?? ([0.62, 0.37, 0.3] as const) : ([0, 0, 0] as const)));
     this.shared.uNight.value = v.sky === 'desert' ? 1 : 0;
+    if (v.sky !== 'day') this.shared.uSunCol.value.set(0, 0, 0);
     if (this.skyOf !== id) { this.skyOf = id; this.sunClock = 0; }
     if (this.fabricOf !== id) {
       if (this.fabric) { this.world.solids.remove(this.fabric.mesh); this.fabric.dispose(); this.fabric = null; }
@@ -277,6 +281,11 @@ export class Engine {
       // The hidden light keeps the colours of the place until another ambience is chosen, and breathes with the show.
       const own = f.ambience === HOUSE[this.venue.id], k = mixer.gate * f.intensity * (0.75 + 0.6 * mixer.total);
       s.uGlowA.value.set(...(own ? this.venue.glow[0] : palLin[0])).multiplyScalar(k); s.uGlowB.value.set(...(own ? this.venue.glow[1] : palLin[2 % palLin.length])).multiplyScalar(k);
+    }
+    this.post.final.uniforms.uDay.value = 0;
+    if (this.venue.sky === 'day') {
+      const n = nightAt((this.sunClock += f.dt)), l = this.venue.skyLight!, low = Math.min(1, n * 2.2);
+      s.uNight.value = n; this.post.final.uniforms.uDay.value = 1 - n; s.uHaze.value = this.venue.haze * (1 + 0.9 * n); s.uSkyLight.value.set(l[0], l[1], l[2]).lerp(DUSK, low).lerp(LAGOON, n); s.uSunCol.value.set(5 * (1 - n), 4.65 * (1 - low * 0.55) * (1 - n), 4.1 * (1 - low * 0.8) * (1 - n));
     }
     if (this.venue.sky === 'coast') {
       const n = nightAt((this.sunClock += f.dt)), l = this.venue.skyLight!;

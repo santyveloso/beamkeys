@@ -8,5 +8,6 @@ export const CUTS: Record<StageId, Cut> = {
   eightball: { box: [-34, 0.02, -16, 34, 30, 34], sparse: 1.8 }, paperbark: { box: [-34, 0.02, -20, 34, 26, 34], sparse: 1.8 }, wicker: { box: [-23, 0.02, -13, 26, 30, 28], sparse: 1.6, shell: 0.22 }, helix: { box: [-32, 0.02, -28, 32, 32, 26], sparse: 2 },
   champagne: { box: [-29, -0.4, -31, 29, 30, 34], sparse: 1.8 },
   wave: { box: [-44, 0.02, -46, 44, 38, 46], sparse: 1.9 },
+  lagoon: { box: [-32, -1.2, -14, 32, 32, 31], sparse: 1.8 },
   dunes: { box: [-27, 0.02, -19, 27, 14, 30], cell: 0.7, sparse: 1.8 }, salt: { box: [-26, 0.02, -18, 26, 16, 30] },
 };

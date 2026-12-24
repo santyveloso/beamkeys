@@ -7,7 +7,7 @@
 [Watch the one-minute film (with music)](https://github.com/santyveloso/beamkeys/raw/main/docs/beamkeys.mp4) · [Case study](CASE-STUDY.md)
 
 - **26 letter keys and a space bar.** Movements (tornado, wave, fan…), rhythm (strobe, chase, pulse…) and effects (lasers, flames, CO₂…). They mix the way a synth mixes voices.
-- **18 venues to play and a city to walk through.** The map on M is a live 3D valley with every real stage in miniature: your keys play them all at once, and a click dives into one. A VIP pass hidden in the city opens the stairs to every stage, and doors on the street lead to a festival, a café with a techno cellar, a canyon with a stage of woven cane, a stage under simulated cloth and others.
+- **19 venues to play and a city to walk through.** The map on M is a live 3D valley with every real stage in miniature: your keys play them all at once, and a click dives into one. A VIP pass hidden in the city opens the stairs to every stage, and doors on the street lead to a festival, a café with a techno cellar, a canyon with a stage of woven cane, a stage under simulated cloth and others.
 - **Everything is editable.** Click a key to change what it plays. Move, add, mirror or delete any light. Export the show as one file.
 - **Record, loop, play over it.** Takes are stored in beats, so they survive a tempo change.
 - **Silent until you ask.** No audio context exists before you click *Sound on*. A flash limiter keeps strobes to three flashes per second.
@@ -84,7 +84,7 @@ node tools/e2e.mjs
 node tools/e2e-venues.mjs
 ```
 
-87 unit tests cover mixing, key handling, recording, the flash limiter, files, collisions, winches and cloth. Six browser scripts (`tools/e2e*.mjs`) play, edit, save, import (in all 18 venues) and walk through every door. They also check that no audio is created and that the console stays clean.
+89 unit tests cover mixing, key handling, recording, the flash limiter, files, collisions, winches and cloth. Six browser scripts (`tools/e2e*.mjs`) play, edit, save, import (in all 19 venues) and walk through every door. They also check that no audio is created and that the console stays clean.
 
 ## Known limits
 

@@ -85,12 +85,21 @@ export class Visuals {
 /** LED surface. Close up you see individual diodes; far away they fade out before they can shimmer. */
 export function createScreenMaterial(shared: Uniforms) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...shared, uRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uMeters: { value: new THREE.Vector2(1, 1) }, uBright: shared.uScreenLevel, uMedia: { value: null }, uUseMedia: { value: 0 }, uMediaFit: { value: new THREE.Vector2(1, 1) } },
+    uniforms: { ...shared, uRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uMeters: { value: new THREE.Vector2(1, 1) }, uBright: shared.uScreenLevel, uMedia: { value: null }, uUseMedia: { value: 0 }, uMediaFit: { value: new THREE.Vector2(1, 1) }, uBulbs: { value: 0 } },
     vertexShader: /* glsl */ `varying vec2 vUv; varying vec3 vW, vN; void main() { vUv = uv; vec4 p = modelMatrix * vec4(position, 1.0); vW = p.xyz; vN = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * p; }`,
     fragmentShader: /* glsl */ `
-      uniform sampler2D uVisual, uMedia; uniform vec4 uRect; uniform vec2 uMeters; uniform vec2 uMediaFit; uniform float uBright, uUseMedia; varying vec2 vUv; varying vec3 vW, vN;
+      uniform sampler2D uVisual, uMedia; uniform vec4 uRect; uniform vec2 uMeters; uniform vec2 uMediaFit; uniform float uBright, uUseMedia, uBulbs, uBeat; uniform vec3 uSkyLight; varying vec2 vUv; varying vec3 vW, vN;
       void main() {
         const float PITCH = 0.03;
+        if (uBulbs > 0.5 && uUseMedia < 0.5) {
+          // A wall of big round lamps in front of a pale pink film: each lamp is one pixel of the picture.
+          vec2 n = floor(uMeters / 1.09 + 0.5), g = vUv * n, id = floor(g), f = (g - id - 0.5) * uMeters / n; float d = length(f), aa = fwidth(g.x) * 1.1 + 0.01;
+          vec3 pic = textureLod(uVisual, mix(uRect.xy, uRect.zw, (id + 0.5) / n), 3.0).rgb, haze = textureLod(uVisual, mix(uRect.xy, uRect.zw, vUv), 5.0).rgb;
+          float h = fract(sin(dot(id, vec2(12.9, 78.2))) * 4375.8), beat = 0.8 + 0.35 * exp(-fract(uBeat + h * 0.15) * 3.0); vec3 warm = vec3(1.0, 0.8, 0.6);
+          vec3 lamp = (warm * 4.6 * beat + pic * 5.5) * uBright, film = vec3(0.95, 0.46, 0.46) * (uSkyLight * 0.4 + (0.22 + haze * 1.6 + 0.24 * beat) * uBright);
+          float disc = 1.0 - smoothstep(0.27 - aa, 0.27 + aa, d), ring = (1.0 - smoothstep(0.33 - aa, 0.33 + aa, d)) - disc, facing = max(dot(normalize(vN), normalize(cameraPosition - vW)), 0.0);
+          gl_FragColor = vec4(mix(film + lamp * 0.34 * exp(-d * 5.5), lamp * (1.25 - 1.4 * d) * (0.45 + 0.55 * facing), disc) * (1.0 - 0.55 * ring) + 0.004, 1.0); return;
+        }
         vec2 px = vUv * uMeters / PITCH, fw = fwidth(px); float detail = 1.0 - smoothstep(0.25, 0.7, max(fw.x, fw.y));
         vec2 q = mix(vUv, (floor(px) + 0.5) * PITCH / uMeters, detail);
         vec3 c = uUseMedia > 0.5 ? pow(texture2D(uMedia, (q - 0.5) * uMediaFit + 0.5).rgb, vec3(2.2)) * 1.1 : texture2D(uVisual, mix(uRect.xy, uRect.zw, q)).rgb;

@@ -145,13 +145,22 @@ void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
 
 /** Colour of the sky in a direction. Shared by the sky itself and by water that mirrors it. */
 export const SKY_GLSL = /* glsl */ `
-uniform float uDusk, uNight; // 1 dusk, 2 late, 3 rose, 4 coast; and how far the night has come on the coast
+uniform float uDusk, uNight; uniform vec3 uSunDir; // 1 dusk, 2 late, 3 rose, 4 coast; and how far the night has come on the coast
 float skyHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec3 skyAt(vec3 d) {
   float y = max(d.y, 0.0);
   vec3 c = mix(vec3(0.0042, 0.0045, 0.0075), vec3(0.0007, 0.0009, 0.0018), smoothstep(0.0, 0.45, y)) + uAmbient * 0.045 * exp(-y * 9.0);
   vec2 g = vec2(atan(d.x, d.z) * 90.0, d.y * 110.0), i = floor(g); float s = skyHash(i);
   c += step(0.988, s) * smoothstep(0.35, 0.0, length(fract(g) - 0.5)) * 0.07 * skyHash(i + 3.0) * smoothstep(0.12, 0.4, y) * smoothstep(0.03, 0.008, uAmbient.b + uAmbient.r);
+  // Day by the sea: thin white streaks of ice on a deep blue, then a pink evening.
+  if (uDusk > 5.5) {
+    vec3 b = mix(vec3(0.42, 0.66, 0.95), vec3(0.06, 0.2, 0.6), pow(smoothstep(0.0, 0.75, y), 0.6)); vec2 q = d.xz / (y + 0.16);
+    vec2 w = vec2(dot(q, vec2(0.94, 0.34)), dot(q, vec2(-0.34, 0.94))); float bend = texture(uNoise, vec3(w * 0.05, 0.3)).r, m = texture(uNoise, vec3(w * vec2(0.055, 0.21) + vec2(uTime * 0.0004, bend * 0.6), 0.2)).r * 0.55 + texture(uNoise, vec3(w * vec2(0.13, 0.62) + bend, 0.5)).r * 0.3 + texture(uNoise, vec3(w * vec2(0.4, 1.9) + bend * 2.0, 0.8)).r * 0.15;
+    float veil = smoothstep(0.44, 0.68, m) * smoothstep(0.02, 0.2, y), eve = 4.0 * uNight * (1.0 - uNight), low = exp(-y * 4.0);
+    b = mix(b, vec3(1.0, 1.02, 1.06), veil * 0.8) + vec3(1.2, 1.1, 0.9) * pow(max(dot(d, uSunDir), 0.0), 350.0) * 6.0;
+    b = mix(b * (1.0 - uNight), mix(vec3(0.3, 0.2, 0.42), vec3(1.15, 0.42, 0.36), low) * (0.8 + 0.5 * veil), eve * 0.85);
+    return mix(b, c, smoothstep(0.55, 1.0, uNight));
+  }
   // Desert: no lamp for miles. Thousands of stars, and the Milky Way standing over the stage.
   if (uDusk > 4.5) {
     vec3 a = normalize(vec3(0.92, 0.3, 0.12)); float side = dot(d, a), dust = texture(uNoise, d * 0.9 + 0.2).r * 0.6 + texture(uNoise, d * 2.3).r * 0.4, band = exp(-side * side * 26.0), gapp = smoothstep(0.42, 0.62, texture(uNoise, d * 1.7 + 0.6).r) * exp(-side * side * 160.0);

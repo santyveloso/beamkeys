@@ -282,7 +282,7 @@ export class World {
       mesh.position.set(...i.p).add(new THREE.Vector3(0, 0, i.s[2] / 2 + 0.03).applyQuaternion(mesh.quaternion));
       mesh.scale.set(i.s[0], i.s[1], 1);
       mesh.updateMatrix(); mesh.matrixAutoUpdate = false;
-      material.uniforms.uMeters.value.set(i.s[0], i.s[1]);
+      material.uniforms.uMeters.value.set(i.s[0], i.s[1]); material.uniforms.uBulbs.value = i.content === 'lamps' ? 1 : 0;
       const tex = i.content?.startsWith('media:') ? this.media.get(i.content) : undefined;
       if (tex) {
         // Fill the panel without stretching the picture.

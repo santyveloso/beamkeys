@@ -55,7 +55,10 @@ uniform float uWet;
 #ifdef LAKE
 ${SKY_GLSL}
 uniform float uPlain;
+#else
+uniform vec3 uSunDir;
 #endif
+uniform vec3 uSunCol;
 #ifndef MATTE
 uniform sampler2D uShadow;
 uniform mat4 uShadowMatrix[4];
@@ -486,6 +489,7 @@ void main() {
       if (nl > 0.0) shadeFast(E, L, nl, N, V, sa2, sa2InvPi, gV, F0, diff, spec);
     }
   }
+  if (uSunCol.r > 0.0) { mediump float nl = dot(N, uSunDir); if (nl > 0.0) shadeFast(uSunCol, uSunDir, nl, N, V, sa2, sa2InvPi, gV, F0, diff, spec); }
   diff *= crease; spec *= crease;
   mediump float fv = 1.0 - max(dot(N, V), 0.0);
   mediump float bGain = vSurface.x > 5.0 ? 0.58 : 0.32;

@@ -15,7 +15,7 @@ try {
 
   await top('Map'); await page.waitForSelector('.map.ready'); await wait(500); let p = await st(); ok('the button opens the map', p.map); await shot('map');
   const spots = await page.evaluate(() => { const r = [...document.querySelectorAll('.map .spot')].map((b) => b.getBoundingClientRect()); const names = [...document.querySelectorAll('.map .spot')].map((b) => b.ariaLabel); let hit = 0; const on = []; r.forEach((a, i) => r.forEach((b, j) => { if (i < j && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 12 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 12) { hit++; on.push(`${names[i]}/${names[j]}`); } })); return { n: r.length, hit, on }; });
-  ok('every place is on it, none on top of another', spots.n === 20 && spots.hit === 0, JSON.stringify(spots));
+  ok('every place is on it, none on top of another', spots.n === 21 && spots.hit === 0, JSON.stringify(spots));
   await page.keyboard.down('KeyT'); await wait(300); ok('keys play the map', await page.evaluate(() => { const a = window.beamkeysTest.ctl.show; return !!a.atlas && a.voices.voices.some((v) => v.code === 'KeyT'); })); await page.keyboard.up('KeyT');
   await click('Salt Lake'); await wait(2400); p = await st(); ok('from the desk it goes to a desk', p.mode === 'play' && p.stage === 'salt' && !p.map, `${p.mode} ${p.stage}`);
   await top('Explore'); await wait(300); await key('KeyM'); await wait(500); ok('M opens it on foot', (await st()).map); await page.hover('.map button[aria-label="Wicker"]'); await wait(450); await shot('hover');
@@ -24,7 +24,7 @@ try {
   await walk(900); p = await st(); ok('nobody passes the rope', p.y < 0.1 && p.z > -2, `${p.y.toFixed(2)} ${p.z.toFixed(2)}`);
   await key('KeyM'); await page.waitForSelector('.map.ready'); await click('Café Lua'); await wait(2400); p = await st(); ok('travels on foot', p.mode === 'walk' && p.stage === 'cafe');
   await stand(-0.9, 1.2, 0.7); await wait(300); p = await st(); ok('the pass is in reach', p.near === 'pass', p.hint); await key('KeyE'); await wait(300); p = await st(); ok('and you take it', p.pass && p.near === null); await shot('pass');
-  for (const [name, id, x, z, yaw, high] of [['Salt Lake', 'salt', 0, 1.5, 0, 0.8], ['Wicker', 'wicker', 0, 7, 0, 1.5], ['Festival', 'festival', 0, 7.5, 0, 2.2], ['Dunes', 'dunes', 8.6, -6.6, Math.PI / 2, 2.2]]) {
+  for (const [name, id, x, z, yaw, high] of [['Salt Lake', 'salt', 0, 1.5, 0, 0.8], ['Wicker', 'wicker', 0, 7, 0, 1.5], ['Festival', 'festival', 0, 7.5, 0, 2.2], ['Dunes', 'dunes', 8.6, -6.6, Math.PI / 2, 2.2], ['Pink Lagoon', 'lagoon', 0, 6.5, 0, 1.2]]) {
     await key('KeyM'); await page.waitForSelector('.map.ready'); await click(name); await wait(3000); await stand(x, z, yaw); await wait(200); await walk(2600); p = await st();
     ok(`${id}: up the stairs`, p.stage === id && p.y > high - 0.1, `${p.y.toFixed(2)} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`); await shot(`up-${id}`);
   }
@@ -33,6 +33,9 @@ try {
   await stand(0, 52, Math.PI); await wait(200); await walk(3500); await wait(1500); p = await st(); ok('champagne: the trail leads to the salt lake', p.stage === 'salt', p.stage);
   await key('KeyM'); await page.waitForSelector('.map.ready'); await click('The Wave'); await wait(3000); await stand(0, 66, Math.PI); await wait(200); await walk(3500); await wait(1500); p = await st(); ok('the wave: the trail leads to the wicker canyon', p.stage === 'wicker', p.stage);
   await stand(13, 51, Math.atan2(-2.5, -4)); await wait(200); await walk(3000); await wait(1500); p = await st(); ok('the wave: and back', p.stage === 'wave', p.stage);
+  await key('KeyM'); await page.waitForSelector('.map.ready'); await click('Pink Lagoon'); await wait(3000); await stand(50, 9, -Math.PI / 2); await wait(200); await walk(4500); await wait(1500); p = await st(); ok('lagoon: the pier leads to the 8 ball', p.stage === 'eightball', p.stage); await shot('eightball-arrival');
+  await stand(-18, 54, Math.PI); await wait(200); await walk(3000); await wait(1500); p = await st(); ok('lagoon: and back', p.stage === 'lagoon', p.stage); await wait(400); await shot('lagoon-arrival');
+  await stand(24, 12, 0); await wait(200); await walk(4000); p = await st(); ok('lagoon: the rail holds', p.stage === 'lagoon' && p.z > 1.4 && p.z < 12 && p.y > -0.1, `${p.y.toFixed(2)} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
   await page.setViewport({ width: 2560, height: 1080 }); await key('KeyM'); await wait(500); await shot('wide'); await key('Escape'); await wait(200); ok('Escape closes it', !(await st()).map);
   ok('no console errors', errors.length === 0, [...new Set(errors)].join(' | ').slice(0, 500));
 } finally { await browser.close(); await new Promise((r) => server.httpServer.close(r)); }
