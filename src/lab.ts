@@ -2,6 +2,7 @@
 import { defaultKeyMap } from './core/keymap';
 import type { StageId } from './core/types';
 import { Show } from './show';
+import { PIECES } from './render/world';
 import { VENUES, type CameraId } from './stages';
 import { StageKit } from './stages/kit';
 
@@ -18,6 +19,7 @@ function slice() {
   k.mirror((s) => { k.add('strobe', 'strobes', [s * 4, 10.2, -4]); k.add('laser', 'lasers', [s * 7, 2.5, -8], { aim: [0, 22] }); });
   return { id: 'festival' as const, items: k.items };
 }
+PIECES.apart = q.has('apart');
 const show = new Show(canvas, { version: 1, stage: q.has('slice') ? slice() : VENUES[id].build(), keys: defaultKeyMap(), takes: [], bpm: 126 });
 show.engine.setSize(W, H, 1, 1e9);
 show.engine.rig.cut((q.get('cam') ?? 'crowd') as CameraId);

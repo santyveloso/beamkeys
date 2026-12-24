@@ -1,6 +1,5 @@
 /** Under the café: a brick vault for three hundred people. The light is the building: arches of light, one after another, all the way down. */
 import * as THREE from 'three';
-import { hash } from '../core/math';
 import { FINISH } from '../render/builder';
 import type { Vec3 } from '../core/types';
 import type { Decor, Venue } from './index';
@@ -9,29 +8,33 @@ import { FLOOR, StageKit } from './kit';
 const HALF = 6.6, BACK = -13, FRONT = 21, SPRING = 1.9;
 const RISE = 4;
 /** Outer size of the dark box behind the bricks. */
-const WIDE = HALF * 2 + 1.8, TALL = SPRING + RISE + 0.55, LONG = FRONT - BACK, MID = (FRONT + BACK) / 2;
+const WIDE = HALF * 2 + 1.8, TALL = SPRING + RISE + 0.55;
 /** Height of the vault above a point `x` metres from the middle. */
 const vault = (x: number) => SPRING + RISE * Math.sqrt(Math.max(0, 1 - (x / HALF) ** 2));
 const PIERS = [-2, 5, 12];
+/** Old surfaces with relief: lit.ts draws them. */
+const TIMBER = { c: 0.1, rough: 3.6, metal: 0 }, IRON = { c: [0.035, 0.05, 0.045] as Vec3, rough: 4.5, metal: 0.2 };
+const OLD = { c: 0.2, rough: 2.86, metal: 0 };
 function decor({ b, glow, lamp }: Decor) {
-  // Real courses of brick, curved over the room.
-  const rows = 46, len = 0.68;
-  for (let z = BACK, c = 0; z < FRONT; z += len, c++) for (let i = 0; i < rows; i++) {
-    const zz = z + (i % 2) * len * 0.5 + len / 2, a = Math.PI * ((i + 0.5) / rows), n = hash(c * 97 + i, 2), k = 0.72 + 0.5 * n;
-    b.add(new THREE.BoxGeometry(Math.hypot(HALF * Math.sin(a), RISE * Math.cos(a)) * (Math.PI / rows) * 0.965, 0.14, len * 0.955), { c: [0.15 * k, 0.062 * k, 0.043 * k], rough: 0.86, metal: 0 }, [Math.cos(a) * (HALF + 0.07 + n * 0.02), SPRING + Math.sin(a) * (RISE + 0.07 + n * 0.02), zz], [0, 0, Math.atan2(Math.cos(a) * RISE, -Math.sin(a) * HALF)]);
-  }
-  for (const s of [-1, 1]) for (let z = BACK, c = 0; z < FRONT; z += len, c++) for (let y = 0; y < 9; y++) { const k = 0.6 + 0.5 * hash(c * 31 + y, 5 + s); b.add(new THREE.BoxGeometry(0.14, 0.195, len * 0.955), { c: [0.13 * k, 0.055 * k, 0.04 * k], rough: 0.86, metal: 0 }, [s * (HALF + 0.07), 0.105 + y * 0.208, z + (y % 2) * len * 0.5 + len / 2]); }
-  for (const z of [BACK - 0.1, FRONT + 0.1]) b.add(new THREE.BoxGeometry(WIDE, TALL, 0.2), { c: [0.05, 0.024, 0.018], rough: 1.5, metal: 0 }, [0, TALL / 2, z]);
-  // Dark behind the joints
-  b.add(new THREE.BoxGeometry(WIDE, 0.1, LONG), { c: 0.004, rough: 1, metal: 0 }, [0, TALL, MID]); for (const s of [-1, 1]) b.add(new THREE.BoxGeometry(0.1, TALL, LONG), { c: 0.004, rough: 1, metal: 0 }, [s * (HALF + 0.45), TALL / 2, MID]);
+  // One smooth vault; the bricks on it, their relief and the mortar are drawn by the material, course by course along the curve.
+  const N = 64, pos: number[] = [], course: number[] = [], ix: number[] = [];
+  let run = 0, px = HALF, py = 0;
+  const ring: [number, number][] = [[HALF, 0], [HALF, SPRING], ...Array.from({ length: N }, (_, i): [number, number] => { const a = (Math.PI * (i + 1)) / N; return [Math.cos(a) * HALF, SPRING + Math.sin(a) * RISE]; }), [-HALF, 0]];
+  ring.forEach(([x, y], i) => { run += Math.hypot(x - px, y - py); px = x; py = y; for (const z of [BACK, FRONT]) { pos.push(x, y, z); course.push(run); } if (i) { const o = i * 2; ix.push(o - 2, o - 1, o, o - 1, o + 1, o); } });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2)); g.setIndex(ix); g.computeVertexNormals();
+  const at = new Map(pos.flatMap((_, i) => (i % 3 ? [] : [[`${pos[i].toFixed(3)},${pos[i + 1].toFixed(3)}`, course[i / 3]] as const])));
+  b.add(g, { ...OLD, course: (x, y) => at.get(`${x.toFixed(3)},${y.toFixed(3)}`) ?? 0 });
+  for (const [z, turn] of [[BACK - 0.01, 0], [FRONT + 0.01, Math.PI]]) b.add(new THREE.PlaneGeometry(WIDE, TALL), { ...OLD, course: (_, y) => y }, [0, TALL / 2, z], [0, turn, 0]);
   // Four squat brick piers carry the vault and break up the floor.
-  for (const s of [-1, 1]) for (const z of PIERS) { b.add(new THREE.BoxGeometry(0.7, vault(4.1) + 0.15, 0.7), { c: [0.12, 0.05, 0.036], rough: 1.5, metal: 0 }, [s * 4.1, (vault(4.1) + 0.15) / 2, z]); b.box(0.9, 0.22, 0.9, { c: 0.06, rough: 0.9, metal: 0 }, [s * 4.1, 0.11, z], undefined, 0.03); }
+  for (const s of [-1, 1]) for (const z of PIERS) { b.add(new THREE.BoxGeometry(0.7, vault(4.1) + 0.15, 0.7), { ...OLD, course: (_, y) => y }, [s * 4.1, (vault(4.1) + 0.15) / 2, z]); b.box(0.9, 0.22, 0.9, { c: 0.06, rough: 0.9, metal: 0 }, [s * 4.1, 0.11, z], undefined, 0.03); }
   // Low iron door that nobody mentions.
-  b.box(0.12, 1.75, 1.1, { c: [0.11, 0.05, 0.025], rough: 0.8, metal: 0.4 }, [-HALF + 0.08, 0.9, 3]); for (const y of [0.35, 0.95, 1.5]) b.box(0.05, 0.08, 1.1, FINISH.darkAlu, [-HALF + 0.16, y, 3]);
+  b.box(0.12, 1.75, 1.1, IRON, [-HALF + 0.08, 0.9, 3]); for (const y of [0.35, 0.95, 1.5]) b.box(0.05, 0.08, 1.1, FINISH.darkAlu, [-HALF + 0.16, y, 3]);
   glow([-HALF + 0.17, 0.05, 3], [0.03, 0.035, 1.05], 0, [6, 3, 0.7]); glow([-HALF + 0.15, 0.9, 2.44], [0.03, 1.7, 0.02], 0, [4, 2, 0.45]); lamp([-HALF + 0.6, 0.4, 3], [1.5, 0.75, 0.18], 0.25);
   // Pipes and a beer shelf along the wall
-  for (const [x, y, r] of [[-6.1, 3.1, 0.07], [-5.95, 3.35, 0.035], [6.1, 3.1, 0.07]]) b.tube([x, y, BACK], [x, y, FRONT], r, FINISH.darkAlu, 8);
-  b.box(0.3, 0.05, 17, FINISH.wood, [HALF - 0.2, 1.12, 9]);
+  for (const [x, y, r] of [[-6.1, 3.1, 0.07], [-5.95, 3.35, 0.035], [6.1, 3.1, 0.07]]) b.tube([x, y, BACK], [x, y, FRONT], r, IRON, 12);
+  b.box(0.3, 0.05, 17, TIMBER, [HALF - 0.2, 1.12, 9]);
+  // The low stage is boarded over, front edge included.
+  b.box(9.02, 0.012, 4.62, TIMBER, [0, 0.353, -10.4]); b.box(9.02, 0.34, 0.02, TIMBER, [0, 0.18, -8.09]);
   lamp([0, 3, 19.4], [0.7, 0.05, 0.03], 0.3);
 }
 export const cellar: Venue = {
@@ -40,7 +43,7 @@ export const cellar: Venue = {
   crowd: [{ x0: -5.7, x1: 5.7, z0: -6.4, z1: 14.5, gap: 0.8, y: 0 }],
   cameras: { crowd: { pos: [0.6, 1.95, 11.5], look: [-0.1, 2.7, -8], fov: 66 }, wide: { pos: [-4.6, 3.3, 17], look: [0.8, 2.3, -7], fov: 66 }, drone: { pos: [0, 3.7, 13], look: [0, 2.2, -6], fov: 66 }, stage: { pos: [1.3, 2.6, -12], look: [-0.3, 2.3, 8], fov: 76 } },
   mirror: { y: 0, rect: [-HALF, BACK, HALF, FRONT], wet: 1 },
-  ground: 'floor', room: { half: HALF, height: SPRING + RISE, back: BACK, front: FRONT, style: 'vault' }, haze: 0.075, fog: 0.012, bounds: [-9, -15, 9, 23],
+  ground: 'floor', aged: true, bounce: 1.5, room: { half: HALF, height: SPRING + RISE, back: BACK, front: FRONT, style: 'vault' }, haze: 0.075, fog: 0.012, bounds: [-9, -15, 9, 23],
   solid: PIERS.flatMap((z) => [-4.1, 4.1].map((x) => ({ x, z, hx: 0.42, hz: 0.42, sin: 0, cos: 1, bottom: 0, top: 4 }))),
   decor,
   build() {

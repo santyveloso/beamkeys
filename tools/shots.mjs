@@ -2,7 +2,7 @@
 import { createServer } from 'vite';
 import { launch } from './browser.mjs';
 const [prefix, json, w = '1920', h = '1080'] = process.argv.slice(2);
-const server = await createServer({ server: { port: 5198, host: '127.0.0.1' }, logLevel: 'error' });
+const server = await createServer({ cacheDir: process.cwd() + '/.tmp/vite', server: { port: Number(process.env.PORT ?? 5198), host: '127.0.0.1' }, logLevel: 'error' });
 await server.listen();
 const browser = await launch(['--hide-scrollbars']);
 try {
@@ -13,7 +13,7 @@ try {
   page.on('console', (m) => { const t = m.text(); if (['error', 'warn'].includes(m.type()) && !seen.has(t)) { seen.add(t); console.log(m.type(), t.slice(0, 1800)); } });
   let stage = '';
   for (const s of JSON.parse(json)) {
-    if (s.stage !== stage || s.fresh) { stage = s.stage; await page.goto(`http://127.0.0.1:5198/lab.html?stage=${stage}&w=${w}&h=${h}${s.slice ? '&slice' : ''}`); await page.waitForFunction('window.lab', { timeout: 60000 }); }
+    if (s.stage !== stage || s.fresh) { stage = s.stage; await page.goto(`http://127.0.0.1:${server.config.server.port}/lab.html?stage=${stage}&w=${w}&h=${h}${s.slice ? '&slice' : ''}`); await page.waitForFunction('window.lab', { timeout: 60000 }); }
     if (s.map) await page.evaluate((o) => window.lab.map(o), s.over ?? null);
     const info = await page.evaluate((s) => {
       const { lab } = window; lab.show.allUp(); lab.cam(s.cam ?? 'crowd'); if (s.amb !== undefined) lab.show.ambience = s.amb;

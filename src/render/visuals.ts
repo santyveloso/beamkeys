@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { FULLSCREEN_VERT } from './glsl';
 import type { Uniforms } from './lit';
+import { PACKED } from './post';
 
 export const VISUAL_W = 1024;
 export const VISUAL_H = 512;
@@ -71,7 +72,7 @@ void main() {
 }`;
 
 export class Visuals {
-  readonly target = new THREE.WebGLRenderTarget(VISUAL_W, VISUAL_H, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  readonly target = new THREE.WebGLRenderTarget(VISUAL_W, VISUAL_H, { ...PACKED, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   readonly material: THREE.ShaderMaterial;
   constructor(noise: THREE.Texture, time: THREE.IUniform) {
     this.material = new THREE.ShaderMaterial({
