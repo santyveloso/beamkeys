@@ -671,6 +671,17 @@ export class World {
       this.dj.updateMatrixWorld(true);
     }
   }
+  /** Lamps of the rig without their own shine, for a picture taken in the dark. */
+  dim(on: boolean) {
+    for (const m of this.dynamic) {
+      const e = m.geometry.getAttribute('iEmit') as THREE.InstancedBufferAttribute | undefined; if (!e) continue;
+      const a = e.array as Float32Array;
+      if (on) { this.lit0.set(m, a.slice()); a.fill(0.004); } else { const was = this.lit0.get(m); if (was) a.set(was); }
+      e.needsUpdate = true;
+    }
+    if (!on) this.lit0.clear();
+  }
+  private lit0 = new Map<THREE.InstancedMesh, Float32Array>();
   private emit(mesh: THREE.InstancedMesh, slot: number, mixer: Mixer, i: number, gain: number) {
     const arr = (mesh.geometry.getAttribute('iEmit') as THREE.InstancedBufferAttribute).array as Float32Array, l = mixer.level[i] ** 2 * gain, s3 = slot * 3, i3 = i * 3;
     arr[s3] = mixer.color[i3] * l + 0.004; arr[s3 + 1] = mixer.color[i3 + 1] * l + 0.004; arr[s3 + 2] = mixer.color[i3 + 2] * l + 0.004;

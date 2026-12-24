@@ -4,7 +4,8 @@ import { hexToLinear } from '../core/math';
 export { smooth as smoothstep } from '../core/math';
 export const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 import { AMBIENCES } from '../core/palettes';
-import type { RGB } from '../core/types';
+import type { RGB, Take, TakeEvent } from '../core/types';
+import type { Here } from './index';
 import type { Sound } from '../audio/sound';
 import { LIGHTS_GLSL } from '../render/glsl';
 import type { Uniforms } from '../render/lit';
@@ -104,4 +105,27 @@ export class Drone {
     l.g.gain.setTargetAtTime(gain / this.chord.length, t, 0.15); l.f.frequency.setTargetAtTime(bright, t, 0.15); l.o.forEach((o, i) => o.frequency.setTargetAtTime(freq * this.chord[i], t, 0.1));
   }
   stop() { const l = this.live; if (!l) return; this.live = null; const t = l.ctx.currentTime; l.g.gain.setTargetAtTime(0, t, 0.2); l.o.forEach((o) => { o.stop(t + 1); }); }
+}
+
+interface Disc { length: number; events: TakeEvent[] }
+/** What there is to play: the last recording, or else the last bars you played. */
+export function record(takes: readonly Take[], played: Here['played'], beat: number): Disc | null {
+  const t = takes.at(-1); if (t) return t;
+  const some = played.filter((q) => q.up !== null && beat - q.beat < 64).slice(-24); if (some.length < 3) return null;
+  const from = some[0].beat, events = some.flatMap((q) => { const at = q.beat - from; return [{ at, code: q.code, down: true }, { at: at + Math.max(0.4, (q.up! - q.time) * 2), code: q.code, down: false }]; }).sort((a, b) => a.at - b.at);
+  return { length: Math.max(4, Math.ceil((events.at(-1)!.at + 0.5) / 4) * 4), events };
+}
+
+/** Plays something you played before, in a loop, under a name of its own. */
+export class Replay {
+  private disc: Disc | null = null; private begin = 0; private last = 0;
+  constructor(readonly source: string) {}
+  get on() { return !!this.disc; }
+  start(h: Here, disc: Disc | null) { this.stop(h); this.disc = disc; this.begin = this.last = h.show.clock.beat; return !!disc; }
+  stop(h: Here) { if (this.disc) h.show.allUp(this.source); this.disc = null; }
+  play(h: Here, onKey?: (code: string) => void) {
+    const d = this.disc; if (!d) return;
+    const a = this.last - this.begin, b = (this.last = h.show.clock.beat) - this.begin;
+    for (const e of d.events) { const k = Math.ceil((a - e.at) / d.length); if (k < 0 || k * d.length + e.at >= b) continue; if (e.down) { h.show.down(e.code, false, this.source); onKey?.(e.code); } else h.show.up(e.code, this.source); }
+  }
 }

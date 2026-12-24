@@ -58,6 +58,7 @@ export type Make = (h: Here) => Secret;
 
 const PLACES: Partial<Record<StageId, () => Promise<{ make: Make }>>> = {
   helix: () => import('./helix'),
+  salt: () => import('./salt'),
   shards: () => import('./shards'),
   warehouse: () => import('./warehouse'),
   wave: () => import('./wave'),

@@ -19,6 +19,8 @@ export class Walker {
   /** Mouse sensitivity, and whether a menu has the attention right now. */
   look = 1;
   paused = false;
+  /** The picture is shown the other way round, so left and right are too. */
+  mirrored = false;
   private vx = 0;
   private vz = 0;
   private stride = 0;
@@ -51,7 +53,7 @@ export class Walker {
   get locked() { return document.pointerLockElement === this.canvas; }
 
   private turn(dx: number, dy: number) {
-    this.yaw -= Math.max(-150, Math.min(150, dx)) * 0.0024 * this.look;
+    this.yaw -= (this.mirrored ? -1 : 1) * Math.max(-150, Math.min(150, dx)) * 0.0024 * this.look;
     this.pitch = Math.max(-1.35, Math.min(1.35, this.pitch - Math.max(-150, Math.min(150, dy)) * 0.0022 * this.look));
   }
   key(code: string, down: boolean): boolean {
@@ -96,6 +98,7 @@ export class Walker {
     if (!this.active) return;
     let mx = 0, mz = 0;
     for (const c of this.held) if (MOVE[c]) { mx += MOVE[c][0]; mz += MOVE[c][1]; }
+    if (this.mirrored) mx = -mx;
     const n = Math.hypot(mx, mz) || 1, pace = (this.held.has('ShiftLeft') || this.held.has('ShiftRight') ? 6.6 : 3.5) * (Math.hypot(mx, mz) ? 1 : 0), s = Math.sin(this.yaw), c = Math.cos(this.yaw), k = 1 - Math.exp(-dt * 11);
     this.vx += (((mx * c - mz * s) / n) * pace - this.vx) * k;
     this.vz += (((-mx * s - mz * c) / n) * pace - this.vz) * k;

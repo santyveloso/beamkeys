@@ -33,6 +33,8 @@ export class Show {
   atlas: Atlas | null = null;
   /** What the places do by themselves. Null in the film and the tests of a bare rig. */
   secrets: Secrets | null = null;
+  /** The rig goes on through a blackout, for a mirror that does. */
+  playsOn = false;
   private blackout = new Set<string>();
   /** Fired for every key event that is played live, for recording and sound. */
   onBeat: ((beat: number) => void) | null = null;
@@ -98,7 +100,7 @@ export class Show {
       e.renderInstead((r, t) => a.render(r, t), dt, this.time, output);
       return;
     }
-    this.mixer.update({ dt, time: this.time, beat: this.clock.beat, bpm: this.doc.bpm, voices: this.voices.voices, ambience: this.ambience, speed: this.speed, intensity: this.intensity * (1 - 0.9 * this.engine.workLight), blackout: this.isBlackout, safeStrobe: this.safeStrobe });
+    this.mixer.update({ dt, time: this.time, beat: this.clock.beat, bpm: this.doc.bpm, voices: this.voices.voices, ambience: this.ambience, speed: this.speed, intensity: this.intensity * (1 - 0.9 * this.engine.workLight), blackout: this.isBlackout && !this.playsOn, safeStrobe: this.safeStrobe });
     this.secrets?.mixed();
     this.engine.render({ dt, time: this.time, beat: this.clock.beat, mixer: this.mixer, voices: this.voices.voices, ambience: this.ambience, intensity: this.intensity }, output);
   }
