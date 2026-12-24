@@ -134,7 +134,7 @@ export class Crowd {
   /** Keep people behind the camera too: a standing mirror shows them. */
   all = false;
   private material: THREE.ShaderMaterial;
-  private people: { place: Float32Array; look: Float32Array; levels: THREE.InstancedBufferGeometry[] }[] = [];
+  private people: { place: Float32Array; look: Float32Array; levels: THREE.InstancedBufferGeometry[]; meshes: THREE.Mesh[] }[] = [];
   private sortedAt = new THREE.Vector3(1e9, 0, 0);
   private sortedDir = new THREE.Vector3();
   private rect = new THREE.Vector4(-40, 0, 40, 80);
@@ -179,6 +179,7 @@ export class Crowd {
     this.people = [];
     place.forEach((p, i) => {
       if (!p.length) return;
+      const meshes: THREE.Mesh[] = [];
       const make = (g: THREE.BufferGeometry) => {
         const ig = new THREE.InstancedBufferGeometry();
         ig.index = g.index;
@@ -188,9 +189,10 @@ export class Crowd {
         m.frustumCulled = false;
         m.renderOrder = -1;
         this.group.add(m);
+        meshes.push(m);
         return ig;
       };
-      this.people.push({ place: new Float32Array(p), look: new Float32Array(look[i]), levels: shapes[i].map(make) });
+      this.people.push({ place: new Float32Array(p), look: new Float32Array(look[i]), levels: shapes[i].map(make), meshes });
     });
     this.sortedAt.set(1e9, 0, 0);
   }
@@ -211,7 +213,7 @@ export class Crowd {
         const lv = DETAIL.findIndex((q) => dist < q.to), g = p.levels[lv], k = n[lv]++ * 4;
         for (let c = 0; c < 4; c++) { (g.getAttribute('iPlace').array as Float32Array)[k + c] = p.place[i + c]; (g.getAttribute('iLook').array as Float32Array)[k + c] = p.look[i + c]; }
       }
-      p.levels.forEach((g, i) => { g.instanceCount = n[i]; g.getAttribute('iPlace').needsUpdate = true; g.getAttribute('iLook').needsUpdate = true; });
+      p.levels.forEach((g, i) => { g.instanceCount = n[i]; p.meshes[i].visible = n[i] > 0; if (n[i] > 0) { g.getAttribute('iPlace').needsUpdate = true; g.getAttribute('iLook').needsUpdate = true; } });
     }
   }
 }

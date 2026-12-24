@@ -24,6 +24,7 @@ import { type Instances, createFlares, createLasers, createVeils } from './sprit
 import { Visuals } from './visuals';
 import { Bounce } from './bounce';
 import { Contact } from './contact';
+import { createReliefMaps } from './relief';
 import { World } from './world';
 
 /** Optics per fixture: tangent of the half angle, lens radius, power, edge softness, throw. */
@@ -60,6 +61,7 @@ export class Engine {
   private shared: Uniforms;
   private hdr!: THREE.WebGLRenderTarget;
   private volume!: THREE.WebGLRenderTarget;
+  private halfDepth!: THREE.WebGLRenderTarget;
   private combined!: THREE.WebGLRenderTarget;
   private reflection!: THREE.WebGLRenderTarget;
   private shadow = new THREE.WebGLRenderTarget(SHADOW_SIZE, SHADOW_SIZE, { depthTexture: new THREE.DepthTexture(SHADOW_SIZE, SHADOW_SIZE, THREE.UnsignedIntType), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
@@ -101,15 +103,17 @@ export class Engine {
     r.toneMapping = THREE.NoToneMapping;
     r.autoClear = false;
     r.info.autoReset = false;
-    const noise = createNoiseVolume(), u = (value: unknown) => ({ value });
+    r.extensions.get('EXT_color_buffer_float');
+    const noise = createNoiseVolume(), relief = createReliefMaps(), u = (value: unknown) => ({ value });
     this.shared = {
       uLights: u(this.field.texture), uGrid: u(this.field.grid), uGridBounds: u(this.field.bounds), uSlabHeight: u(SLAB_HEIGHT),
       uPoint: u(this.pointPos), uPointColor: u(this.pointCol), uPointCount: u(0),
       uScreenPos: u(vec4s(MAX_SCREENS)), uScreenDir: u(vec4s(MAX_SCREENS)), uScreenUv: u(vec4s(MAX_SCREENS)), uScreenCount: u(0), uScreenLevel: u(1),
       uVisual: u(null), uNoise: u(noise), uTime: u(0), uSkyLight: u(new THREE.Vector3()), uDusk: u(0), uBeat: u(0), uEnergy: u(0), uAmbient: u(new THREE.Vector3()), uStageBox: u(new THREE.Vector4(0, 0, 30, 0)),
       uGlowA: u(new THREE.Vector3()), uGlowB: u(new THREE.Vector3()), uGlowSky: u(new THREE.Vector3(1, 0.86, 0.76)), uWall: u(null), uWallMatrix: u(new THREE.Matrix4()), uPlain: u(0), uClipY: u(-100), uReflection: u(null), uReflectMatrix: u(new THREE.Matrix4()), uWet: u(1), uShadow: u(this.shadow.depthTexture), uShadowMatrix: u([0, 1, 2, 3].map(() => new THREE.Matrix4())),
-      uBounceR: u(this.bounce.red), uBounceG: u(this.bounce.green), uBounceB: u(this.bounce.blue), uBounceMin: u(this.bounce.min), uBounceSize: u(this.bounce.size), uBounce: u(0),
-      uDepth: u(null), uVolumeSize: u(new THREE.Vector2()), uInvViewProj: u(new THREE.Matrix4()), uHaze: u(0.05), uUseDepth: u(1), uPixel: u(0.001), uFogColor: u(new THREE.Vector3()),
+      uBounceTex: u(this.bounce.texture), uBounceMin: u(this.bounce.min), uBounceSize: u(this.bounce.size), uBounce: u(0),
+      uBrickColor: u(relief.brickColor), uBrickNorm: u(relief.brickNorm), uSlabTex: u(relief.slab), uBoardTex: u(relief.board),
+      uDepth: u(null), uHalfDepth: u(null), uCamForward: u(new THREE.Vector3()), uVolumeSize: u(new THREE.Vector2()), uInvViewProj: u(new THREE.Matrix4()), uHaze: u(0.05), uUseDepth: u(1), uPixel: u(0.001), uFogColor: u(new THREE.Vector3()),
     };
     this.visuals = new Visuals(noise, this.shared.uTime);
     this.shared.uVisual.value = this.visuals.target.texture;
@@ -146,14 +150,17 @@ export class Engine {
     this.height = h;
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(w, h, false);
-    for (const t of [this.hdr, this.volume, this.combined, this.reflection]) { t?.depthTexture?.dispose(); t?.dispose(); }
+    for (const t of [this.hdr, this.volume, this.halfDepth, this.combined, this.reflection]) { t?.depthTexture?.dispose(); t?.dispose(); }
     const q = this.detail, hw = Math.ceil(w * q.smoke), hh = Math.ceil(h * q.smoke);
+    const floatRT = !!this.renderer.extensions.get('EXT_color_buffer_float');
     this.hdr = new THREE.WebGLRenderTarget(w, h, { ...PACKED, samples: q.samples, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) });
     this.volume = new THREE.WebGLRenderTarget(hw, hh, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.halfDepth = new THREE.WebGLRenderTarget(hw, hh, { type: floatRT ? THREE.FloatType : THREE.HalfFloatType, format: floatRT ? THREE.RedFormat : THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.combined = new THREE.WebGLRenderTarget(w, h, { ...PACKED, depthBuffer: false });
     this.reflection = new THREE.WebGLRenderTarget(Math.ceil(w * q.mirror), Math.ceil(h * q.mirror), { ...PACKED, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     this.shared.uReflection.value = this.reflection.texture;
     this.shared.uDepth.value = this.hdr.depthTexture;
+    this.shared.uHalfDepth.value = this.halfDepth.texture;
     this.shared.uVolumeSize.value.set(hw, hh);
     this.post.resize(w, h);
     this.contact.resize(w, h);
@@ -247,7 +254,7 @@ export class Engine {
     v.uBeat.value = f.beat; v.uEnergy.value = mixer.energy; v.uVisualId.value = amb.visual; v.uPaletteCount.value = amb.colors.length;
     amb.colors.forEach((c, i) => (v.uPalette.value[i] as THREE.Vector3).set(...hexToLinear(c)));
     for (let i = 0; i < s.uScreenCount.value; i++) s.uScreenDir.value[i].w = s.uScreenLevel.value * 1.5;
-    this.post.draw(this.visuals.material, this.visuals.target);
+    if (s.uScreenCount.value > 0) this.post.draw(this.visuals.material, this.visuals.target);
     if (this.crowd.count) this.post.draw(this.crowd.mapMaterial, this.crowd.mapTarget);
     this.crowd.updateDetail(cam);
     this.renderShadows(mixer);
@@ -265,7 +272,10 @@ export class Engine {
     this.volumeScene.visible = true;
 
     s.uUseDepth.value = 1;
-    (s.uInvViewProj.value as THREE.Matrix4).copy(cam.projectionMatrix).multiply(cam.matrixWorldInverse).invert();
+    cam.getWorldDirection(s.uCamForward.value as THREE.Vector3);
+    const ld = this.post.linearDepth.uniforms;
+    ld.uDepth.value = this.hdr.depthTexture; ld.uNearFar.value.set(cam.near, cam.far);
+    this.post.draw(this.post.linearDepth, this.halfDepth);
     r.setRenderTarget(this.volume);
     r.setClearColor(0x000000, 0);
     r.clear(true, false, false);
@@ -273,8 +283,8 @@ export class Engine {
 
     const up = this.post.upsample.uniforms;
     up.uContactGain.value = this.venue.bounce && this.detail.contact ? 0.95 : 0;
-    if (up.uContactGain.value) up.uContact.value = this.contact.render(this.hdr.depthTexture!, cam, (m, t) => this.post.draw(m, t));
-    up.uVolume.value = this.volume.texture; up.uDepth.value = this.hdr.depthTexture;
+    if (up.uContactGain.value) up.uContact.value = this.contact.render(this.halfDepth.texture, cam, (m, t) => this.post.draw(m, t));
+    up.uVolume.value = this.volume.texture; up.uDepth.value = this.hdr.depthTexture; up.uHalfDepth.value = this.halfDepth.texture;
     up.uVolumeSize.value.set(this.volume.width, this.volume.height); up.uNearFar.value.set(cam.near, cam.far); up.uFogColor.value.copy(s.uFogColor.value);
     up.uScene.value = this.hdr.texture;
     this.post.draw(this.post.upsample, this.combined);
@@ -298,9 +308,10 @@ export class Engine {
       if (l.kind === 'laser') continue;
       if (fl < this.flares.capacity) {
         const wide = l.kind === 'strobe' || l.kind === 'blinder', gain = p * (wide ? 7 : l.kind === 'wash' ? 3 : 5.5);
-        fa.iPos.set([x, y, z, wide ? 1.15 : l.kind === 'wash' ? 0.55 : 0.6], fl * 4);
-        fa.iDir.set([dx, dy, dz, wide ? 1.2 : l.kind === 'wash' ? 3 : 10], fl * 4);
-        fa.iColor.set([r * gain, g * gain, b * gain], fl * 3);
+        const f4 = fl * 4, f3 = fl * 3;
+        fa.iPos[f4] = x; fa.iPos[f4 + 1] = y; fa.iPos[f4 + 2] = z; fa.iPos[f4 + 3] = wide ? 1.15 : l.kind === 'wash' ? 0.55 : 0.6;
+        fa.iDir[f4] = dx; fa.iDir[f4 + 1] = dy; fa.iDir[f4 + 2] = dz; fa.iDir[f4 + 3] = wide ? 1.2 : l.kind === 'wash' ? 3 : 10;
+        fa.iColor[f3] = r * gain; fa.iColor[f3 + 1] = g * gain; fa.iColor[f3 + 2] = b * gain;
         fl++;
       }
       if (l.kind === 'strobe' || l.kind === 'blinder') {
@@ -330,15 +341,21 @@ export class Engine {
       F.set(n++, x, y, z, dx, dy, dz, k, opt.lens / k, this.lengths[i], r * power, g * power, b * power, opt.soft, this.gobos[i], time * 0.5 * (i % 2 ? 1 : -1), this.shadowLights.indexOf(i));
     }
     F.build(n);
+    (this.beams.geometry as THREE.InstancedBufferGeometry).instanceCount = n;
+    this.beams.visible = n > 0;
     this.flares.count = fl;
     this.flares.commit();
     const pts = this.points;
     pts.length = 0;
-    for (const l of this.world.lamps.length > 14 ? this.nearLamps(14) : this.world.lamps) pts.push(l);
-    for (const l of this.world.stripLamps) if (pts.length < 16) pts.push(l);
+    for (const l of this.world.lamps.length > 14 ? this.nearLamps(14) : this.world.lamps) if (l.r + l.g + l.b > 1e-4) pts.push(l);
+    for (const l of this.world.stripLamps) if (pts.length < 16 && l.r + l.g + l.b > 1e-4) pts.push(l);
     this.particles.collectLights(pts, MAX_POINTS - 2, time);
     for (const z of zones.values()) if (pts.length < MAX_POINTS) pts.push({ ...z, x: z.x / z.n, y: z.y / z.n, z: z.z / z.n });
-    pts.forEach((q, i) => { this.pointPos.set([q.x, q.y, q.z, q.radius], i * 4); this.pointCol.set([q.r, q.g, q.b], i * 3); });
+    for (let i = 0; i < pts.length; i++) {
+      const q = pts[i], i4 = i * 4, i3 = i * 3;
+      this.pointPos[i4] = q.x; this.pointPos[i4 + 1] = q.y; this.pointPos[i4 + 2] = q.z; this.pointPos[i4 + 3] = q.radius;
+      this.pointCol[i3] = q.r; this.pointCol[i3 + 1] = q.g; this.pointCol[i3 + 2] = q.b;
+    }
     this.shared.uPointCount.value = pts.length;
     if (room) {
       for (const q of pts) B.add(q.x * 0.92, q.y * 0.94, q.z, 0, 0, 0, q.r * 0.8, q.g * 0.8, q.b * 0.8);

@@ -57,13 +57,14 @@ bool spotAt(int i, vec3 P, vec3 N, out vec3 L, out vec3 E, out float shadow) {
   vec4 c = texelFetch(uLights, ivec2(2, i), 0);
   float zz = z + c.w, R = zz * a.w;
   vec3 off = d - b.xyz * z;
-  float q = dot(off, off) / (R * R);
+  float off2 = dot(off, off);
+  float q = off2 / (R * R);
   if (q >= 1.0) return false;
   vec4 e = texelFetch(uLights, ivec2(3, i), 0);
   shadow = e.w;
   float w = beamProfile(q, e.x);
   if (e.y > 0.5) { vec3 u, v; beamFrame(b.xyz, u, v); w *= goboMask(int(e.y + 0.5), vec2(dot(off, u), dot(off, v)) / R, e.z); }
-  L = -normalize(d);
+  L = -d * inversesqrt(z * z + off2 + 1e-8);
   E = c.rgb * w / (zz * zz);
   return true;
 }
@@ -81,7 +82,7 @@ ivec2 gridCell(vec3 P) {
 vec3 pointAt(int i, vec3 P, out vec3 L) {
   vec3 d = uPoint[i].xyz - P;
   float d2 = dot(d, d);
-  L = d / sqrt(d2 + 1e-4);
+  L = d * inversesqrt(d2 + 1e-4);
   return uPointColor[i] / (d2 + uPoint[i].w * uPoint[i].w);
 }
 vec3 screenAt(int i, vec3 P, vec3 N, out vec3 L) {
@@ -93,13 +94,26 @@ vec3 screenAt(int i, vec3 P, vec3 N, out vec3 L) {
   L = d * inv; facing *= inv;
   return textureLod(uVisual, uScreenUv[i].xy, 6.0).rgb * uScreenDir[i].w * uScreenPos[i].w * facing / (d2 * 3.14 + uScreenPos[i].w);
 }
-uniform sampler3D uBounceR, uBounceG, uBounceB;
+uniform sampler3D uBounceTex;
 uniform vec3 uBounceMin, uBounceSize;
 uniform float uBounce;             // 0 = this venue uses the plain ambient
+/** Samples the packed R, G, B bands of the bounce grid once (3 reads total). */
+void bounceSample(vec3 P, vec3 N, out vec4 bR, out vec4 bG, out vec4 bB) {
+  vec3 q = (P + N * 0.3 - uBounceMin) / uBounceSize;
+  float y = clamp(q.y * 5.0, 0.5, 4.5);
+  bR = textureLod(uBounceTex, vec3(q.x, y * (1.0 / 15.0), q.z), 0.0);
+  bG = textureLod(uBounceTex, vec3(q.x, (y + 5.0) * (1.0 / 15.0), q.z), 0.0);
+  bB = textureLod(uBounceTex, vec3(q.x, (y + 10.0) * (1.0 / 15.0), q.z), 0.0);
+}
+vec3 bounceEval(vec4 bR, vec4 bG, vec4 bB, vec3 dir) {
+  vec4 n = vec4(dir * 0.66, 0.42);
+  return max(vec3(dot(bR, n), dot(bG, n), dot(bB, n)), 0.0) * uBounce;
+}
 /** Light that arrives at P from the walls and the floor around it, for a surface that faces N. */
 vec3 bounceAt(vec3 P, vec3 N) {
-  vec3 q = (P + N * 0.3 - uBounceMin) / uBounceSize; vec4 n = vec4(N * 0.66, 0.42);
-  return max(vec3(dot(textureLod(uBounceR, q, 0.0), n), dot(textureLod(uBounceG, q, 0.0), n), dot(textureLod(uBounceB, q, 0.0), n)), 0.0) * uBounce;
+  if (uBounce <= 0.0) return vec3(0.0);
+  vec4 bR, bG, bB; bounceSample(P, N, bR, bG, bB);
+  return bounceEval(bR, bG, bB, N);
 }
 /** Ambient bounce fades with distance from the stage. */
 vec3 ambientAt(vec3 P) {

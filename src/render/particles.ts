@@ -31,12 +31,16 @@ function puffMaterial(shared: Uniforms) {
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); vZ = distance(cameraPosition, vW);
       }`,
     fragmentShader: /* glsl */ `
-      precision highp sampler3D; uniform sampler3D uNoise; uniform sampler2D uDepth; uniform vec2 uVolumeSize; uniform mat4 uInvViewProj; uniform float uUseDepth, uClipY, uTime;
+      precision highp sampler3D; uniform sampler3D uNoise; uniform sampler2D uHalfDepth; uniform vec3 uCamForward; uniform float uUseDepth, uClipY, uTime;
       varying vec2 vP; varying vec4 vI; varying vec3 vL, vW; varying float vZ;
       void main() {
         float r2 = dot(vP, vP); if (r2 > 1.0 || vW.y < uClipY) discard;
         float soft = 1.0;
-        if (uUseDepth > 0.5) { vec2 uv = gl_FragCoord.xy / uVolumeSize; vec4 h = uInvViewProj * vec4(vec3(uv, texture2D(uDepth, uv).r) * 2.0 - 1.0, 1.0); soft = clamp((distance(h.xyz / h.w, cameraPosition) - vZ) / 0.5, 0.0, 1.0); }
+        if (uUseDepth > 0.5) {
+          float z = texelFetch(uHalfDepth, ivec2(gl_FragCoord.xy), 0).r;
+          float T = z / max(dot(normalize(vW - cameraPosition), uCamForward), 1e-4);
+          soft = clamp((T - vZ) / 0.5, 0.0, 1.0);
+        }
         float age = vI.x;
         // Hidden, burnt out or past the edge whatever the noise says: skip the noise.
         if (soft <= 0.0 || (vI.z < 0.5 && (1.0 - r2) * 1.9 - 0.3 - 0.3 * age < 0.05)) discard;

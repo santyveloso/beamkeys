@@ -16,19 +16,38 @@ export class Post {
   private mips: THREE.WebGLRenderTarget[] = [];
   private exposure = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { ...HDR, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }));
   private flip = 0;
+  readonly linearDepth = pass(/* glsl */ `
+    varying vec2 vUv; uniform sampler2D uDepth; uniform vec2 uNearFar;
+    void main() {
+      vec2 s = vec2(textureSize(uDepth, 0));
+      ivec2 p = clamp(ivec2(floor(vUv * s + 0.25)), ivec2(0), ivec2(s) - 1);
+      float d = texelFetch(uDepth, p, 0).r;
+      gl_FragColor = vec4(uNearFar.x * uNearFar.y / (uNearFar.y - d * (uNearFar.y - uNearFar.x)), 0.0, 0.0, 1.0);
+    }`, { uDepth: { value: null }, uNearFar: { value: new THREE.Vector2() } });
   readonly upsample = pass(/* glsl */ `
-    varying vec2 vUv; uniform sampler2D uScene, uVolume, uDepth; uniform vec2 uVolumeSize; uniform vec2 uNearFar; uniform vec3 uFogColor; uniform float uTime, uFog, uContactGain; uniform sampler2D uContact;
+    varying vec2 vUv; uniform sampler2D uScene, uVolume, uDepth, uHalfDepth; uniform vec2 uVolumeSize; uniform vec2 uNearFar; uniform vec3 uFogColor; uniform float uTime, uFog, uContactGain; uniform sampler2D uContact;
     float lin(float d) { return uNearFar.x * uNearFar.y / (uNearFar.y - d * (uNearFar.y - uNearFar.x)); }
     void main() {
       // Bilateral: a half-resolution sample only counts if it lies at a similar depth.
       float z = lin(texture2D(uDepth, vUv).r);
-      vec2 st = vUv * uVolumeSize - 0.5, b = floor(st), f = st - b; vec4 sum = vec4(0.0); float tot = 0.0;
-      for (int k = 0; k < 4; k++) {
-        vec2 o = vec2(float(k & 1), float(k >> 1)), uv = (b + o + 0.5) / uVolumeSize;
-        float w = mix(1.0 - f.x, f.x, o.x) * mix(1.0 - f.y, f.y, o.y) / (0.02 + abs(lin(texture2D(uDepth, uv).r) - z) / z) + 1e-5;
-        sum += texture2D(uVolume, uv) * w; tot += w;
+      vec2 st = vUv * uVolumeSize - 0.5, b = floor(st), f = st - b;
+      ivec2 vmax = ivec2(uVolumeSize) - 1, b0 = clamp(ivec2(b), ivec2(0), vmax), b1 = min(b0 + 1, vmax);
+      float z00 = texelFetch(uHalfDepth, b0, 0).r;
+      float z10 = texelFetch(uHalfDepth, ivec2(b1.x, b0.y), 0).r;
+      float z01 = texelFetch(uHalfDepth, ivec2(b0.x, b1.y), 0).r;
+      float z11 = texelFetch(uHalfDepth, b1, 0).r;
+      float dz = max(max(abs(z00 - z), abs(z10 - z)), max(abs(z01 - z), abs(z11 - z)));
+      vec4 v;
+      if (dz < 0.04 * z) {
+        v = texture2D(uVolume, vUv);
+      } else {
+        float invZ = 1.0 / z;
+        float w00 = (1.0 - f.x) * (1.0 - f.y) / (0.02 + abs(z00 - z) * invZ) + 1e-5;
+        float w10 = f.x * (1.0 - f.y) / (0.02 + abs(z10 - z) * invZ) + 1e-5;
+        float w01 = (1.0 - f.x) * f.y / (0.02 + abs(z01 - z) * invZ) + 1e-5;
+        float w11 = f.x * f.y / (0.02 + abs(z11 - z) * invZ) + 1e-5;
+        v = (texelFetch(uVolume, b0, 0) * w00 + texelFetch(uVolume, ivec2(b1.x, b0.y), 0) * w10 + texelFetch(uVolume, ivec2(b0.x, b1.y), 0) * w01 + texelFetch(uVolume, b1, 0) * w11) / (w00 + w10 + w01 + w11);
       }
-      vec4 v = sum / tot;
       // Where many beams cross, light rolls off like film instead of clipping to a white sheet.
       float peak = max(v.r, max(v.g, v.b)), over = max(peak - 0.5, 0.0); v.rgb *= (min(peak, 0.5) + over / (1.0 + over * 0.42)) / max(peak, 1e-4);
       float fog = 1.0 - exp(-z * uFog);
@@ -36,19 +55,18 @@ export class Post {
       // Lamps and screens shine through; only surfaces get darker in the corners.
       if (uContactGain > 0.0) base *= mix(1.0, texture2D(uContact, vUv).r, uContactGain * (1.0 - smoothstep(0.6, 2.2, max(base.r, max(base.g, base.b)))));
       gl_FragColor = vec4(base * (1.0 - v.a) * (1.0 - fog * 0.8) + v.rgb + uFogColor * fog, 1.0);
-    }`, { uContact: { value: null }, uContactGain: { value: 0 }, uVolume: { value: null }, uDepth: { value: null }, uScene: { value: null }, uVolumeSize: { value: new THREE.Vector2() }, uNearFar: { value: new THREE.Vector2() }, uFogColor: { value: new THREE.Vector3() }, uTime: { value: 0 }, uFog: { value: 0.006 } });
+    }`, { uContact: { value: null }, uContactGain: { value: 0 }, uVolume: { value: null }, uDepth: { value: null }, uHalfDepth: { value: null }, uScene: { value: null }, uVolumeSize: { value: new THREE.Vector2() }, uNearFar: { value: new THREE.Vector2() }, uFogColor: { value: new THREE.Vector3() }, uTime: { value: 0 }, uFog: { value: 0.006 } });
   private down = pass(/* glsl */ `
     varying vec2 vUv; uniform sampler2D uSrc; uniform vec2 uTexel; uniform float uFirst;
     vec3 s(vec2 o) { vec3 c = min(texture2D(uSrc, vUv + o * uTexel).rgb, vec3(60.0)); return uFirst > 0.5 ? c / (1.0 + max(c.r, max(c.g, c.b)) * 0.12) : c; }
     void main() {
-      vec3 a = s(vec2(0)) * 0.125 + (s(vec2(-1, -1)) + s(vec2(1, -1)) + s(vec2(-1, 1)) + s(vec2(1, 1))) * 0.125;
-      a += (s(vec2(-2, 0)) + s(vec2(2, 0)) + s(vec2(0, -2)) + s(vec2(0, 2))) * 0.0625 + (s(vec2(-2, -2)) + s(vec2(2, -2)) + s(vec2(-2, 2)) + s(vec2(2, 2))) * 0.03125;
+      vec3 a = s(vec2(0.0)) * 0.5 + (s(vec2(-1.0, -1.0)) + s(vec2(1.0, -1.0)) + s(vec2(-1.0, 1.0)) + s(vec2(1.0, 1.0))) * 0.125;
       gl_FragColor = vec4(max(a, 0.0), 1.0);
     }`, { uSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 0 } });
   private up = pass(/* glsl */ `
     varying vec2 vUv; uniform sampler2D uSrc; uniform vec2 uTexel; uniform float uGain;
     vec3 s(float x, float y) { return texture2D(uSrc, vUv + vec2(x, y) * uTexel).rgb; }
-    void main() { gl_FragColor = vec4((s(0., 0.) * 4. + (s(-1., 0.) + s(1., 0.) + s(0., -1.) + s(0., 1.)) * 2. + s(-1., -1.) + s(1., -1.) + s(-1., 1.) + s(1., 1.)) / 16.0 * uGain, 0.0); }`,
+    void main() { gl_FragColor = vec4((s(-0.5, -0.5) + s(0.5, -0.5) + s(-0.5, 0.5) + s(0.5, 0.5)) * (0.25 * uGain), 0.0); }`,
     { uSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uGain: { value: 1 } }, true);
   private meter = pass(/* glsl */ `
     uniform sampler2D uSrc, uPrev; uniform float uDt, uReset;

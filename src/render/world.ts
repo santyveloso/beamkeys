@@ -57,6 +57,7 @@ export class World {
   private lit: THREE.ShaderMaterial;
   private matte: THREE.ShaderMaterial;
   private glowing: THREE.ShaderMaterial;
+  private emissiveOnly: THREE.ShaderMaterial;
   private mirror: THREE.ShaderMaterial;
   private heads: HeadSlot[] = [];
   private panels: { light: number; mesh: THREE.InstancedMesh; slot: number }[] = [];
@@ -80,6 +81,20 @@ export class World {
     this.lit = createLitMaterial(shared);
     this.matte = createLitMaterial(shared, { matte: true });
     this.glowing = createLitMaterial(shared, { emissive: true });
+    this.emissiveOnly = new THREE.ShaderMaterial({
+      defines: { EMISSIVE: '' },
+      vertexShader: /* glsl */ `
+        attribute vec3 aSurface; attribute vec3 iEmit; varying vec3 vEmit;
+        void main() {
+          vec4 p = vec4(position, 1.0);
+          #ifdef USE_INSTANCING
+            p = instanceMatrix * p;
+          #endif
+          vEmit = iEmit * aSurface.z;
+          gl_Position = projectionMatrix * viewMatrix * modelMatrix * p;
+        }`,
+      fragmentShader: 'varying vec3 vEmit; void main() { gl_FragColor = vec4(vEmit, 1.0); }',
+    });
     this.mirror = createLitMaterial(shared, { mirror: true });
     this.solids.add(this.root, this.casters);
     this.solids.matrixWorldAutoUpdate = true;
@@ -137,7 +152,7 @@ export class World {
     for (const u of venue.tubes ?? []) { const A = new THREE.Vector3(...u.a), D = new THREE.Vector3(...u.b).sub(A), len = D.length(); tape.push(new THREE.Matrix4().compose(A.addScaledVector(D, 0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), D.divideScalar(len)), new THREE.Vector3(len, 0.075, 0.075))); at.push(u.t); gain.push(u.gain); }
     this.strips = null;
     this.stripLamps.length = 0;
-    if (tape.length) { const m = this.instanced(shape('tape', () => M.panel({ c: 0.02, rough: 0.5, metal: 0, emit: 1 })), tape.length, this.glowing); tape.forEach((x, i) => m.setMatrixAt(i, x)); this.strips = { mesh: m, at, gain, cell: this.groupStrips(tape, gain) }; }
+    if (tape.length) { const m = this.instanced(shape('tape', () => M.panel({ c: 0.02, rough: 0.5, metal: 0, emit: 1 })), tape.length, this.emissiveOnly); tape.forEach((x, i) => m.setMatrixAt(i, x)); this.strips = { mesh: m, at, gain, cell: this.groupStrips(tape, gain) }; }
 
     const cube = shape('cube', () => M.panel({ c: 0.024, rough: 0.6, metal: 0 }));
     place(by('deck'), cube, this.casters, (i) => i.s);
@@ -372,7 +387,7 @@ export class World {
     }
     if (baskets.length) this.root.add(lanterns(baskets, gains));
     if (shine.length) {
-      const m = this.instanced(shape('tape', () => M.panel({ c: 0.02, rough: 0.5, metal: 0, emit: 1 })), shine.length, this.glowing), e = m.geometry.getAttribute('iEmit') as THREE.InstancedBufferAttribute;
+      const m = this.instanced(shape('tape', () => M.panel({ c: 0.02, rough: 0.5, metal: 0, emit: 1 })), shine.length, this.emissiveOnly), e = m.geometry.getAttribute('iEmit') as THREE.InstancedBufferAttribute;
       shine.forEach((x, i) => { m.setMatrixAt(i, x.m); e.setXYZ(i, ...x.c); });
     }
   }
