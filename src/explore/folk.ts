@@ -4,7 +4,7 @@ import { floorAt, slide, STEP, type Bounds, type Obstacle } from './walk';
 
 const { PI, hypot, sin, cos, min, max, floor, abs, atan2 } = Math, TAU = PI * 2;
 /** Somewhere to stand for a while, and what to look at from there. */
-export interface Stop { x: number; z: number; face?: [number, number] }
+export interface Stop { x: number; z: number; face?: [number, number]; /** People wait their turn here, one behind the other, in this direction. */ line?: [number, number] }
 export interface Stroll {
   count: number;
   /** A place everybody can walk to. The way about is found from here. */
@@ -25,10 +25,10 @@ export interface Stroller {
   goal: number; wait: number;
   /** Who they came with, and on which side they walk. */
   readonly mate: Stroller | null; readonly side: number;
-  friend: Stroller | null; stuck: number;
+  friend: Stroller | null; stuck: number; /** Waiting their turn. */ queued: boolean;
 }
 /** How close two bodies come. */
-const ROOM = 0.72, CELL = 0.8, LEG = 0.86;
+const ROOM = 0.72, /** Metres between two people in a line, and how many wait at most. */ SPACE = 0.88, LINE = 4, CELL = 0.8, LEG = 0.86;
 /** Metres covered by two steps, so that a foot on the ground stays where it is. */
 export const cycle = (amount: number) => 4 * LEG * sin(0.46 * max(0.12, amount));
 /** The same place in the stride with the leg moving evenly while it carries: feet do not slide. */
@@ -95,20 +95,25 @@ export class Ground {
 }
 
 export class Folk {
-  readonly people: Stroller[] = []; private time = 0; private crowd = new Map<number, [number, number][]>();
+  readonly people: Stroller[] = []; /** Who waits at each stop with a line, first in front. */ readonly lines: Stroller[][] = []; private time = 0; private crowd = new Map<number, [number, number][]>();
   constructor(readonly ground: Ground, standing: readonly [number, number][] = []) {
-    const { plan, open } = ground; if (!open.length || !plan.stops.length) return;
+    const { plan, open } = ground; for (const _ of plan.stops) this.lines.push([]); if (!open.length || !plan.stops.length) return;
     for (const p of standing) { const k = floor(p[0] / 2) * 4096 + floor(p[1] / 2), l = this.crowd.get(k); if (l) l.push(p); else this.crowd.set(k, [p]); }
     const close = open.filter((i) => { const p = ground.at(i); return hypot(p[0] - plan.start[0], p[1] - plan.start[1]) < 26; });
     for (let n = 0; this.people.length < plan.count; n++) {
       const from = hash(n, 41) < 0.55 && close.length ? close : open, [x, z] = ground.at(from[floor(hash(n, 42) * from.length)]), pace = 0.98 + 0.42 * hash(n, 43);
-      const one = this.add(x, z, n, pace, null, 0); one.goal = floor(hash(n, 44) * plan.stops.length); if (hash(n, 46) < 0.2) one.wait = 3 + 9 * hash(n, 47);
+      const one = this.add(x, z, n, pace, null, 0); one.goal = this.next(hash(n, 44), hash(n, 53), 0); if (hash(n, 46) < 0.2) one.wait = 3 + 9 * hash(n, 47);
       if (hash(n, 45) < 0.42 && this.people.length < plan.count) { const k = ground.walkable(x + 0.5, z + 0.3) ? 1 : 0.1; one.friend = this.add(x + 0.5 * k, z + 0.3 * k, n + 500, pace, one, hash(n, 48) < 0.5 ? -1 : 1); }
     }
   }
   private add(x: number, z: number, n: number, pace: number, mate: Stroller | null, side: number) {
-    const p: Stroller = { x, z, y: this.ground.height(x, z), yaw: hash(n, 49) * TAU, v: 0, phase: hash(n, 50) * TAU, amount: 0, look: 0, pace, seed: hash(n, 51), height: 0.9 + 0.17 * hash(n, 52), goal: 0, wait: 0, mate, side, friend: null, stuck: 0 };
+    const p: Stroller = { x, z, y: this.ground.height(x, z), yaw: hash(n, 49) * TAU, v: 0, phase: hash(n, 50) * TAU, amount: 0, look: 0, pace, seed: hash(n, 51), height: 0.9 + 0.17 * hash(n, 52), goal: 0, wait: 0, mate, side, friend: null, stuck: 0, queued: false };
     this.people.push(p); return p;
+  }
+  /** Where to go now. Somewhere without a line that is already long; one in three fancies something to eat. */
+  private next(r: number, hungry: number, from: number) {
+    const { stops } = this.ground.plan, food = stops.flatMap((s, i) => (s.line && i !== from && this.lines[i].length < LINE - 1 ? [i] : [])); if (hungry < 0.34 && food.length) return food[floor(r * food.length)];
+    const rest = stops.flatMap((s, i) => (!s.line && i !== from ? [i] : [])); return rest.length ? rest[floor(r * rest.length)] : from;
   }
   /** `you` is where the visitor stands, if they are on foot. */
   update(dt: number, you: { x: number; y: number; z: number } | null) {
@@ -121,18 +126,24 @@ export class Folk {
         const m = p.mate, s = sin(m.yaw), c = cos(m.yaw); let tx = m.x - c * 0.78 * -p.side, tz = m.z + s * 0.78 * -p.side; if (!g.walkable(tx, tz)) { tx = m.x - s * 0.95; tz = m.z - c * 0.95; }
         dx = tx - p.x; dz = tz - p.z; const d = hypot(dx, dz), along = dx * s + dz * c;
         if (m.v < 0.15 && d < 0.55) { want = 0; face = atan2(m.x - p.x, m.z - p.z) - 0.5 * p.side; } else { want = max(0, min(p.pace * 1.5, m.v + along * 1.1 + (d > 1.4 ? 0.6 : 0))); if (d < 0.7) { dx = s * 1.2 + dx * 0.8; dz = c * 1.2 + dz * 0.8; } if (d > 9 && g.walkable(tx, tz)) { p.x = tx; p.z = tz; } }
+      } else if (p.queued) {
+        const s = stops[p.goal], q = this.lines[p.goal], i = q.indexOf(p), tx = s.x + s.line![0] * SPACE * i, tz = s.z + s.line![1] * SPACE * i; dx = tx - p.x; dz = tz - p.z; const d = hypot(dx, dz);
+        want = d < 0.16 ? 0 : min(p.pace, d * 1.5); if (d < 0.4) face = atan2(-s.line![0], -s.line![1]);
+        if (i === 0 && d < 0.4 && (p.wait -= dt) <= 0) { q.shift(); p.queued = false; p.wait = 0; p.goal = this.next(hash(floor(this.time * 7), p.seed * 991), 1, p.goal); }
       } else if (p.wait > 0) {
         p.wait -= dt; want = 0; const f = stops[p.goal]?.face; face = f && p.amount < 0.2 ? atan2(f[0] - p.x, f[1] - p.z) : null;
-        if (p.wait <= 0) p.goal = (p.goal + 1 + floor(hash(floor(this.time * 7), p.seed * 991) * (stops.length - 1))) % stops.length;
+        if (p.wait <= 0) p.goal = this.next(hash(floor(this.time * 7), p.seed * 991), hash(floor(this.time * 5), p.seed * 613), p.goal);
       } else {
         const way = g.way(p.goal), a = g.ahead(way, p.x, p.z), left = way[max(0, g.cell(p.x, p.z))];
-        if (!a || left < 1.6 + 2 * p.seed) p.wait = left > 1e8 ? 0.5 : 5 + 15 * hash(floor(this.time), p.seed * 773); else { dx = a[0]; dz = a[1]; }
+        const line = stops[p.goal].line && this.lines[p.goal];
+        if (line && left < 3 + line.length) { if (line.length < LINE) { line.push(p); p.queued = true; p.wait = 6 + 6 * hash(floor(this.time), p.seed * 773); } else p.goal = this.next(p.seed, 1, p.goal); }
+        else if (!a || left < 1.6 + 2 * p.seed) p.wait = left > 1e8 ? 0.5 : 5 + 15 * hash(floor(this.time), p.seed * 773); else { dx = a[0]; dz = a[1]; }
       }
       const l = hypot(dx, dz) || 1; dx /= l; dz /= l;
       // Everybody keeps a little room, and more in front than behind. Those who meet head on both step to their right.
       const shy = (x: number, z: number, room: number, k: number) => { const ax = p.x - x, az = p.z - z, d = hypot(ax, az); if (d > room || d < 1e-4) return; const f = (k * (room - d)) / room, front = -(ax * dx + az * dz) / d; dx += (ax / d) * f; dz += (az / d) * f; if (front > 0.6) { const ex = -dz, ez = dx; dx += ex * f * 0.9; dz += ez * f * 0.9; } };
       if (want > 0.05) {
-        for (const o of this.people) if (o !== p && o !== p.mate && o !== p.friend && abs(o.x - p.x) < 2 && abs(o.z - p.z) < 2) shy(o.x, o.z, 2, 1.7);
+        for (const o of this.people) if (o !== p && o !== p.mate && o !== p.friend && !(p.queued && o.queued) && abs(o.x - p.x) < 2 && abs(o.z - p.z) < 2) shy(o.x, o.z, 2, 1.7);
         const i = floor(p.x / 2), j = floor(p.z / 2); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of this.crowd.get((i + a) * 4096 + j + b) ?? []) shy(o[0], o[1], 1.15, 1.6);
         if (you && abs(you.y - p.y) < 2.4) shy(you.x, you.z, 2.1, 2.2);
       }
@@ -144,7 +155,7 @@ export class Folk {
       const nx = p.x + (sin(p.yaw) * p.v + max(-0.9, min(0.9, ux))) * dt, nz = p.z + (cos(p.yaw) * p.v + max(-0.9, min(0.9, uz))) * dt, ox = p.x, oz = p.z;
       if (g.walkable(nx, nz)) { p.x = nx; p.z = nz; } else if (g.walkable(nx, p.z)) p.x = nx; else if (g.walkable(p.x, nz)) p.z = nz;
       // Wedged in a corner: turn round and go somewhere else.
-      const went = hypot(p.x - ox, p.z - oz); if (!p.mate && want > 0.05) { p.stuck = went < 0.12 * dt ? p.stuck + dt : 0; if (p.stuck > 2.5) { p.goal = (p.goal + 1) % stops.length; p.stuck = 0; } }
+      const went = hypot(p.x - ox, p.z - oz); if (!p.mate && want > 0.05) { p.stuck = went < 0.12 * dt ? p.stuck + dt : 0; if (p.stuck > 2.5) { if (p.queued) { this.lines[p.goal].splice(this.lines[p.goal].indexOf(p), 1); p.queued = false; p.wait = 0; } p.goal = this.next(hash(floor(this.time * 3), p.seed * 347), 1, p.goal); p.stuck = 0; } }
       p.y += (g.height(p.x, p.z) - p.y) * (1 - Math.exp(-dt * 14));
       const real = went / dt; p.amount += (min(1, real / 1.5) - p.amount) * (1 - Math.exp(-dt * 7)); p.phase = (p.phase + (went / p.height / cycle(p.amount)) * TAU) % TAU;
       p.look += (this.glance(p, you) - p.look) * (1 - Math.exp(-dt * 5));

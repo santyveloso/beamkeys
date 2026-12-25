@@ -23,6 +23,10 @@ export interface CrowdZone {
   face?: [number, number];
   /** People standing around, each looking somewhere else. */
   mingle?: boolean;
+  /** Those people stand in twos, threes and fours and talk. `gap` is then between groups. */
+  groups?: boolean;
+  /** Only these places (x, z, yaw), for people with a job behind a counter. */
+  staff?: [number, number, number][];
 }
 const MAP = 160;
 /** Body detail: mesh cell size, and the distance up to which it is used. */
@@ -172,8 +176,10 @@ const POSE_SHARE = [0.2, 0.34, 0.46, 0.52, 0.6, 0.7, 0.78, 0.87, 0.93, 1.01];
 
 // Two RGB444 swatches fit exactly into a 24-bit float mantissa.
 function pack(c: number) { return ((c >> 12) & 0xf00) | ((c >> 8) & 0xf0) | ((c >> 4) & 15); }
-interface Guest { pose: number; look: Look }
-interface Close { mesh: THREE.Mesh; actor: Actor; matrices: Float32Array; seed: number; dance: number; place: Float32Array; look: number }
+/** The people somebody is talking to: where each of them stands, and which one this is. Staff talk to whoever is at the counter. */
+interface Talk { at: [number, number][]; me: number; seed: number; staff?: boolean }
+interface Guest { pose: number; look: Look; talk?: Talk }
+interface Close { mesh: THREE.Mesh; actor: Actor; matrices: Float32Array; seed: number; dance: number; place: Float32Array; look: number; talk?: Talk; say: number }
 interface Wanted { guest: Guest; place: Float32Array; look: Float32Array; dist: number; fine: boolean }
 /** Those who walk: who they are, and one set of figures for each pose, at every distance and once for the mirror in the floor. */
 interface Walking { folk: Folk; guests: Guest[]; looks: Float32Array; groups: { ids: number[]; levels: THREE.InstancedBufferGeometry[]; meshes: THREE.Mesh[] }[]; group: THREE.Group; mirror: THREE.Group; shade: THREE.InstancedBufferGeometry | null }
@@ -253,8 +259,22 @@ export class Crowd {
     this.count = 0;
     let n = 0;
     const b = [1e9, 1e9, -1e9, -1e9];
+    const calm = (x: number, z: number, y: number, yaw: number, vibe: ReturnType<typeof vibeAt>, talk: Talk) => {
+      n++; const pose = talk.staff ? 0 : CALM[Math.floor(hash(n, 4) * CALM.length)], l = suit(outfit(n, vibe), pose, n), c = l.colors; if (talk.me % 2 === 0) l.hand = 'none';
+      place[pose].push(x, y, z, yaw); guests[pose].push({ pose, look: l, talk });
+      look[pose].push(hash(n, 6) * .99999, .9 + .17 * hash(n, 7), pack(c.top) + 4096 * pack(c.bottom), pack(c.skin) + 4096 * pack(c.hair || c.skin)); this.count++;
+    };
     for (const z of zones) {
+      if (z.staff) { z.staff.forEach(([x, pz, yaw], i) => calm(x, pz, z.y, yaw, 'bar', { at: [], me: 0, seed: hash(i, 91), staff: true })); continue; }
+      if (z.groups) for (let pz = z.z0, row = 0; pz < z.z1; pz += z.gap * .9, row++) for (let px = z.x0 + (row % 2) * z.gap * .5; px < z.x1; px += z.gap) {
+        const k = n * 7 + row, r = hash(k, 92), size = r < .38 ? 2 : r < .78 ? 3 : 4, wide = [0, 0, .46, .58, .7][size], cx = px + (hash(k, 93) - .5) * z.gap * .5, cz = pz + (hash(k, 94) - .5) * z.gap * .5, turn = hash(k, 95) * 6.283;
+        n++; if (this.density < 1 && hash(k, 96) >= this.density) continue;
+        const at = Array.from({ length: size }, (_, i): [number, number] => { const a = turn + ((i + (hash(k + i, 97) - .5) * .3) / size) * 6.283, d = wide * (.94 + .2 * hash(k + i, 98)); return [cx + Math.sin(a) * d, cz + Math.cos(a) * d]; });
+        if (at.some(([x, q]) => blocked(x, q, z.y))) continue;
+        at.forEach(([x, q], me) => calm(x, q, z.y, Math.atan2(cx - x, cz - q) + (hash(k + me, 99) - .5) * .35, vibeAt(this.stage, n), { at, me, seed: hash(k, 90) }));
+      }
       b[0] = Math.min(b[0], z.x0); b[1] = Math.min(b[1], z.z0); b[2] = Math.max(b[2], z.x1); b[3] = Math.max(b[3], z.z1);
+      if (z.groups) continue;
       let row = 0;
       const tight = Math.max(1, this.density), gx = z.gap / (z.rake ? tight : Math.sqrt(tight)), gz = (z.gap * 0.95) / (z.rake ? 1 : Math.sqrt(tight));
       for (let pz = z.z0; pz < z.z1; pz += gz, row++) for (let px = z.x0 + (row % 2) * gx * 0.5; px < z.x1; px += gx) {
@@ -419,7 +439,10 @@ export class Crowd {
       if (!best) continue;
       best.place.set([p.x, p.y, p.z, p.yaw]); best.mesh.geometry.getAttribute('iPlace').needsUpdate = true; best.mesh.geometry.boundingSphere!.center.set(p.x, p.y + 1.1, p.z); best.mesh.visible = far[i] > .3; alone.add(i);
       const m = Object.assign(this.motion, still()), a = p.amount, t = this.then; m.phase = even(p.phase); m.amount = a; m.look = p.look; m.loose = .1 + .03 * a; m.lean = .025 * a; m.nod = .03;
-      const idle = 1 - a; m.shift = (.016 * Math.sin(t * .6 + p.seed * 40) * idle) + .012 * a * Math.cos(p.phase); m.drop = .005; m.twist = .03 * Math.sin(t * .4 + p.seed * 9) * idle; solve(best.actor, m, best.matrices);
+      const idle = 1 - a; m.shift = (.016 * Math.sin(t * .6 + p.seed * 40) * idle) + .012 * a * Math.cos(p.phase); m.drop = .005; m.twist = .03 * Math.sin(t * .4 + p.seed * 9) * idle; 
+      // Friends who have stopped somewhere talk too.
+      const o = p.friend ?? p.mate; if (o && a < .15) { const mine = Math.floor(t / 4.2 + (p.mate ?? p).seed * 9) % 2 === (p.mate ? 1 : 0); best.say += ((mine ? 1 : 0) - best.say) * (1 - Math.exp(-dt * 3.2)); } else best.say *= Math.exp(-dt * 5);
+      gesture(m, best.say * (1 - a), t, p.seed); solve(best.actor, m, best.matrices);
     }
     for (const g of w.groups) {
       const n = g.levels.map(() => 0), put = (lv: number, i: number) => { const p = all[i], l = g.levels[lv], k = n[lv]++; (l.getAttribute('iPlace').array as Float32Array).set([p.x, p.y, p.z, p.yaw], k * 4); (l.getAttribute('iLook').array as Float32Array).set(w.looks.subarray(i * 4, i * 4 + 4), k * 4); (l.getAttribute('iStep').array as Float32Array).set([even(p.phase), p.amount], k * 2); };
@@ -427,6 +450,21 @@ export class Crowd {
       g.levels.forEach((l, i) => { l.instanceCount = n[i]; g.meshes[i].visible = n[i] > 0; if (n[i]) for (const k of ['iPlace', 'iLook', 'iStep']) l.getAttribute(k).needsUpdate = true; });
     }
     if (w.shade) { const a = w.shade.getAttribute('iPlace'); all.forEach((p, i) => (a.array as Float32Array).set([p.x, p.y, p.z, p.yaw], i * 4)); a.needsUpdate = true; }
+  }
+  /** One speaks, with their hands; the others look at them and nod. Every few seconds the word goes round. Returns where the head turns. */
+  private converse(m: Motion, c: Close, t: Talk, time: number, dt: number, glance: number) {
+    const at = (x: number, z: number) => { const a = Math.atan2(x - c.place[0], z - c.place[2]) - c.place[3]; return Math.max(-1, Math.min(1, a - 2 * Math.PI * Math.round(a / (2 * Math.PI)))); };
+    let speaks = false, to = 0;
+    if (t.staff) {
+      // Somebody at the counter gets served: a look, a word, busy hands. Otherwise they look out over the square.
+      let best = 2.6, q: Stroller | null = null; for (const p of this.walking?.folk.people ?? []) { const d = Math.hypot(p.x - c.place[0], p.z - c.place[2]); if (p.v < .3 && d < best) { best = d; q = p; } }
+      speaks = !!q; to = q ? at(q.x, q.z) : .7 * Math.sin(time * .23 + t.seed * 9);
+    } else {
+      const turn = Math.floor(time / 4.6 + t.seed * 9), who = Math.floor(hash(turn, t.seed * 977) * t.at.length); speaks = who === t.me;
+      const other = t.at[speaks ? (t.me + 1 + (Math.floor(time / 1.7 + t.seed * 5) % (t.at.length - 1))) % t.at.length : who]; to = at(other[0], other[1]);
+    }
+    c.say += ((speaks ? 1 : 0) - c.say) * (1 - Math.exp(-dt * 3.2)); gesture(m, c.say, time, c.seed);
+    return glance || to;
   }
   /** Walkers waiting for their clothes. */
   private near: Wanted[] = [];
@@ -509,7 +547,7 @@ export class Crowd {
       m.visible = false;
       m.onBeforeRender = () => { this.closeMaterial.uniforms.uBones.value = e.matrices; this.closeMaterial.uniformsNeedUpdate = true; };
       this.instGroup.add(m);
-      home.set(guest, { mesh: m, actor: e.actor, matrices: e.matrices, seed: look[0] % 1, dance: walks ? -1 : Math.floor(look[0]), place, look: 0 });
+      home.set(guest, { mesh: m, actor: e.actor, matrices: e.matrices, seed: look[0] % 1, dance: walks ? -1 : Math.floor(look[0]), place, look: 0, talk: guest.talk, say: 0 });
       met ||= !walks && dist < ROOMY;
       if (performance.now() > until) break;
     }
@@ -517,7 +555,8 @@ export class Crowd {
     for (const l of [this.close, this.finest]) for (const c of l.values()) if (c.mesh.visible && c.dance >= 0) {
       const m = dance(this.motion, c.dance, c.seed, time, beat, energy); m.phase = m.amount = 0;
       // Somebody who comes close gets looked at, now and then.
-      let to = 0; if (this.you) { const x = this.you.x - c.place[0], z = this.you.z - c.place[2], a = Math.atan2(x, z) - c.place[3], b = a - 2 * Math.PI * Math.round(a / (2 * Math.PI)); if (x * x + z * z < 20 && Math.abs(b) < 1.6 && Math.sin(time * .7 + c.seed * 40) > -.3) to = Math.max(-1.05, Math.min(1.05, b)); }
+      let to = 0; if (this.you) { const x = this.you.x - c.place[0], z = this.you.z - c.place[2], a = Math.atan2(x, z) - c.place[3], b = a - 2 * Math.PI * Math.round(a / (2 * Math.PI)); if (x * x + z * z < 20 && Math.abs(b) < 1.6 && Math.sin(time * .7 + c.seed * 40) > (c.talk ? .45 : -.3)) to = Math.max(-1.05, Math.min(1.05, b)); }
+      if (c.talk) to = this.converse(m, c, c.talk, time, dt, to);
       c.look += (to - c.look) * (1 - Math.exp(-dt * 4)); m.look = c.look; solve(c.actor, m, c.matrices);
     }
   }
@@ -543,6 +582,14 @@ export function dance(m: Motion, style: number, s: number, time: number, beat: n
   m.up = ramp(0.12, 0.42, e * own + 0.12 * sway);
   m.pump = (0.05 + 0.1 * m.up) * arms;
   return m;
+}
+/** Hands that go with words, each to a rhythm of its own, and a head that nods along. Those who listen only nod now and then. */
+function gesture(m: Motion, say: number, time: number, s: number) {
+  const t = time * (1 + .35 * s) + s * 60, beat = (k: number, o: number) => Math.max(0, Math.sin(t * k + o)) ** 2;
+  m.left = say * (.35 + .75 * beat(1.9, 0) * (.6 + .4 * Math.sin(t * .5))) * (Math.sin(t * .37) > -.4 ? 1 : .15); m.right = say * (.3 + .9 * beat(1.55, 2)) * (Math.sin(t * .29 + 2) > -.5 ? 1 : .15); m.open = .25 + .3 * Math.sin(t * .8);
+  m.nod += say * .07 * Math.sin(t * 3.1) + (1 - say) * .13 * beat(3.6, 0) * (Math.sin(t * .45) > .55 ? 1 : 0); m.lean += .05 * say * (.5 + .5 * Math.sin(t * 1.15)); m.twist += .11 * say * Math.sin(t * .9) + .035 * (1 - say) * Math.sin(t * .31);
+  // Weight goes from one leg to the other, and rests there for a while.
+  const rest = Math.sin(t * .42 + s * 9); m.shift += .032 * Math.sign(rest) * Math.min(1, Math.abs(rest) * 2.2) * (1 - m.amount); m.drop += .004 * Math.abs(rest);
 }
 /** What the figure of each pose wears, seen from a distance: a guest walking up to you must not change clothes. */
 const SUITS: Partial<Record<Slot, string>>[] = [

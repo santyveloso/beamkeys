@@ -187,10 +187,12 @@ export interface Motion extends Stride {
   look: number;
   /** Elbow bend and swing of hanging arms. */
   loose: number; swing: number;
+  /** How far each free forearm is lifted to make a point, radians, and how far that hand opens outwards. */
+  left: number; right: number; open: number;
   /** Raised arms moving with the beat. */
   pump: number;
 }
-export const still = (): Motion => ({ phase: 0, amount: 0, up: 1, drop: 0, shift: 0, rise: 0, lean: 0, nod: 0, twist: 0, look: 0, loose: 0.1, swing: 0, pump: 0 });
+export const still = (): Motion => ({ phase: 0, amount: 0, up: 1, drop: 0, shift: 0, rise: 0, lean: 0, nod: 0, twist: 0, look: 0, loose: 0.1, swing: 0, left: 0, right: 0, open: 0, pump: 0 });
 
 interface Arms { upper: THREE.Quaternion; fore: THREE.Quaternion; hand: THREE.Quaternion; curl: number }
 interface Side { s: number; upper: number; fore: number; hand: number; finger: number; tip: number; thigh: number; shin: number; foot: number; across: THREE.Vector3; hang: THREE.Quaternion; raised?: Arms; grip: boolean; held: THREE.Vector3 }
@@ -248,7 +250,7 @@ export function solve(a: Actor, m: Motion, out: Float32Array) {
     const swing = sinP * f.s * k, up = turn[f.upper], fore = turn[f.fore], hand = turn[f.hand];
     let curl = 0.55 + 0.2 * k;
     if (f.grip) { up.setFromAxisAngle(X, 0.12 + 0.2 * swing + m.swing * 0.4 * f.s).multiply(f.hang); fore.setFromAxisAngle(X, -1.25 - 0.25 * m.loose).multiply(up); curl = 1.15; }
-    else { up.setFromAxisAngle(X, 0.42 * swing + m.swing * f.s + m.loose * 0.12).multiply(f.hang); fore.setFromAxisAngle(X, -m.loose - 0.13 * k - 0.22 * Math.max(0, -swing)).multiply(up).multiply(A.setFromAxisAngle(Z, -f.s * (0.06 + 0.25 * m.loose))); }
+    else { const say = f.s > 0 ? m.left : m.right; up.setFromAxisAngle(X, 0.42 * swing + m.swing * f.s + m.loose * 0.12 - say * 0.22).multiply(f.hang); fore.setFromAxisAngle(Y, f.s * m.open * Math.min(1, say)).multiply(A.setFromAxisAngle(X, -m.loose - 0.13 * k - 0.22 * Math.max(0, -swing) - say)).multiply(up).multiply(A.setFromAxisAngle(Z, -f.s * (0.06 + 0.25 * m.loose))); }
     // Hanging hands turn their backs outwards, thumbs to the front.
     if (!f.grip) fore.multiply(A.setFromAxisAngle(Y, -f.s * 0.3));
     hand.copy(fore); if (!f.grip) hand.multiply(A.setFromAxisAngle(Y, -f.s * 0.55));

@@ -26,5 +26,13 @@ describe('people on a walk in the isles', () => {
     for (let t = 0; t < 40 * 30; t++) { const you = { x: 0, y: 0, z: 18 }; folk.update(1 / 30, you); for (const q of folk.people) { const d = Math.hypot(q.x, q.z - 18); if (d < 5) looked = Math.max(looked, Math.abs(q.look)); if (t > 60 && q.v > 0.3) least = Math.min(least, d); } }
     expect(p).toBeTruthy(); expect(least).toBeGreaterThan(0.45); expect(looked).toBeGreaterThan(0.4);
   });
+  it('wait their turn at the stalls, and get it', () => {
+    const folk = new Folk(ground), v0 = v.stroll!.stops, served = new Set<string>(), before: (typeof folk.people[number] | undefined)[] = []; let longest = 0, waited = 0;
+    for (let t = 0; t < 240 * 30; t++) {
+      folk.update(1 / 30, null); folk.lines.forEach((q, i) => { longest = Math.max(longest, q.length); if (q.length) expect(v0[i].line).toBeTruthy(); expect(new Set(q).size).toBe(q.length); if (before[i] && before[i] !== q[0]) served.add(i + ':' + before[i]!.seed); before[i] = q[0]; });
+      for (const p of folk.people) if (p.queued) { waited++; expect(folk.lines[p.goal]).toContain(p); }
+    }
+    expect(longest).toBeGreaterThan(1); expect(longest).toBeLessThan(5); expect(served.size).toBeGreaterThan(20); expect(waited).toBeGreaterThan(0);
+  }, 60000);
   it('plant their feet', () => { for (let i = 0; i < 40; i++) { const a = even((i / 40) * Math.PI * 2); expect(Number.isFinite(a)).toBe(true); } expect(cycle(1)).toBeGreaterThan(1.3); expect(cycle(1)).toBeLessThan(1.7); });
 });

@@ -392,12 +392,14 @@ function decor(given: Decor) {
 }
 
 /** What the fair sells, and where its parasols stand. */
-const STALLS: [number, number, number, RGB, string][] = [[7, 18.4, -90, [0.62, 0.1, 0.08], 'GELADOS'], [-7, 18.4, 90, [0.06, 0.3, 0.4], 'FARTURAS'], [8.4, 3.6, -100, [0.6, 0.34, 0.05], 'PIPOCAS']], SHADES: [number, number, number][] = [[-12.6, 1.4, 0], [-10.2, 3.6, 1], [4.4, 21.4, 2], [-4.6, 21.6, 0], [11.4, 9.4, 1], [-34, 30.2, 2], [-30.4, 35.4, 0], [-33.6, 44.8, 1], [-41, 45.6, 2], [-38, 31.6, 0], [42.4, 44.4, 1], [28, -56, 2]];
+const STALLS: [number, number, number, RGB, string][] = [[7, 18.4, -90, [0.62, 0.1, 0.08], 'GELADOS'], [-7, 18.4, 90, [0.06, 0.3, 0.4], 'FARTURAS'], [8.4, 3.6, -100, [0.6, 0.34, 0.05], 'PIPOCAS']], SHADES: [number, number, number][] = [[-12.6, 1.4, 0], [-10.2, 3.6, 1], [3.9, 22.3, 2], [-3.9, 22.3, 0], [11.4, 9.4, 1], [-34, 30.2, 2], [-30.4, 35.4, 0], [-33.6, 44.8, 1], [-41, 45.6, 2], [-38, 31.6, 0], [42.4, 44.4, 1], [28, -56, 2]];
+// Counter, back and sides of every stall: only the staff stand inside.
+for (const [x, z, n] of STALLS) { const at = local(x, z, n), part = (u: number, v: number, hx: number, hz: number, top: number) => { const p = at(u, 0, v); return turned(p[0], p[2], n, hx, hz, 0, top); }; SOLID.push(part(0, 0.92, 2.1, 0.38, 1.12), part(0, -1.12, 2.1, 0.1, 2.7), part(-2.04, 0, 0.08, 1.2, 2.7), part(2.04, 0, 0.08, 1.2, 2.7)); }
 /** Where people on a walk stop for a while: the fountain, the stalls, the rides, the tops of the bridges, the beach, and behind the audience of every stage. */
 const STOPS: Stop[] = [
   ...[20, 75, 130, 185, 240, 300, 340].map((n): Stop => ({ x: sin(n * DEG) * 6.3, z: 9 + cos(n * DEG) * 6.3, face: [0, 9] })),
-  { x: 4.6, z: 17.6, face: [7, 18.4] }, { x: -4.6, z: 19, face: [-7, 18.4] }, { x: 5.9, z: 2.6, face: [8.4, 3.6] },
-  { x: CAROUSEL.x + 2, z: CAROUSEL.z + 6.6, face: [CAROUSEL.x, CAROUSEL.z] }, { x: CAROUSEL.x - 6.6, z: CAROUSEL.z + 1, face: [CAROUSEL.x, CAROUSEL.z] }, { x: WHEEL.x - 2, z: WHEEL.z + 6.4, face: [WHEEL.x, WHEEL.z] }, { x: 3.4, z: 23, face: [0, 60] }, { x: -8.6, z: 22.6, face: [-40, 40] },
+  ...STALLS.map(([x, z, n]): Stop => { const p = local(x, z, n)(-0.5, 0, 2.15); return { x: p[0], z: p[2], face: [x, z], line: [sin(n * DEG), cos(n * DEG)] }; }),
+  { x: CAROUSEL.x + 2, z: CAROUSEL.z + 6.6, face: [CAROUSEL.x, CAROUSEL.z] }, { x: CAROUSEL.x - 6.6, z: CAROUSEL.z + 1, face: [CAROUSEL.x, CAROUSEL.z] }, { x: WHEEL.x - 2, z: WHEEL.z + 6.4, face: [WHEEL.x, WHEEL.z] }, { x: 6.4, z: 22.6, face: [0, 60] }, { x: -8.6, z: 22.6, face: [-40, 40] },
   ...RUNS.slice(0, 7).map((_, run): Stop => { const all = PIER.filter((p) => p.run === run), p = all.reduce((a, q) => (q.y > a.y ? q : a)); return { x: p.x - p.dz * 1.1, z: p.z + p.dx * 1.1, face: [p.x - p.dz * 30, p.z + p.dx * 30] }; }),
   { x: -33.6, z: 40, face: [-8, 60] }, { x: -36, z: 45, face: [-20, 70] },
   ...STAGES.filter((s) => s.id !== 'light').map((s): Stop => { const p = local(s.x, s.z, s.n)(s.w * 0.3, 0, s.d / 2 + 12); return { x: p[0], z: p[2], face: [s.x, s.z] }; }),
@@ -413,7 +415,7 @@ const people = (s: Spot, gap: number) => { const c = local(s.x, s.z, s.n)(0, 0, 
 export const town: Venue = {
   id: 'town', en: 'Festival Isles', pt: 'Ilhas do Festival', place: true, toys, stroll,
   rig: { cx: 0, cy: 9, cz: -26, floor: 0, halfWidth: 60, rest: 0.55, top: 14 },
-  crowd: [{ x0: -14, x1: 14, z0: -12, z1: 21, gap: 3.4, y: 0, mingle: true }, ...STAGES.filter((s) => s.id !== 'light').map((s) => people(s, s.id === 'main' ? 1.25 : 1.35)), { x0: -40, x1: -30, z0: 30, z1: 47, gap: 3.2, y: 0, mingle: true }],
+  crowd: [{ x0: -14, x1: 14, z0: -12, z1: 21, gap: 5.2, y: 0, mingle: true, groups: true }, ...STAGES.filter((s) => s.id !== 'light').map((s) => people(s, s.id === 'main' ? 1.25 : 1.35)), { x0: -40, x1: -30, z0: 30, z1: 47, gap: 4.8, y: 0, mingle: true, groups: true }, { x0: 0, x1: 0, z0: 0, z1: 0, gap: 1, y: 0, staff: STALLS.map(([x, z, n]) => { const p = local(x, z, n)(-0.5, 0, 0.12); return [p[0], p[2], n * DEG]; }) }],
   outside: (x, z) => {
     if (hypot(x, z) < 26) return hypot(x - CAROUSEL.x, z - CAROUSEL.z) < 6 || hypot(x, z - 9) < 5.6 || abs(x - WHEEL.x) < 6 || abs(x) < 1.7 || (x < -8.5 && z > 4.5) || hypot(x, z) > (z > 12 && abs(x) < 8.6 ? 22.6 : 16.5) || [[7, 18.4], [-7, 18.4], [8.4, 3.6]].some(([a, c]) => hypot(a - x, c - z) < 2.6);
     if (land(x, z) < -0.12 || land(x, z) > 0.1 || nearPier(x, z) < 2.4) return true;
