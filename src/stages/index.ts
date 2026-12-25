@@ -125,3 +125,5 @@ export const VENUES: Record<StageId, Venue> = { festival, arena, club, loops, la
 /** The colours each venue opens with, as numbers in AMBIENCES. The number keys still change them. */
 export const HOUSE: Record<StageId, number> = { festival: 0, arena: 2, club: 6, loops: 5, lattice: 3, cellar: 7, warehouse: 8, monolith: 9, well: 1, shards: 5, eightball: 4, paperbark: 1, wicker: 1, helix: 0, dunes: 1, salt: 3, champagne: 9, wave: 3, lagoon: 9, bando: 1, dam: 1, street: 2, cafe: 3 };
 export const STAGE_IDS: StageId[] = ['festival', 'arena', 'club', 'loops', 'lattice', 'cellar', 'warehouse', 'monolith', 'well', 'shards', 'eightball', 'paperbark', 'wicker', 'helix', 'dunes', 'salt', 'champagne', 'wave', 'lagoon', 'bando', 'dam', 'street', 'cafe'];
+/** Places with nothing hidden in them yet: the pass keeps no hole for these. */
+export const BARE: StageId[] = ['dam'];

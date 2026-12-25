@@ -10,7 +10,7 @@ import { AMBIENCES } from '../core/palettes';
 import { aimToDir, clamp, hash, hexToLinear, lerp, smooth } from '../core/math';
 import type { Item, RGB, ShowDoc, StageId } from '../core/types';
 import { Instances } from '../render/sprites';
-import { HOUSE, STAGE_IDS, VENUES } from '../stages';
+import { BARE, HOUSE, STAGE_IDS, VENUES } from '../stages';
 import file from '../assets/map.bin?url';
 import { ROADS, SPOTS, WORLD, height, roadLine, route } from './land';
 
@@ -23,7 +23,7 @@ const ADD = { transparent: true, depthWrite: false, blending: THREE.CustomBlendi
 /** Pieces of the world that can sink on their own: which piece a vertex belongs to (-1: none) and how far it is from the cut. Off, it costs one comparison. */
 export const PIECES = N + 20;
 /** Everything there is to find leaves one hole in the pass. */
-export const PIERCED = N + 3;
+export const PIERCED = N - BARE.length + 3;
 const SINK = /* glsl */ `
   attribute vec2 aCell; uniform float uBack, uPress[${PIECES}]; varying float vEdge, vFar;
   float sink() { vEdge = aCell.y; vFar = aCell.x < -0.5 ? 1.0 : 0.0; return uBack <= 0.0 ? 0.0 : vFar > 0.5 ? uBack * uBack * 190.0 : uPress[int(aCell.x + 0.5)]; }`;
