@@ -1,6 +1,7 @@
 // Fourth user-flow test: the Escape menu, its settings, and animations that go on while you walk. Silent.
 import { build, preview } from 'vite';
 import { launch } from './browser.mjs';
+import { arrived, skip } from './skip.mjs';
 await build({ logLevel: 'error', build: { outDir: '.tmp/dist-menu' } });
 const server = await preview({ build: { outDir: '.tmp/dist-menu' }, preview: { port: 5191, host: '127.0.0.1' } }), browser = await launch(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0; const ok = (n, v, x = '') => { if (!v) failed++; console.log(v ? 'ok  ' : 'FAIL', n, x); };
@@ -51,19 +52,19 @@ try {
   await page.reload(); await page.waitForSelector('.key'); await wait(800); p = await st(); ok('settings are remembered', p.set.resolution === '1080', JSON.stringify(p.set));
   // One clock for the whole world: it runs by itself, stops where you say, and goes with you to the next place and onto the map.
   const hour = () => get(() => window.beamkeysTest.ctl.show.engine.hour), h0 = await hour(); await wait(1500); const h1 = await hour(); ok('time passes by itself', h1 !== h0 && (h1 - h0 + 24) % 24 < 0.2, `${h0} > ${h1}`);
-  await key('Escape'); await wait(200); await key('Escape'); await wait(200); await page.click('[data-time-opt="day"]'); await wait(4500); ok('noon when you ask for it', Math.abs(await hour() - 12.5) < 0.1, String(await hour())); await shot('noon'); await key('Escape'); await wait(200);
-  await page.select('.top select', 'wicker'); await wait(1500); ok('the next place is at the same hour', Math.abs(await hour() - 12.5) < 0.1 && await get(() => window.beamkeysTest.ctl.show.engine.shared.uDayMix.value > 0.9)); await shot('wicker-noon');
-  await press('Map'); await page.waitForSelector('.map.ready'); await wait(3000); ok('and so is the map', await get(() => window.beamkeysTest.ctl.show.atlas.shared.uKey.value.x > 2)); await shot('map-noon'); await key('Escape'); await wait(1800);
+  await key('Escape'); await wait(200); await key('Escape'); await wait(200); await page.click('[data-time-opt="day"]'); await skip(page, 4500); ok('noon when you ask for it', Math.abs(await hour() - 12.5) < 0.1, String(await hour())); await shot('noon'); await key('Escape'); await wait(200);
+  await page.select('.top select', 'wicker'); await arrived(page, 'wicker'); await skip(page, 1500); ok('the next place is at the same hour', Math.abs(await hour() - 12.5) < 0.1 && await get(() => window.beamkeysTest.ctl.show.engine.shared.uDayMix.value > 0.9)); await shot('wicker-noon');
+  await press('Map'); await page.waitForSelector('.map.ready'); await skip(page, 3000); ok('and so is the map', await get(() => window.beamkeysTest.ctl.show.atlas.shared.uKey.value.x > 2)); await shot('map-noon'); await key('Escape'); await arrived(page, 'wicker'); await wait(300);
   const at = () => get(() => { const s = window.beamkeysTest.store(); return [s.mode, s.menu, s.map].join(); });
   if (!(await get(() => window.beamkeysTest.store().menu))) { await key('Escape'); await wait(200); if (!(await get(() => window.beamkeysTest.store().menu))) { await key('Escape'); await wait(200); } }
   await key('KeyE'); await wait(500); const e1 = await at(); await key('Escape'); await wait(300); await key('KeyE'); await wait(500); const e2 = await at(); await key('Escape'); await wait(300); await key('KeyM'); await wait(500); const e3 = await at(); await key('KeyM'); await wait(500);
   ok('the letters shown in the menu work', e1 === 'walk,false,false' && e2 === 'play,false,false' && e3 === 'play,false,true' && await at() === 'play,false,false', [e1, e2, e3].join(' '));
-  await page.select('.top select', 'monolith'); await wait(1500);
+  await page.select('.top select', 'monolith'); await arrived(page, 'monolith'); await skip(page, 1500);
   const lean = () => get(() => { const w = window.beamkeysTest.ctl.show.engine.world, y = (i) => w.lensPos[i * 3 + 1], b = window.beamkeysTest.ctl.show.mixer.items.map((it, i) => [it.group, i]).filter(([g]) => g === 'belly').map(([, i]) => i); return y(b[20]) - y(b[0]); });
-  const rest = () => get(() => { const e = window.beamkeysTest.ctl.show.engine; for (let i = 0; i < 4000; i++) e.flying.update(1 / 60, e.flown); }).then(() => wait(300));
-  await press('Left'); await rest(); const l0 = await lean(); await press('Right'); await wait(3000); const slow = await lean(); ok('a heavy block has barely turned after three seconds', slow < l0 - 0.05 && slow > l0 - 3, `${l0.toFixed(1)} to ${slow.toFixed(1)}`); await rest(); const l1 = await lean(); await press('Level'); await rest(); const l2 = await lean(); ok('the block and its lamps lean left, right and level', l0 > 5 && l1 < -5 && Math.abs(l2) < 0.4, [l0, l1, l2].map((v) => v.toFixed(1)).join(' ')); await shot('cables');
+  const rest = () => get(() => { const e = window.beamkeysTest.ctl.show.engine; for (let i = 0; i < 4000; i++) e.flying.update(1 / 60, e.flown); }).then(() => skip(page, 300));
+  await press('Left'); await rest(); const l0 = await lean(); await press('Right'); await skip(page, 3000); const slow = await lean(); ok('a heavy block has barely turned after three seconds', slow < l0 - 0.05 && slow > l0 - 3, `${l0.toFixed(1)} to ${slow.toFixed(1)}`); await rest(); const l1 = await lean(); await press('Level'); await rest(); const l2 = await lean(); ok('the block and its lamps lean left, right and level', l0 > 5 && l1 < -5 && Math.abs(l2) < 0.4, [l0, l1, l2].map((v) => v.toFixed(1)).join(' ')); await shot('cables');
   await press('Edit'); await get(() => window.beamkeysTest.store && [...document.querySelectorAll('[role=tab]')][1].click()); await wait(500); ok('the editor draws it where its parts are', Math.abs(await lean() - l0) < 0.3); await press('Play'); await wait(400);
-  await page.select('.top select', 'cellar'); await wait(1200); ok('indoors there is no sun', await get(() => window.beamkeysTest.ctl.show.engine.shared.uSunCol.value.x === 0));
+  await page.select('.top select', 'cellar'); await arrived(page, 'cellar'); await skip(page, 1200); ok('indoors there is no sun', await get(() => window.beamkeysTest.ctl.show.engine.shared.uSunCol.value.x === 0));
   await key('Escape'); await wait(200); ok('works from the desk too', (await st()).menu); await key('Escape'); await wait(200); ok('no sound was turned on', !(await st()).sound);
   ok('silent until opt-in, no sound downloads', !clips.length && await get(() => !window.contexts));
   await press('Turn sound on');
@@ -100,6 +101,7 @@ try {
   const motor = () => get(() => window.beamkeysTest.ctl.sound.motor?.gain.gain.value ?? 0);
   const fast = await motor();
   ok('moving cables drive the motor', fast > 0.15 && clips.includes('pendulum.mp3'), String(fast));
+  await skip(page, 20000); // the block takes that long to come to rest
   await page.waitForFunction(() => {
     const sound = window.beamkeysTest.ctl.sound;
     return !sound.motor && sound.active.size === 1;

@@ -65,6 +65,7 @@ All test tools use an invisible, muted Chrome (`tools/browser.mjs`). Never open 
 - Stages, textures and sounds are made by code. The people come from Blender scripts; never edit their `.bin` files by hand, and a new wardrobe piece needs a model on both bodies (`tests/people.test.ts` checks). Do not add assets or dependencies without asking. Licences go in `CREDITOS.md`.
 - Keep the strobe limit (`src/core/strobe.ts`) and silence by default: no audio context before the user turns sound on.
 - New behaviour in the app gets a check in the matching `tools/e2e-*.mjs`, or in `tests/` when it is pure logic.
+- In a browser suite, do not wait out seconds of the game: `skip(page, ms)` and `arrived(page, id)` in `tools/skip.mjs` pass over them. `wait` is for real time: sound, CSS and timers.
 - Work in a branch with its own worktree when someone else may be working: `git worktree add .worktrees/<name> -b <name>`, then `ln -s ../../node_modules .worktrees/<name>/node_modules`. Two agents never write in the same folder.
 - Run heavy tests with `nice -n 10`, one at a time.
 - Commit locally when a piece of work is finished and checked. **Never push, deploy or publish without the owner's explicit "go".** The repository is public: no personal data, keys or private notes in commits.
