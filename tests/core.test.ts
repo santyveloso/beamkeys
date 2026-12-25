@@ -229,4 +229,35 @@ describe('quality', () => {
     expect(ups.length).toBeGreaterThan(1); expect(ups.length).toBeLessThan(6);
   });
   it('gives the pixels back when fewer do not help', () => { const q = new Quality(FULL); run(q, 20, 1 / 30); expect(q.pixels).toBe(FULL); });
+
+  // A pretend computer: 10 ms whatever the size, the rest by the pixels really drawn, shown at the next refresh of a 60 Hz display.
+  const FLOOR = 1280 * 720;
+  const computer = (canvas: number, atFull: number, seconds: number, fixed = 0.01) => {
+    const q = new Quality(FULL); q.fit(canvas);
+    const top = Math.min(canvas, FULL), cost = (px: number) => Math.max(1, Math.ceil((fixed + ((atFull - fixed) * px) / top) * 60)) / 60;
+    let t = 0, frames = 0, floorAt = Infinity, least = top;
+    while (t < seconds) { const dt = cost(q.pixels); t += dt; frames++; q.update(dt); least = Math.min(least, q.pixels); if (q.pixels === FLOOR) floorAt = Math.min(floorAt, t); }
+    return { q, fps: frames / seconds, best: 1 / cost(FLOOR), floorAt, least };
+  };
+  it.each([['Retina', 1440 * 900 * 4], ['1080p', 1920 * 1080], ['1366x768', 1366 * 768], ['phone', 390 * 844 * 9]])('goes straight to the smallest size on a very slow computer, and stays: %s', (_, canvas) => {
+    for (const ms of [250, 410, 900]) { const r = computer(canvas, ms / 1000, 180); expect(r.floorAt).toBeLessThan(6.5); expect(r.q.pixels).toBe(FLOOR); expect(r.fps).toBeGreaterThan(r.best * 0.9); }
+  });
+  it('does not go lower than needed when it is only a little late', () => {
+    // On time from 74% of the pixels down.
+    const r = computer(FULL, 0.019, 60); expect(r.least).toBeCloseTo(FULL * 0.64, -1);
+  });
+  it('starts from the canvas when it is smaller than the most allowed', () => {
+    const q = new Quality(FULL), canvas = 1920 * 1080; q.fit(canvas); expect(q.pixels).toBe(canvas);
+    run(q, 0.42, 1 / 30); expect(q.pixels).toBeCloseTo(canvas * 0.8, 0);
+    q.fit(FULL * 2); expect(q.pixels).toBeCloseTo(canvas * 0.8, 0); run(q, 60, 1 / 60); expect(q.pixels).toBe(FULL);
+  });
+  it('leaves a canvas below the smallest size alone', () => { const q = new Quality(FULL); q.fit(800 * 600); run(q, 30, 0.4); expect(q.pixels).toBe(800 * 600); });
+  it('ignores one very long gap, and does not count it as the wait after loading', () => {
+    const q = new Quality(FULL); q.update(20); run(q, 5, 1 / 60); expect(q.pixels).toBe(FULL);
+    q.pause(2.5); q.update(4); run(q, 1.9, 1 / 20); run(q, 5, 1 / 60); expect(q.pixels).toBe(FULL);
+  });
+  it('gives the pixels back when a slow processor is the problem', () => { for (const s of [0.05, 0.12, 0.4]) { const r = computer(FULL, s, 30, s - 0.001); expect(r.q.pixels).toBe(FULL); } });
+  it('remembers how slow the full size was when the slowness came suddenly', () => {
+    const q = new Quality(FULL); run(q, 3, 1 / 60); for (let t = 0; t < 40;) { const dt = q.pixels > FULL / 2 ? 0.1 : 1 / 30; t += dt; q.update(dt); } expect(q.pixels).toBe(FLOOR);
+  });
 });

@@ -84,7 +84,7 @@ export class Controller {
     if (!p || p.resolution !== s.resolution || p.graphics !== s.graphics) this.resize();
     if (!p || p.graphics !== s.graphics || p.crowd !== s.crowd) { if (this.dirty === 'none') this.dirty = 'items'; this.quality.pause(1.5); }
   }
-  private resize() { this.show.engine.setSize(innerWidth, innerHeight, devicePixelRatio, this.quality.pixels); }
+  private resize() { this.quality.fit(innerWidth * innerHeight * devicePixelRatio ** 2); this.show.engine.setSize(innerWidth, innerHeight, devicePixelRatio, this.quality.pixels); }
 
   private sync(s: ReturnType<typeof ui>, p: ReturnType<typeof ui>) {
     const { show } = this;
@@ -308,7 +308,8 @@ export class Controller {
   // ---- Frame ----
   private frame = (now: number) => {
     this.raf = requestAnimationFrame(this.frame);
-    const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 1 / 60;
+    // The show never jumps ahead more than a tenth of a second; the picture size is judged by the real time.
+    const real = this.last ? (now - this.last) / 1000 : 1 / 60, dt = Math.min(0.1, real);
     this.last = now;
     if (this.dirty === 'stage') { this.quality.pause(2.5); this.show.loadStage(); this.editor.reset(); void this.loadMedia(); this.walker.load(this.show.engine.venue, ui().doc.stage.items, this.from); if (ui().mode === 'walk') this.show.engine.rig.manual = true; }
     else if (this.dirty === 'items') { this.show.refreshStage(); this.editor.refresh(); void this.loadMedia(); }
@@ -318,7 +319,7 @@ export class Controller {
     if (!this.travelling) this.walker.update(dt);
     if (this.walker.active && (this.walker.nearDesk !== ui().nearDesk || this.walker.near !== ui().near)) setUi({ nearDesk: this.walker.nearDesk, near: this.walker.near });
     // Before drawing: changing the size clears the picture.
-    if (ui().settings.resolution === 'auto' && this.quality.update(dt)) this.resize();
+    if (ui().settings.resolution === 'auto' && this.quality.update(real)) this.resize();
     this.sound.update(this.show.engine.venue, this.walker, ui().settings.crowd);
     this.show.frame(dt);
     if (this.sound.enabled) {
