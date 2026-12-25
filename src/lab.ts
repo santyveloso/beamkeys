@@ -3,6 +3,8 @@ import { defaultKeyMap } from './core/keymap';
 import type { StageId } from './core/types';
 import { Show } from './show';
 import { loadPeople } from './render/model';
+import { loadScans } from './render/scans';
+import { loadPlants } from './render/plants';
 import { PIECES } from './render/world';
 import { VENUES, type CameraId } from './stages';
 import { StageKit } from './stages/kit';
@@ -44,4 +46,4 @@ const api = {
   finish() { const gl = show.engine.renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); },
 };
 // People arrive after the stage; pictures and timings always wait for them.
-void loadPeople().finally(() => { (window as unknown as { lab: typeof api }).lab = api; });
+void Promise.all([loadPeople(), loadPlants(), loadScans()]).finally(() => { (window as unknown as { lab: typeof api }).lab = api; });

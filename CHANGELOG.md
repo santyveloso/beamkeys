@@ -11,6 +11,7 @@ The big changes in Beamkeys, newest first.
 - 25 things are hidden around the world. We are not saying where.
 
 **Better**
+- **Champagne Pool** looks like a real place: trees with every leaf, made from scanned ones, springs you can see into, a sea with proper waves and surf, and photographed rock and mineral crust.
 - Dragging things in the editor no longer rebuilds the whole place each time.
 - Moving between places is quicker. Arriving at Wicker used to freeze the picture for 463 ms; now it takes 123 ms.
 - The map opens about three times sooner the first time, and recovers if its download stalls.

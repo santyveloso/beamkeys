@@ -9,9 +9,12 @@ import type { RGB } from '../core/types';
 import type { Voice } from '../core/voices';
 import { CAUSTIC_GLSL, LIGHTS_GLSL, SKY_GLSL } from './glsl';
 import type { Uniforms } from './lit';
+import { SCAN_GLSL, loadScans, scans } from './scans';
+import { WATER_GLSL } from './water';
+import { grove, loadPlants, type Grove, type Plant } from './plants';
 
 export interface Lamp { x: number; y: number; z: number; radius: number; r: number; g: number; b: number }
-export interface SceneFrame { dt: number; time: number; beat: number; energy: number; level: number; voices: readonly Voice[]; ambience: number; own: boolean }
+export interface SceneFrame { dt: number; time: number; beat: number; energy: number; level: number; voices: readonly Voice[]; ambience: number; own: boolean; eye?: THREE.PerspectiveCamera }
 /** A part of a venue that draws itself. */
 export interface VenueScene { root: THREE.Object3D; /** What it was made from, for the model on the map. */ plan?: Springs; /** Or that model itself: triangles and bright lines. */ model?(): { t?: number[]; line?: [THREE.Vector3, THREE.Vector3]; c: RGB; kind: 'plain' | 'cloth' | 'lamp' }[]; /** Lies at the mirror or below it, so no reflection ever shows it. */ low: THREE.Object3D[]; lamps: Lamp[]; update(f: SceneFrame): void; /** Work the graphics chip does before the picture is drawn: `draw` fills a small picture with a material; `lights` is how many lamps are on. */ simulate?(draw: (m: THREE.Material, target: THREE.WebGLRenderTarget) => void, lights: number): void; dispose?(): void; /** Made once and used again on every visit: nobody throws it away. */ kept?: boolean }
 
@@ -19,7 +22,9 @@ const COMMON = /* glsl */ `
 ${LIGHTS_GLSL}
 ${SKY_GLSL}
 uniform sampler2D uReflection; uniform mat4 uReflectMatrix; uniform float uPlain;
-const vec3 SUN = ${'vec3(0.504, 0.075, -0.860)'};
+uniform vec3 uSunCol;
+// The sun of the hour. A show without a clock keeps its own low sun over the sea.
+#define SUN (uSunCol.r > 0.0 ? uSunDir : vec3(0.504, 0.075, -0.860))
 vec3 sunLight() { return mix(vec3(4.6, 2.0, 0.75), vec3(4.8, 4.3, 3.6), uDayMix) * (1.0 - uNight); }
 float n3(vec3 p) { return texture(uNoise, p).r; }
 /** What the water sees: the drawn reflection, and the sky wherever that picture ends. */
@@ -53,39 +58,24 @@ function groundMaterial(shared: Uniforms) {
       }`,
     fragmentShader: /* glsl */ `
       ${COMMON}
-      precision highp sampler2DArray;
-      uniform sampler2DArray uRelief;
+      ${SCAN_GLSL}
       varying vec3 vW, vN, vC, vL;
       void main() {
         vec3 V = cameraPosition - vW; float dist = length(V); V /= dist;
         float leaf = vL.y, near = 1.0 / (1.0 + dist * 0.05), f = mix(0.9, 2.3, leaf);
-        // Small relief: ripples left by running water, or bunches of leaves.
-        vec3 a1 = texture(uNoise, vW * f * 0.5).rgb - 0.5, a2 = texture(uNoise, vW.zxy * f * 0.9 + 0.3).rgb - 0.5, g = vec3(a1.r, a2.r, a1.b * 0.35), g2 = vec3(a2.b, a1.g, a2.g) * 0.55;
-        vec3 N = normalize(normalize(vN) + g * mix(1.3 - 1.0 * vL.x, 2.6, leaf) + g2 * mix(0.6 * (1.0 - 0.7 * vL.x), 2.6, leaf) * near);
-        float grain = 0.5 + a1.r * 0.6 + a2.r * 0.4;
-        vec3 base = vC;
-        if (leaf < 0.5) {
-          // Baked stratified rock relief on coastal rock & sinter ledges.
-          bool top = abs(vN.y) > 0.65;
-          vec3 rT = top ? vec3(1, 0, 0) : (abs(vN.x) > 0.7 ? vec3(0, 0, 1) : vec3(1, 0, 0));
-          vec3 rB = top ? vec3(0, 0, 1) : vec3(0, 1, 0);
-          vec2 rp = top ? vW.xz : vec2(abs(vN.x) > 0.7 ? vW.z : vW.x, vW.y);
-          vec4 rk = texture(uRelief, vec3(rp * (1.0 / 3.2), 8.0));
-          float rNear = 1.0 - smoothstep(10.0, 48.0, dist), dryRock = 1.0 - 0.6 * vL.x;
-          vec2 rsl = (rk.rg - 0.5) * (2.6 * dryRock);
-          N = normalize(mix(N, normalize(N - rT * rsl.x - rB * rsl.y), rNear));
-          base *= mix(1.0, (0.68 + 0.64 * rk.b) * rk.a, rNear * (0.55 + 0.45 * dryRock));
-          // Sinter grows in scales: thin pale lips around little basins of rust, mustard and grey.
-          float skin = smoothstep(0.1, 0.3, vL.x) * smoothstep(0.55, 0.9, vN.y);
-          if (skin > 0.01) {
-          float m = (n3(vW * vec3(0.3, 0.0, 0.3)) * 0.55 + n3(vW * vec3(0.8, 0.0, 0.8) + 0.2) * 0.3 + n3(vW * vec3(2.1, 0.0, 2.1)) * 0.15) * 9.0, t = fract(m), aa = clamp(fwidth(m), 0.02, 1.0), k = fract(sin(floor(m) * 12.99) * 437.58);
-          float lipLine = smoothstep(0.7 - aa, 0.86, t) * (1.0 - smoothstep(0.93, 1.0 + aa * 0.5, t)) * (1.0 - smoothstep(0.4, 1.0, aa));
-          vec3 tone = k < 0.3 ? vec3(0.44, 0.15, 0.03) : k < 0.55 ? vec3(0.5, 0.3, 0.07) : k < 0.8 ? vec3(0.52, 0.42, 0.29) : vec3(0.24, 0.25, 0.09);
-          base = mix(base, mix(mix(base, tone, 0.6), vec3(0.78, 0.64, 0.44), lipLine * 0.75), skin);
-          N = normalize(N + vec3(g.x, 0.0, g.z) * lipLine * skin * 1.5);
-          }
+        vec3 a1 = texture(uNoise, vW * f * 0.5).rgb - 0.5, a2 = texture(uNoise, vW.zxy * f * 0.9 + 0.3).rgb - 0.5, g = vec3(a1.r, a2.r, a1.b * 0.35), g2 = vec3(a2.b, a1.g, a2.g) * 0.55, N = normalize(vN), base = vC, c;
+        if (leaf > 0.5) { N = normalize(N + g * 2.6 + g2 * 2.6 * near); float grain = 0.5 + a1.r * 0.6 + a2.r * 0.4; c = base * (0.25 + 2.08 * grain * grain); }
+        else {
+          // Steep faces are cracked rock, the rest a crust of silica, sand and lichen.
+          float steep = smoothstep(0.8, 0.55, vN.y + a1.g * 0.3), wet = vL.x; vec3 Nc = N, Nr = N, C = vec3(1.0), K = vec3(1.0);
+          if (steep < 0.99) C = scan(0, vW, Nc, 3.4, 1.1); if (steep > 0.01) K = scan(1, vW, Nr, 3.0, 1.3);
+          N = normalize(mix(Nc, Nr, steep)); vec3 photo = mix(C, K, steep); float lum = dot(photo, vec3(0.3, 0.55, 0.15));
+          c = base * mix(vec3(lum), photo, 0.4) * 0.92;
+          // Where hot water runs, antimony stains the hollows and silica builds pale scales on what stands up.
+          float skin = smoothstep(0.1, 0.35, wet) * smoothstep(0.45, 0.85, vN.y), stain = smoothstep(0.44, 0.64, n3(vW * vec3(0.16, 0.0, 0.16) + 0.4) * 0.6 + n3(vW * vec3(0.7, 0.0, 0.7)) * 0.4);
+          vec3 low = mix(vec3(0.21, 0.19, 0.145), vec3(0.3, 0.105, 0.03), stain), high = mix(vec3(0.44, 0.42, 0.37), vec3(0.47, 0.32, 0.17), stain * 0.7);
+          c = mix(c, mix(low, high, smoothstep(0.55, 1.7, lum + a2.g * 0.8)) * (0.55 + 0.45 * min(lum, 1.8)), skin * 0.85); c *= 1.0 - 0.35 * wet * (1.0 - skin * 0.4);
         }
-        vec3 c = base * mix(0.55 + 0.9 * grain, 0.25 + 1.6 * grain * grain * 1.3, leaf);
         vec3 diff, spec; rig(vW, N, V, mix(12.0, 90.0, vL.x), diff, spec);
         float s = max(dot(N, SUN), 0.0), back = pow(max(dot(-V, SUN), 0.0), 3.0);
         diff += (ambientAt(vW) * (0.85 + 0.25 * N.y) + bounceAt(vW, N) + sunLight() * (s + leaf * back * 0.5)) * vL.z;
@@ -110,42 +100,43 @@ function waterMaterial(shared: Uniforms) {
     fragmentShader: /* glsl */ `
       ${COMMON}
       ${CAUSTIC_GLSL}
+      ${SCAN_GLSL}
       varying vec3 vW, vL;
+      ${WATER_GLSL}
       vec2 slope(vec2 p, float t) { return (texture(uNoise, vec3(p, t)).rg - vec2(0.5, 0.52)); }
       void main() {
-        vec3 V = cameraPosition - vW; float dist = length(V); V /= dist; vec3 day = uSkyLight + sunLight() * 0.12;
+        vec3 V = cameraPosition - vW, sun = sunLight(), S = SUN; float dist = length(V), foot = max(length(dFdx(vW.xz)), length(dFdy(vW.xz))); V /= dist;
         if (vL.y > 0.5) {
-          float far = 1.0 / (1.0 + dist * 0.012);
-          vec2 w = slope(vW.xz * 0.016 + vec2(uTime * 0.004, 0.0), uTime * 0.012) * 0.7 + slope(vW.xz * 0.06 + vec2(0.0, uTime * 0.012), uTime * 0.03) * 1.1 + slope(vW.xz * 0.23, uTime * 0.07) * 0.7 * far;
-          vec3 N = normalize(vec3(w.x * 0.4, 1.0, w.y * 0.4)), R = reflect(-V, N); R.y = abs(R.y);
-          float fr = 0.03 + 0.97 * pow(1.0 - max(dot(N, V), 0.0), 5.0), d = vL.x;
-          vec3 deep = mix(vec3(0.012, 0.05, 0.055), vec3(0.03, 0.12, 0.11), exp(-d * 0.13)), diff, spec; rig(vW, N, V, 120.0, diff, spec);
-          vec3 col = deep * (day * 0.7 + diff * 0.2) + mix(skyAt(normalize(R)), vec3(0.2, 0.13, 0.19) * (1.0 - uNight), smoothstep(0.25, 0.7, R.y)) * fr + spec * 0.5;
-          col += sunLight() * vec3(1.3, 0.9, 0.6) * pow(max(dot(normalize(R), SUN), 0.0), 220.0) * 5.0;
-          // Surf: lines of foam roll in and break into lace on the rocks.
-          float lace = n3(vec3(vW.xz * 0.11, uTime * 0.02)) * 0.55 + n3(vec3(vW.xz * 0.42 + 0.2, uTime * 0.04)) * 0.45, roll = sin(d * 0.62 + uTime * 0.55 + 5.0 * n3(vec3(vW.xz * 0.012, 0.2)));
-          float foam = smoothstep(0.5, 0.62, lace + 0.16 * smoothstep(0.55, 1.0, roll) * exp(-d * 0.045) + 0.3 * exp(-d * 0.35) - 0.06 - 0.004 * d) * exp(-d * 0.055);
-          foam += smoothstep(0.62, 0.7, lace + w.x * 0.12) * 0.08 * far;
-          col = mix(col, vec3(0.62, 0.66, 0.66) * (day * 0.5 + diff * 0.3183 + 0.004), clamp(foam, 0.0, 0.92));
+          float d = vL.x, shelf = exp(-d * 0.09); Swell w = swell(vW.xz, uTime * 0.8, foot); w.slope *= mix(1.0, 0.6, shelf);
+          vec3 N = normalize(vec3(-w.slope.x, 1.0, -w.slope.y)), diff, spec; float nv = max(dot(N, V), 0.02), wide = sqrt(w.rough);
+          // Seen flat, only the sides of the waves that face the eye are visible, and they mirror a higher part of the sky.
+          vec3 R = reflect(-V, N); R.y = abs(R.y) + wide * 1.3; R = normalize(R); rig(vW, N, V, 120.0, diff, spec);
+          float fr = 0.02 + 0.98 * pow(1.0 - nv, 5.0) / (1.0 + 14.0 * wide);
+          vec3 light = (uSkyLight * 1.4 + sun * (max(S.y, 0.0) * 0.9 + 0.04)) * 0.3183;
+          vec3 body = mix(vec3(0.006, 0.045, 0.075), vec3(0.03, 0.17, 0.17), shelf); body += vec3(0.01, 0.075, 0.06) * smoothstep(0.0, 0.4, w.height) * (0.5 + 0.9 * pow(max(dot(-V, S), 0.0), 3.0));
+          vec3 col = body * (light + diff * 0.1) * (1.0 - fr) + skyAt(R) * fr + spec * 0.5 + sun * glitter(N, V, S, w.rough * 2.0 + 0.0014) * 0.5;
+          float foam = foamAt(vW.xz, d, w.height, uTime) / (1.0 + foot * 0.35);
+          col = mix(col, vec3(0.74, 0.78, 0.78) * (light + diff * 0.3183), clamp(foam, 0.0, 0.94));
           gl_FragColor = vec4(col, 1.0); return;
         }
-        float d = max(vL.x, 0.0) + (n3(vW * vec3(0.32, 0.0, 0.32) + 0.1) - 0.5) * 0.24 * smoothstep(0.02, 0.3, vL.x);
-        // The bed: burnt orange under the shallows, then mustard, green, and teal where it is deep.
-        vec3 bed = mix(vec3(0.42, 0.27, 0.13), vec3(0.55, 0.16, 0.018), smoothstep(0.0, 0.09, d));
-        bed = mix(bed, vec3(0.42, 0.27, 0.025), smoothstep(0.13, 0.26, d)); bed = mix(bed, vec3(0.15, 0.27, 0.07), smoothstep(0.24, 0.6, d));
-        bed = mix(bed, mix(vec3(0.075, 0.24, 0.14), vec3(0.03, 0.27, 0.27), vL.z), smoothstep(0.5, 1.2, d)); bed = mix(bed, mix(vec3(0.05, 0.19, 0.14), vec3(0.012, 0.15, 0.22), vL.z), smoothstep(1.2, 2.3, d));
-        bed = mix(bed, mix(vec3(0.1, 0.36, 0.33), vec3(0.01, 0.2, 0.3), smoothstep(0.4, 1.9, d)), vL.z * smoothstep(0.05, 0.22, d));
-        bed *= 0.62 + 0.75 * n3(vW * 0.6);
+        float near = 1.0 / (1.0 + dist * 0.05), d = max(vL.x, 0.0) + (n3(vW * vec3(0.32, 0.0, 0.32) + 0.1) - 0.5) * 0.24 * smoothstep(0.02, 0.3, vL.x);
         vec2 r = slope(vW.xz * 0.6, uTime * 0.05) + 0.6 * slope(vW.xz * 1.9, uTime * 0.09);
+        // The bed is seen where the bent ray meets it, so its marks slide under the surface as the eye moves.
+        vec2 at = vW.xz - V.xz / max(V.y, 0.3) * d * 0.55 + r * 0.12 * min(d, 1.0);
+        vec3 up = vec3(0.0, 1.0, 0.0), shell = scan(0, vec3(at.x, 0.0, at.y), up, 2.6, 1.0); float mott = n3(vec3(at.x, 0.2, at.y) * 0.21), crust = clamp(dot(shell, vec3(0.3, 0.55, 0.15)) * 0.36 + 0.14, 0.0, 1.0), grit = crust;
+        // Antimony and arsenic: a burnt orange crust on the shelf, thinning to grey silica as it goes down.
+        vec3 bed = mix(vec3(0.56, 0.2, 0.045), vec3(0.34, 0.1, 0.022), smoothstep(0.42, 0.62, mott)); bed = mix(bed, vec3(0.72, 0.47, 0.2), smoothstep(0.52, 0.72, crust) * 0.55);
+        bed = mix(vec3(0.2, 0.1, 0.045), bed, smoothstep(-0.02, 0.1, d + (grit - 0.5) * 0.08)); bed = mix(bed, mix(vec3(0.3, 0.29, 0.19), vec3(0.42, 0.47, 0.44), vL.z), smoothstep(mix(0.3, 0.1, vL.z), mix(1.0, 0.45, vL.z), d + (mott - 0.5) * 0.5)); bed *= (0.5 + 1.0 * crust) * (0.55 + 0.45 * up.y);
+        vec3 murk = mix(vec3(0.095, 0.175, 0.125), vec3(0.035, 0.24, 0.27), vL.z), take = mix(vec3(1.25, 0.62, 0.95), vec3(1.5, 0.42, 0.36), vL.z);
         // Champagne: threads of gas that rise and burst.
         vec2 cell = vW.xz * 2.6, id = floor(cell); float h = skyHash(id), age = fract(uTime * (0.35 + 0.5 * h) + h * 9.0), rad = length(fract(cell) - 0.5 - 0.25 * vec2(sin(h * 40.0), cos(h * 60.0)));
         float ring = smoothstep(0.05, 0.0, abs(rad - age * 0.24)) * (1.0 - age) * step(0.62, h) * smoothstep(0.25, 0.9, d) / (1.0 + dist * 0.06);
-        float calm = 1.0 / (1.0 + dist * 0.05); vec3 N = normalize(vec3(r.x * 0.16 * calm, 1.0, r.y * 0.16 * calm)), R = reflect(-V, N), diff, spec; rig(vW, vec3(0.0, 1.0, 0.0), V, 200.0, diff, spec);
-        float fr = 0.03 + 0.97 * pow(1.0 - max(dot(N, V), 0.0), 3.6);
-        // Light goes into the water and comes back with the colour of the bed. Ripples gather it into moving threads, seen where the bent ray meets the bed.
-        float net = smoothstep(0.03, 0.25, d) * exp(-d * 0.35) / (1.0 + dist * dist * 0.0006); if (net > 0.02) net *= caustic((vW.xz - V.xz / max(V.y, 0.25) * d * 0.55 + r * 0.25) * 0.42, uTime * 0.55); else net = 0.0;
-        vec3 col = bed * (day * 0.62 + sunLight() * net * 0.35 + diff * (0.45 + 1.2 * net)) + diff * net * 0.11 + mirrored(vW, R, r * vec2(0.02, 0.05) * calm, 0.6) * fr + spec * 0.6;
-        col += ring * (day * 0.35 + diff * 0.12);
+        vec3 N = normalize(vec3(r.x * 0.16 * near, 1.0, r.y * 0.16 * near)), R = reflect(-V, N), diff, spec; rig(vW, vec3(0.0, 1.0, 0.0), V, 200.0, diff, spec);
+        float fr = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0), net = smoothstep(0.03, 0.25, d) * exp(-d * 0.35) / (1.0 + dist * dist * 0.0006);
+        if (net > 0.02) net *= caustic(at * 0.42, uTime * 0.55); else net = 0.0;
+        vec3 direct = sun * max(S.y, 0.0) * 0.3183, lightIn = uSkyLight * 0.5 + direct + diff * 0.42, onBed = uSkyLight * 0.5 + direct * (0.72 + 1.5 * net) + diff * (0.42 + 1.2 * net);
+        vec3 col = poolColour(d, bed, murk, take, max(V.y, 0.05), lightIn, onBed) * (1.0 - fr) + diff * net * 0.08 + mirrored(vW, R, r * vec2(0.02, 0.05) * near, 0.6) * fr + spec * 0.6 + sun * glitter(N, V, S, 0.0016) * 0.4;
+        col += ring * (uSkyLight * 0.35 + direct * 0.4 + diff * 0.12);
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
@@ -255,6 +246,8 @@ export interface Springs {
   sea(x: number, z: number): number;
   seaLevel: number;
   trees: { x: number; y: number; z: number; size: number }[];
+  /** The same bush in real leaves, shown as soon as they have loaded. */
+  plants?: Plant[];
   steam: [number, number, number, number][];
   leaves: Leaf[];
   /** Which leaves light their surroundings, from where, and how strongly. */
@@ -307,16 +300,19 @@ function treeShape() {
 export function springs(shared: Uniforms, w: Springs): VenueScene {
   const u: Uniforms = { ...shared, uLeaf: { value: w.leaves.map(() => new THREE.Vector4()) }, uTip: { value: w.leaves.map(() => new THREE.Vector3()) }, uWave: { value: new THREE.Vector4() } };
   while (u.uLeaf.value.length < 16) { u.uLeaf.value.push(new THREE.Vector4()); u.uTip.value.push(new THREE.Vector3()); }
+  shared = { ...shared, uScans: { value: scans } }; void loadScans();
   const root = new THREE.Group(), ground = groundMaterial(shared), add = (g: THREE.BufferGeometry, m: THREE.Material, order: number) => { const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = order; root.add(x); };
   const f = w.fine.box, c = w.wide.cell;
   add(landMesh(w, f, w.fine.cell, 0), ground, 6); add(landMesh(w, w.wide.box, c, 0.12, f), ground, 7); add(waterMesh(w), waterMaterial(shared), 8);
   const wood = new THREE.InstancedMesh(treeShape(), ground, w.trees.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0);
   w.trees.forEach((t, i) => wood.setMatrixAt(i, m.compose(new THREE.Vector3(t.x, t.y, t.z), q.setFromAxisAngle(Y, i * 1.7), new THREE.Vector3(t.size, t.size * (0.85 + 0.4 * hash(i, 6)), t.size))));
   wood.frustumCulled = false; wood.renderOrder = 6; root.add(wood, ...leafMeshes(u, w.leaves), steam(shared, w.steam));
+  let bush: Grove | undefined; if (w.plants) void loadPlants().then((ok) => { if (!ok) return; bush = grove(shared, COMMON, w.plants!); root.add(bush.root); wood.visible = false; });
   const lamps: Lamp[] = w.lights.map((l) => ({ x: l.at[0], y: l.at[1], z: l.at[2], radius: l.radius, r: 0, g: 0, b: 0 })), level = w.leaves.map(() => 0.6);
   return {
     root, plan: w, lamps, low: [...root.children.slice(0, 3), root.children[root.children.length - 1]],
     update(x) {
+      if (x.eye) bush?.update(x.eye);
       const pal = AMBIENCES[x.ambience].colors.map((h) => hexToLinear(h)), held = x.voices.filter((v) => v.env > 0.01).slice(-4);
       w.leaves.forEach((l, i) => {
         // Each key lights the flower in its own order: across, from the heart outwards, every other leaf, or all at once.

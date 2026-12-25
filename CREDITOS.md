@@ -14,6 +14,8 @@
 | Corpos das pessoas (`src/assets/people/*.bin`) | Dois corpos realistas do pacote [Human Base Meshes 1.4.1](https://www.blender.org/download/demo-files/#assets) do Blender Studio, de Dan Ulrich, reduzidos e com esqueleto próprio | CC0 |
 | Roupa, cabelo, caras pintadas e acessórios | Modelados e vestidos por simulação de tecido com os scripts em `tools/people/`, no Blender; paletas e combinações em `src/core/wardrobe.ts` | Próprio, MIT |
 | Blender 5.3 (só para gerar os modelos) | https://www.blender.org | GPL-3.0; não entra na app |
+| Árvores e arbustos (`src/assets/plants/*.bin`) | Island Tree 01 e 02 e Searsia Lucida, do [Poly Haven](https://polyhaven.com), reduzidos a listas de folhas e troncos leves com `tools/plants/pack.py` | CC0 |
+| Crosta e rocha (`src/assets/scans/*.webp`) | Coast Land Rocks 01 e Rock Face 03, do [Poly Haven](https://polyhaven.com), reduzidos com `tools/plants/surfaces.py` | CC0 |
 | Referências de pessoas | Antigravity e ImageGen, apenas para orientar a modelação, fora do jogo | Uso interno |
 | Imagens de conceito | Geradas com o Gemini 4 Neon para orientar o estilo; não entram na app | Uso interno |
 | Fotografias da Champagne Pool, Waiotapu | Wikimedia Commons (CC0, CC BY e CC BY-SA), vistas só para acertar cores e formas; não entram na app nem no repositório | Dos respetivos autores |

@@ -8,6 +8,7 @@ import { clamp, hash } from '../core/math';
 import type { RGB, Vec3 } from '../core/types';
 import type { Obstacle } from '../explore/walk';
 import { FINISH } from '../render/builder';
+import type { Plant } from '../render/plants';
 import { outline, springs, type Leaf, type Look, type Springs, type VenueScene } from '../render/springs';
 import { DOORS } from './doors';
 import { fence } from './grounds';
@@ -52,7 +53,7 @@ const sea = (x: number, z: number) => {
 /** Bush on the left, and more behind the audience. */
 const wild = (x: number, z: number) => max(-x - 37 + 7 * fbm(x * 0.06, z * 0.06, 8), z - 60 + 6 * fbm(x * 0.05, z * 0.05, 9) - max(0, 9 - abs(x)) * 2.5, (x * 0.6 + z * 0.8) - 55 - max(0, 20 - x) * 0.4);
 
-const CREAM: RGB = [0.74, 0.6, 0.42], OCHRE: RGB = [0.5, 0.27, 0.08], RUST: RGB = [0.42, 0.13, 0.03], SINTER: RGB = [0.5, 0.44, 0.36], MOSS: RGB = [0.27, 0.27, 0.09], EARTH: RGB = [0.24, 0.18, 0.13], ROCK: RGB = [0.085, 0.07, 0.06];
+const CREAM: RGB = [0.47, 0.42, 0.34], OCHRE: RGB = [0.5, 0.27, 0.08], RUST: RGB = [0.42, 0.13, 0.03], SINTER: RGB = [0.36, 0.32, 0.26], MOSS: RGB = [0.27, 0.27, 0.09], EARTH: RGB = [0.19, 0.145, 0.1], ROCK: RGB = [0.085, 0.07, 0.06];
 const memo = new Map<number, Look>();
 function ground(x: number, z: number): Look {
   const key = Math.round((x + 500) * 32) * 65536 + Math.round((z + 500) * 32), hit = memo.get(key);
@@ -76,7 +77,7 @@ function ground(x: number, z: number): Look {
         if (y > top) { top = y; const drip = noise(a * p.c[0][2] * 1.7, y * 0.7, 16); tc = mixc(mixc(CREAM, OCHRE, smooth(0.35, 0.8, drip) * smooth(0, 0.3, t2) * 0.8), RUST, 0.45 * smooth(0.6, 0.9, drip) * smooth(0.2, 0.9, t2)); tw = 0.25 + 0.5 * smooth(0.02, 0.2, t2); }
       }
     }
-    if (own && top < own.y + 0.02) { const q = -own.d, d = 0.16 * smooth(0, 0.3, q) + 0.2 * smooth(0.2, 1.3 * own.k, q) + own.deep * smooth(0.75 * own.k, 5 * own.k, q); top = max(top, own.y + 0.13 - d); tc = q < 0.25 ? CREAM : OCHRE; tw = 0.3; }
+    if (own && top < own.y + 0.02) { const q = -own.d, d = 0.16 * smooth(0, 0.3, q) + 0.2 * smooth(0.2, 1.3 * own.k, q) + own.deep * smooth(0.75 * own.k, 5 * own.k, q); top = max(top, own.y + 0.13 - d); tc = mixc(RUST, OCHRE, smooth(0, 0.4, q)); tw = 0.3; }
     h = top; c = tc; wet = tw;
   }
   if (off > -9) {
@@ -92,7 +93,7 @@ function ground(x: number, z: number): Look {
 function spring(x: number, z: number) {
   if (hypot(x - SX, z - SZ) > RING) return null;
   const wob = wobble(x, z); let best: Pool | null = null;
-  for (const p of POOLS) if (lip(p, x, z, wob) < 0.35 && (!best || p.y > best.y) && ground(x, z).h < p.y + 0.16) best = p;
+  for (const p of POOLS) if (lip(p, x, z, wob) < 0.12 && (!best || p.y > best.y) && ground(x, z).h < p.y + 0.16) best = p;
   return best && { y: best.y, blue: best.blue };
 }
 
@@ -159,9 +160,31 @@ const vapour = () => {
   }
   return out;
 };
+/** The same places, planted: coastal trees with bent trunks near the edge, taller ones up the slope, and shrubs wherever light reaches. */
+let planting: Plant[] | null = null;
+const planted = (): Plant[] => planting ??= (() => {
+  const out: Plant[] = trees().map((t, i) => { const low = t.size < 2, b = wild(t.x, t.z); return { kind: low ? 'bush' : b < 12 && hash(i, 71) < 0.7 ? 'coast' : 'canopy', x: t.x, y: ground(t.x, t.z).h - (low ? 0.12 : 0.085 * t.size), z: t.z, tall: low ? 1.1 + 1.3 * hash(i, 72) : (b < 12 ? 1.15 : 1.5) * t.size, turn: hash(i, 73) * 6.283, tint: hash(i, 74) }; });
+  // Young growth and ferns of leaf along the edge and between the trunks.
+  for (let i = 0, n = 0; i < 16000 && n < 1300; i++) {
+    const x = -84 + 170 * hash(i, 81), z = -60 + 160 * hash(i, 82), b = wild(x, z);
+    if (b < 0.2 || b > 24 || sea(x, z) > -3 || hash(i, 83) > 1.15 * fbm(x * 0.2, z * 0.2, 84)) continue;
+    n++; out.push({ kind: 'bush', x, y: ground(x, z).h - 0.1, z, tall: 0.3 + 0.8 * hash(i, 85) ** 3, turn: hash(i, 86) * 6.283, tint: hash(i, 87) });
+  }
+  return out;
+})();
+/** How much of the sun and sky reaches the ground under the crowns, and the leaves that lie there. */
+const shadeAt = (() => {
+  const cells = new Map<number, Plant[]>(), key = (x: number, z: number) => Math.floor((x + 400) / 8) * 1000 + Math.floor((z + 400) / 8);
+  return (x: number, z: number) => {
+    if (!cells.size) for (const p of planted()) if (p.tall > 2) for (let a = -8; a <= 8; a += 8) for (let b = -8; b <= 8; b += 8) { const k = key(p.x + a, p.z + b), l = cells.get(k) ?? []; if (!l.includes(p)) l.push(p); cells.set(k, l); }
+    let open = 1; for (const p of cells.get(key(x, z)) ?? []) { const r = p.tall * (p.kind === 'coast' ? 0.78 : 0.62), d = hypot(x - p.x, z - p.z) / r; if (d < 1.25) open *= 1 - 0.62 * (1 - smooth(0.55, 1.25, d)); }
+    return open;
+  };
+})();
+const shaded = (x: number, z: number): Look => { const g = ground(x, z); if (wild(x, z) < -6) return g; const open = shadeAt(x, z), k = smooth(-1, 3, wild(x, z)); return { ...g, open: (g.open ?? 1) * open, c: mixc(g.c, [0.04, 0.027, 0.015], k * (0.62 + 0.33 * (1 - open))) }; };
 let place: VenueScene | null = null;
 const scene: Venue['scene'] = (shared) => (place ??= { kept: true, ...springs(shared, {
-  ground, spring, sea, seaLevel: -1.5, fine: { box: [-30, -31, 30, 23], cell: 0.25 }, wide: { box: [-150, -99, 102, 117], cell: 1.5 }, trees: trees(), steam: vapour(), leaves: LEAVES,
+  ground: shaded, spring, sea, seaLevel: -1.5, fine: { box: [-30, -31, 30, 23], cell: 0.25 }, wide: { box: [-150, -99, 102, 117], cell: 1.5 }, trees: trees(), plants: planted(), steam: vapour(), leaves: LEAVES,
   lights: [...PETALS.map((_, k) => { const p = petal(k, 0.6, 0, 2.4); return { leaf: k, at: [p.x, p.y, p.z] as Vec3, power: 62, radius: 3 }; }), { leaf: LEAVES.length - 1, at: [0, DECK + 2.4, -6.9], power: 5, radius: 0.8 }],
 }) });
 
