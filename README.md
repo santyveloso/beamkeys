@@ -4,9 +4,7 @@
 
 ![Venues being played; the keys held are shown in the corner](docs/beamkeys.gif)
 
-[Watch the one-minute film (with music)](https://github.com/santyveloso/beamkeys/raw/main/docs/beamkeys.mp4) · [Manual](docs/MANUAL.md) · [Venues](docs/VENUES.md) · [Updates](CHANGELOG.md) · [How it works](docs/ARCHITECTURE.md) · [Case study](CASE-STUDY.md)
-
-**Latest version: 0.9.0, The Dam.** A stage under twelve falls of 150 metres, faster loading and a smoother editor. [See what is new](CHANGELOG.md).
+[Watch the one-minute film (with music)](https://github.com/santyveloso/beamkeys/raw/main/docs/beamkeys.mp4) · [Manual](docs/MANUAL.md) · [Venues](docs/VENUES.md) · [What changed](CHANGELOG.md) · [How it works](docs/ARCHITECTURE.md) · [Case study](CASE-STUDY.md)
 
 ## What you can do
 
@@ -73,7 +71,7 @@ TypeScript, three.js on WebGL2 with hand-written GLSL, and React for the interfa
 
 ## Measured performance
 
-Measured at version 0.3. Apple M5 (8 GPU cores), 16 GB, Chrome, 2560×1440, high quality, six keys held, on a 120 Hz screen, on a Mac in normal use:
+Measured on 23 December 2026. Apple M5 (8 GPU cores), 16 GB, Chrome, 2560×1440, high quality, six keys held, on a 120 Hz screen, on a Mac in normal use:
 
 | Venue | Average FPS | Median frame | Worst frame |
 |---|---|---|---|

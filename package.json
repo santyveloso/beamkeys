@@ -1,7 +1,7 @@
 {
   "name": "beamkeys",
   "private": true,
-  "version": "0.9.0",
+  "version": "0.1.0",
   "type": "module",
   "description": "A 3D concert light show you play on your computer keyboard.",
   "license": "MIT",

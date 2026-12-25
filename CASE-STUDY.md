@@ -52,7 +52,7 @@ Two venues hang real stage fabric over the crowd: twenty 45-metre ribbons in one
 
 ## Results
 
-These are the numbers of version 0.3, the first public one. [Updates](CHANGELOG.md) lists what came after.
+These numbers are from 23 December 2026. [What changed](CHANGELOG.md) lists what came after.
 
 - 70 to 119 FPS on average across the 14 playable venues, at 2560×1440 with six keys held, on a fanless M5 laptop. A steady 120 was not reached, and 60 without drops is only shown for 15-second runs, not long sessions.
 
@@ -61,7 +61,7 @@ These are the numbers of version 0.3, the first public one. [Updates](CHANGELOG.
 
 ## What I would do next
 
-- Give the people more faces. They were simple figures in 0.3 and got real bodies and clothes in 0.7, but share two faces.
+- Give the people more faces. They have real bodies and clothes now, but share two faces.
 - Performance was measured on one machine only.
 - Shards and some LED lines still shimmer at a distance.
 

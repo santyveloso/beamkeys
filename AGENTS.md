@@ -71,13 +71,10 @@ All test tools use an invisible, muted Chrome (`tools/browser.mjs`). Suites that
 - Run heavy tests with `nice -n 10`. Every browser tool waits for its turn in one queue shared by all copies (`tools/turn.mjs`): two suites at a time, measurements alone. A long wait is normal, so run them in the background and never start a second one to get ahead. `BEAMKEYS_NOW=1` skips the queue.
 - Commit locally when a piece of work is finished and checked. **Never push, deploy or publish without the owner's explicit "go".** The repository is public: no personal data, keys or private notes in commits.
 
-## Versions
+## Keeping the public pages up to date
 
-`CHANGELOG.md` is the list of updates, written for players and in English.
-
-- A change a player would notice adds one line there in the same commit, under `## Unreleased` at the top (create it if missing), in **New**, **Better** or **Fixed**. Say what the player gets, not which file changed. Internal work goes under **Behind the scenes**, only if it is big.
+- `CHANGELOG.md` is a plain list of the big changes by date, in English, for people who do not read code. A change a player would notice adds one line under that day, in the same commit, in **New**, **Better** or **Fixed**. No version numbers, update names, tags or GitHub releases: the owner does not want them for this project yet.
 - **Never say in public text what is hidden in the world, where, or how to find it.** The number is fine.
-- When enough has piled up, the owner decides to release: give `Unreleased` a number, a name and a date; change `version` in `package.json` and `package-lock.json` and the *Latest version* line in `README.md`; commit; then, with the owner's "go", push, tag that commit `vX.Y.Z` and publish that section with `gh release create`.
 - A new venue also gets a picture in `docs/venues/` (800×450, from `shots.mjs`) and a row in `docs/VENUES.md`. New controls go in `docs/MANUAL.md`.
 
 ## Traps
@@ -93,4 +90,4 @@ All test tools use an invisible, muted Chrome (`tools/browser.mjs`). Suites that
 
 ## Other documents
 
-`README.md` (public front page), `CHANGELOG.md` (updates), `docs/MANUAL.md` (for players), `docs/VENUES.md`, `docs/ARCHITECTURE.md` (how it works), `CASE-STUDY.md` (technical story), `DESEMPENHO.md` (performance measurements), `MUNDO.md` (design rules of the world), `CREDITOS.md` (licences). `prototipos/`, `comparacoes/` and `referencias/` are history: nothing there is used by the app.
+`README.md` (public front page), `CHANGELOG.md` (what changed), `docs/MANUAL.md` (for players), `docs/VENUES.md`, `docs/ARCHITECTURE.md` (how it works), `CASE-STUDY.md` (technical story), `DESEMPENHO.md` (performance measurements), `MUNDO.md` (design rules of the world), `CREDITOS.md` (licences). `prototipos/`, `comparacoes/` and `referencias/` are history: nothing there is used by the app.
