@@ -1,14 +1,14 @@
 // What the small things of the world cost while nothing happens: the same frame with and without them, in turns. Usage: node tools/perf-secrets.mjs [stages]
 import { createServer } from 'vite';
-import { UNCAPPED, launch } from './browser.mjs';
+import { UNCAPPED, arrive, launch } from './browser.mjs';
 const PORT = Number(process.env.PORT ?? 5185), server = await createServer({ cacheDir: process.cwd() + '/.tmp/vite-secrets', server: { port: PORT, host: '127.0.0.1', hmr: false, strictPort: true }, logLevel: 'error' }); await server.listen();
 const browser = await launch(UNCAPPED);
 try {
   const page = await browser.newPage(); await page.setViewport({ width: 1280, height: 720 }); await page.goto(`http://127.0.0.1:${PORT}/?test`); await page.waitForFunction('window.beamkeysTest?.ctl', { timeout: 60000 });
   await page.evaluate(() => { const { ctl } = window.beamkeysTest; ctl.stopOpening(); cancelAnimationFrame(ctl.raf); ctl.explore(); });
-  const ids = process.argv.slice(2).length ? process.argv.slice(2) : ['festival', 'lagoon', 'champagne', 'dunes', 'eightball', 'wicker', 'paperbark', 'salt', 'street', 'cafe', 'club', 'arena', 'loops', 'lattice', 'monolith', 'cellar', 'well', 'warehouse', 'shards', 'helix', 'wave'];
+  const ids = process.argv.slice(2).length ? process.argv.slice(2) : ['festival', 'bando', 'lagoon', 'champagne', 'dunes', 'eightball', 'wicker', 'paperbark', 'salt', 'street', 'cafe', 'club', 'arena', 'loops', 'lattice', 'monolith', 'cellar', 'well', 'warehouse', 'shards', 'helix', 'wave'];
   for (const id of ids) {
-    await page.evaluate((id) => { const { ctl } = window.beamkeysTest; if (ctl.show.doc.stage.id !== id) ctl.visit(id); }, id); await new Promise((r) => setTimeout(r, 700));
+    await arrive(page, id, true);
     console.log(id.padEnd(10), await page.evaluate(async () => {
       const { ctl } = window.beamkeysTest, show = ctl.show, s = show.secrets, gl = show.engine.renderer.getContext(), px = new Uint8Array(4); cancelAnimationFrame(ctl.raf); await s.ready;
       const frame = () => { const t = performance.now(); show.frame(1 / 60); const c = performance.now() - t; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return [performance.now() - t, c]; };

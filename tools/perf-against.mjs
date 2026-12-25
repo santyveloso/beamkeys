@@ -1,9 +1,9 @@
 // This copy against another one: the same frames of the same places, a few of one and a few of the other, in turns. Usage: node tools/perf-against.mjs <other checkout> [places] [--walk]
 import { createServer } from 'vite';
-import { UNCAPPED, launch } from './browser.mjs';
+import { UNCAPPED, arrive, launch } from './browser.mjs';
 const [other, ...rest] = process.argv.slice(2), walk = rest.includes('--walk'), ids = rest.filter((x) => !x.startsWith('--')), roots = [process.cwd(), other], servers = [], pages = [];
 for (const [i, root] of roots.entries()) { const s = await createServer({ root, configFile: `${root}/vite.config.ts`, cacheDir: `${process.cwd()}/.tmp/vite-against-${i}`, server: { port: 5181 + i, host: '127.0.0.1', hmr: false, strictPort: true }, logLevel: 'error' }); await s.listen(); servers.push(s); }
-const browser = await launch(UNCAPPED), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const browser = await launch(UNCAPPED);
 try {
   for (const i of [0, 1]) {
     const p = await (await browser.createBrowserContext()).newPage(); await p.setViewport({ width: 1280, height: 720 }); await p.goto(`http://127.0.0.1:${5181 + i}/?test`); await p.waitForFunction('window.beamkeysTest?.ctl', { timeout: 60000 });
@@ -12,7 +12,7 @@ try {
   }
   const all = ids.length ? ids : await pages[0].evaluate(async () => (await import('/src/stages/index.ts')).STAGE_IDS);
   for (const id of all) {
-    for (const p of pages) { await p.evaluate((id, walk) => { const { ctl } = window.beamkeysTest; if (walk) ctl.explore(); if (ctl.show.doc.stage.id !== id) ctl.visit(id); }, id, walk); await wait(700); }
+    for (const p of pages) await arrive(p, id, walk);
     const go = (p, n, warm) => p.evaluate((n, warm) => {
       const { ctl } = window.beamkeysTest, { show } = ctl, gl = show.engine.renderer.getContext(), px = new Uint8Array(4), out = []; cancelAnimationFrame(ctl.raf);
       for (let i = -warm; i < n; i++) { const t = performance.now(); show.frame(1 / 60); const c = performance.now() - t; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i >= 0) out.push([performance.now() - t, c]); } return out;
