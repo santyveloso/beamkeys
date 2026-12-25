@@ -4,95 +4,105 @@
 
 ![Venues being played; the keys held are shown in the corner](docs/beamkeys.gif)
 
-[Watch the one-minute film (with music)](https://github.com/santyveloso/beamkeys/raw/main/docs/beamkeys.mp4) · [Case study](CASE-STUDY.md)
+[Watch the one-minute film (with music)](https://github.com/santyveloso/beamkeys/raw/main/docs/beamkeys.mp4) · [Manual](docs/MANUAL.md) · [Venues](docs/VENUES.md) · [Updates](CHANGELOG.md) · [How it works](docs/ARCHITECTURE.md) · [Case study](CASE-STUDY.md)
 
-- **26 letter keys and a space bar.** Movements (tornado, wave, fan…), rhythm (strobe, chase, pulse…) and effects (lasers, flames, CO₂…). They mix the way a synth mixes voices.
-- **21 venues to play and a city to walk through.** The map on M is a live 3D valley with every real stage in miniature: your keys play them all at once, and a click dives into one. A VIP pass hidden in the city opens the stairs to every stage, and doors on the street lead to a festival, a café with a techno cellar, a canyon with a stage of woven cane, a stage under simulated cloth and others.
-- **One day for the whole world.** Twelve minutes from one sunset to the next, with a long night and a short noon. Every open-air place has its own dawn, day and dusk, the map follows the same clock, and the Escape menu can stop it at the hour you like.
-- **Everything is editable.** Click a key to change what it plays. Move, add, mirror or delete any light. Export the show as one file.
-- **Record, loop, play over it.** Takes are stored in beats, so they survive a tempo change.
-- **Silent until you ask.** No audio context exists before you click *Sound on*. A flash limiter keeps strobes to three flashes per second.
+**Latest version: 0.9.0, The Dam.** A stage under twelve falls of 150 metres, faster loading and a smoother editor. [See what is new](CHANGELOG.md).
+
+## What you can do
+
+- **Play it like an instrument.** 26 letter keys and a space bar cover movement (tornado, wave, fan…), rhythm (strobe, chase, pulse…) and effects (lasers, flames, CO₂…). They mix the way a synth mixes voices.
+- **Record, loop, play over it.** Loops are stored in beats, so they survive a tempo change.
+- **Change everything.** Choose what each key plays. Move, add, mirror or delete any light. Export the show as one file.
+- **Walk around.** A city street leads to 21 venues, from a techno cellar under a café to a stage at the foot of a dam.
+- **See the whole world at once.** The map shows every stage in miniature, and your keys play them all together.
+- **Watch the day go by.** Twelve minutes from one sunset to the next, or stop the clock at the hour you like.
+- **Play safely and quietly.** A limiter keeps flashes to three per second, and nothing makes a sound until you turn it on.
+
+![The map: every stage in miniature](docs/images/map.jpg)
+
+## Venues
+
+| | | |
+|---|---|---|
+| ![Champagne Pool](docs/venues/champagne.jpg)<br>**Champagne Pool** | ![The Dam](docs/venues/dam.jpg)<br>**The Dam** | ![8 Ball](docs/venues/eightball.jpg)<br>**8 Ball** |
+| ![Wicker](docs/venues/wicker.jpg)<br>**Wicker** | ![Pier 9](docs/venues/warehouse.jpg)<br>**Pier 9** | ![Pink Lagoon](docs/venues/lagoon.jpg)<br>**Pink Lagoon** |
+
+[See all 21, and how to walk to each one](docs/VENUES.md).
 
 ## Run it
 
-Needs Node 20.19+ (or 22.12+) and a recent Chrome.
+You need [Node](https://nodejs.org) 20.19+ or 22.12+ and a recent Chrome.
 
 ```bash
+git clone https://github.com/santyveloso/beamkeys.git
+cd beamkeys
 npm install
 npm start
 ```
 
-This builds the static site and opens it. It works offline and has no backend. A silent 20-second show starts by itself; press any key to take over.
+This builds the game and opens it in your browser. It has no server or account, and your shows stay on your computer. A silent 20-second show starts by itself; press any key to take over.
 
-| | |
+## Controls
+
+![The desk](docs/images/play.jpg)
+
+| Key | Action |
 |---|---|
-| `Q`–`P` | movements |
-| `A`–`L` | light and rhythm |
-| `Z`–`M` | lasers, fire, CO₂, sparks, confetti, fireworks |
-| `1`–`0` | colour ambience |
-| `Space` | the drop |
-| `Tab` | edit mode |
+| `Q` to `P` | Movement |
+| `A` to `L` | Light and rhythm |
+| `Z` to `M` | Lasers, fire, CO₂, sparks, confetti, fireworks |
+| `1` to `0` | Colours |
+| `Space` | The drop |
+| `Shift` + a key | Keep it on |
+| `Enter` | Start and close a loop |
+| `Tab` | Edit |
+| `Esc` | Menu |
+
+Walking, editing, loops and settings are in the [manual](docs/MANUAL.md).
 
 ## How it works
 
-```mermaid
-flowchart LR
-  K[Keyboard, loops, opening demo] --> V[VoiceBank<br/>attack and release per key]
-  C[Clock in beats] --> V
-  V --> M[Mixer<br/>adds movements, picks colours,<br/>limits flashes and motor speed]
-  M --> L[LightField<br/>lights in a texture + 3D grid]
-  M --> W[Winches and cloth simulation]
-  L --> S[Lit surfaces and crowd]
-  L --> B[Volumetric beams<br/>half resolution]
-  W --> S
-  S --> P[Bloom, exposure, AgX]
-  B --> P
-  U[React + Zustand UI] -. edits the show document .-> M
-```
+TypeScript, three.js on WebGL2 with hand-written GLSL, and React for the interface only. There is no backend. The interesting parts:
 
-React draws the interface and never runs per frame. The show runs in plain TypeScript ([`src/show.ts`](src/show.ts)), and everything in [`src/core`](src/core) is free of rendering code, so it is tested without a browser.
+- **Beams are solved, not sampled.** A formula gives the light along each ray, so thin beams have no noise.
+- **Up to 254 lamps light everything:** the stage, the smoke, the cloth and the crowd.
+- **Cloth is really simulated,** with up to 9,618 points moved by wind, gravity and winches.
+- **Stages, textures and even the film are generated by code.**
 
-## Technical decisions
-
-- **WebGL2 with hand-written GLSL, not WebGPU.** A prototype drew the same 128 beams at 2560×1440 on an M5 with each option: 6.8 ms with GLSL, 7.1 ms with WebGL2 through TSL, 7.0 ms with WebGPU. GPU cost was the same, GLSL used about half the CPU and runs in more browsers.
-- **Beams are solved, not sampled.** Light along a ray through a cone has a closed-form integral, so there is no ray-marching noise in a 2° beam ([`beams.ts`](src/render/beams.ts)).
-- **One light list for everything.** Up to 254 spotlights live in a texture. A 48×48×8 grid tells each pixel which ones can reach it ([`lightField.ts`](src/render/lightField.ts)).
-- **Cloth is simulated coarsely and drawn finely.** The CPU moves up to 9,618 points; the vertex shader rounds them off and adds the pleats ([`cloth.ts`](src/core/cloth.ts), [`fabric.ts`](src/render/fabric.ts)).
-- **The film is code too.** [`film-shots.mjs`](tools/film-shots.mjs) lists every camera path and key press in beats, the engine renders it frame by frame with motion blur, and [`score.mjs`](tools/score.mjs) synthesises the music from the same list.
-- **Stages, textures and screen visuals are generated by code.** The people are the exception: scripts in [`tools/people`](tools/people) dress two CC0 bodies in Blender, with simulated cloth, and pack them into about 5 MB that loads after the stage. The font and 30 compressed sound clips ship with the project. Audio loads on demand after you turn sound on.
+[How it works](docs/ARCHITECTURE.md) has the diagram, the folders and the decisions. The [case study](CASE-STUDY.md) tells the story of the hardest problems.
 
 ## Measured performance
 
-Apple M5 (8 GPU cores), 16 GB, Chrome, 2560×1440, high quality, six keys held, on a 120 Hz screen, on a Mac in normal use:
+Measured at version 0.3. Apple M5 (8 GPU cores), 16 GB, Chrome, 2560×1440, high quality, six keys held, on a 120 Hz screen, on a Mac in normal use:
 
 | Venue | Average FPS | Median frame | Worst frame |
 |---|---|---|---|
 | Club | 119 | 8.3 ms | 16.9 ms |
 | Festival | 94 | 8.4 ms | 18.6 ms |
 | 8 Ball (9,618 cloth points) | 77 | 16.6 ms | 24.9 ms |
-| Monolith (slowest) | 70 | 16.6 ms | 24.9 ms |
+| Pendulum (slowest) | 70 | 16.6 ms | 24.9 ms |
 | Helix | 104 | 8.3 ms | 18.3 ms |
 
-In this run, on a 120 Hz display, the 14 venues that existed then averaged 70 to 119 FPS. A steady 120 was not reached. After a later round of optimisation, every venue has a 15-second run at 60 FPS or more with at most one late frame. Longer sessions are not measured yet, and other apps using the GPU can still cause drops. Every run is in [`DESEMPENHO.md`](DESEMPENHO.md) (in Portuguese). The laptop has no fan, so results move with heat: the same venue gave 108 and 70 in two runs.
+In this run, on a 120 Hz display, the 14 venues that existed then averaged 70 to 119 FPS. A steady 120 was not reached. After a later round of optimisation, each of those 14 has a 15-second run at 60 FPS or more with at most one late frame. Longer sessions are not measured yet, and other apps using the GPU can still cause drops. The laptop has no fan, so results move with heat: the same venue gave 108 and 70 in two runs.
 
 Method, older results and what each optimisation gained: [`DESEMPENHO.md`](DESEMPENHO.md) (Portuguese).
 
 ## Tests
 
 ```bash
-npm test
-node tools/e2e.mjs
-node tools/e2e-venues.mjs
+npm run check   # types and unit tests
+npm run e2e     # six suites in a real browser, muted and invisible
 ```
 
-Unit tests cover sound, mixing, key handling, recording, the flash limiter, files, collisions, winches and cloth. Six browser scripts (`tools/e2e*.mjs`) play, edit, save, import (in all 21 venues) and walk through every door. They also check silence before opt-in, crossfades between venues, volume control and console errors.
+The browser suites need Google Chrome and ffmpeg. They play, edit, save and import in the venues, walk through the doors, and check that nothing makes sound before you ask.
 
 ## Known limits
 
 - Many keyboards cannot report every combination of six keys (ghosting). The app handles any number; the hardware may not.
 - It was tuned and measured on one machine. Chrome on macOS is the only browser tested.
+- The newest venues have no published frame rates yet.
 - People within four metres are full characters. Their faces do not move, and everybody shares one of two faces.
 
 ## Credits
 
-Built with AI coding tools (Claude Code for the code, Gemini for concept images, art direction and critique, including the music). Libraries, sources and licences are in [`CREDITOS.md`](CREDITOS.md).
+Built with AI coding tools: Claude Code for most of the code, OpenAI tools for the sound effects, and Gemini for concept images, art direction and critique, including the music. Libraries, sources and licences are in [`CREDITOS.md`](CREDITOS.md) (Portuguese).
