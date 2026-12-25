@@ -126,7 +126,7 @@ function waterMaterial(shared: Uniforms) {
         vec3 up = vec3(0.0, 1.0, 0.0), shell = scan(0, vec3(at.x, 0.0, at.y), up, 2.6, 1.0); float mott = n3(vec3(at.x, 0.2, at.y) * 0.21), crust = clamp(dot(shell, vec3(0.3, 0.55, 0.15)) * 0.36 + 0.14, 0.0, 1.0), grit = crust;
         // Antimony and arsenic: a burnt orange crust on the shelf, thinning to grey silica as it goes down.
         vec3 bed = mix(vec3(0.56, 0.2, 0.045), vec3(0.34, 0.1, 0.022), smoothstep(0.42, 0.62, mott)); bed = mix(bed, vec3(0.72, 0.47, 0.2), smoothstep(0.52, 0.72, crust) * 0.55);
-        bed = mix(vec3(0.7, 0.58, 0.42), bed, smoothstep(0.0, 0.07, d + (grit - 0.5) * 0.06)); bed = mix(bed, mix(vec3(0.3, 0.29, 0.19), vec3(0.42, 0.47, 0.44), vL.z), smoothstep(mix(0.3, 0.1, vL.z), mix(1.0, 0.45, vL.z), d + (mott - 0.5) * 0.5)); bed *= (0.5 + 1.0 * crust) * (0.55 + 0.45 * up.y);
+        bed = mix(vec3(0.2, 0.1, 0.045), bed, smoothstep(-0.02, 0.1, d + (grit - 0.5) * 0.08)); bed = mix(bed, mix(vec3(0.3, 0.29, 0.19), vec3(0.42, 0.47, 0.44), vL.z), smoothstep(mix(0.3, 0.1, vL.z), mix(1.0, 0.45, vL.z), d + (mott - 0.5) * 0.5)); bed *= (0.5 + 1.0 * crust) * (0.55 + 0.45 * up.y);
         vec3 murk = mix(vec3(0.095, 0.175, 0.125), vec3(0.035, 0.24, 0.27), vL.z), take = mix(vec3(1.25, 0.62, 0.95), vec3(1.5, 0.42, 0.36), vL.z);
         // Champagne: threads of gas that rise and burst.
         vec2 cell = vW.xz * 2.6, id = floor(cell); float h = skyHash(id), age = fract(uTime * (0.35 + 0.5 * h) + h * 9.0), rad = length(fract(cell) - 0.5 - 0.25 * vec2(sin(h * 40.0), cos(h * 60.0)));
