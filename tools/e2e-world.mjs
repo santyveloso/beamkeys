@@ -35,7 +35,7 @@ try {
   ok('arrows rotate without walking', await side() > 0.99 && Math.abs((await st()).z - p.z) < 0.01);
   await key('Escape'); await page.waitForSelector('.vip-pickup', { hidden: true, timeout: 5000 });
   ok('the card leaves but access stays', (await st()).pass && !!(await st()).hint && await page.evaluate(() => !window.beamkeysTest.ctl.walker.paused));
-  for (const [name, id, x, z, yaw, high] of [['Salt Lake', 'salt', 0, 1.5, 0, 0.8], ['Wicker', 'wicker', 0, 7, 0, 1.5], ['Festival', 'festival', 0, 7.5, 0, 2.2], ['Dunes', 'dunes', 8.6, -6.6, Math.PI / 2, 2.2], ['Pink Lagoon', 'lagoon', 0, 6.5, 0, 1.2], ['Murmuration', 'bando', 0, -72, 0, 3.2], ['The Dam', 'dam', 0, -27, 0, 4]]) {
+  for (const [name, id, x, z, yaw, high] of [['Salt Lake', 'salt', 0, 1.5, 0, 0.8], ['Wicker', 'wicker', 0, 7, 0, 1.5], ['Festival', 'festival', 0, 7.5, 0, 2.2], ['Dunes', 'dunes', 8.6, -6.6, Math.PI / 2, 2.2], ['Pink Lagoon', 'lagoon', 0, 6.5, 0, 1.2], ['Murmuration', 'bando', 0, -72, 0, 3.2], ['The Dam', 'dam', 1.25, -26, 0, 4]]) {
     await key('KeyM'); await page.waitForSelector('.map.ready'); await click(name); await wait(3000); await stand(x, z, yaw); await wait(200); await walk(2600); p = await st();
     ok(`${id}: up the stairs`, p.stage === id && p.y > high - 0.1, `${p.y.toFixed(2)} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`); await shot(`up-${id}`);
   }

@@ -27,7 +27,7 @@ function readLayer(v: unknown): Layer | null {
 function readItem(v: unknown, used: Set<string>): Item | null {
   const o = obj(v);
   if (!o || typeof o.kind !== 'string' || !KINDS.has(o.kind) || typeof o.id !== 'string' || used.has(o.id)) return null;
-  const p = vec(o.p, -200, 200), r = vec(o.r, -3600, 3600), s = vec(o.s, 0, 200);
+  const p = vec(o.p, -400, 400), r = vec(o.r, -3600, 3600), s = vec(o.s, 0, 200);
   if (!p || !r || !s) return null;
   used.add(o.id);
   const it: Item = { id: o.id, kind: o.kind as Item['kind'], p, r, s, group: typeof o.group === 'string' ? o.group : o.kind };
