@@ -228,7 +228,7 @@ void main() {
     }
     gl_FragColor = vec4(mOut, 1.0);
   #else
-  mediump vec3 albedo = vAlbedo * (vSurface.x > 2.0 ? 1.0 : masonry(vW, N)), G0 = N; mediump float crease = 1.0, damp = 0.0;
+  mediump vec3 albedo = vAlbedo * (vSurface.x > 2.0 ? 1.0 : masonry(vW, N)), G0 = N; mediump float crease = 1.0, damp = 0.0, thin = 0.0;
   mediump float rough = vSurface.x > 2.0 ? fract(vSurface.x) : vSurface.x, metal = vSurface.y;
   bool bakedRelief = (vSurface.x > 2.0 && vSurface.x <= 4.0) || vSurface.x > 5.0;
   #ifdef MIRROR
@@ -259,7 +259,34 @@ void main() {
     vec3 T = top ? vec3(1, 0, 0) : (abs(N.x) > 0.7 ? vec3(0, 0, 1) : vec3(1, 0, 0));
     vec3 B = top ? vec3(0, 0, 1) : vec3(0, 1, 0);
     vec2 p = top ? vW.xz : vec2(abs(N.x) > 0.7 ? vW.z : vW.x, vW.y);
-    if (vSurface.x > 13.0) {
+    if (vSurface.x > 14.0) {
+      metal = 0.0; mediump float near = 1.0 - smoothstep(9.0, 34.0, dist);
+      if (vSurface.x > 17.0) {
+        // Leaf: waxy above, and the sun shines through it.
+        mediump float v = texture(uNoise, vW * 1.7).r; albedo *= mix(vec3(0.75, 0.82, 0.7), vec3(1.25, 1.15, 0.85), v); thin = 0.45;
+      } else if (vSurface.x > 16.0) {
+        // Lime plaster by the sea: patches that faded, streaks under the rain, damp and bare stone near the ground. The pattern follows the wall, whichever way it faces.
+        T = top ? T : normalize(vec3(N.z, 0.0, -N.x)); p = top ? vW.xz : vec2(dot(vW, T), vW.y);
+        mediump vec4 pl = texture(uRelief, vec3(p * (1.0 / 1.7), 5.0)); mediump float m = texture(uNoise, vec3(p * 0.13, 0.2)).r, m2 = texture(uNoise, vec3(p * 0.55, 0.6)).r, fine = texture(uNoise, vec3(p * 2.6, 0.4)).g, run = texture(uNoise, vec3(p.x * 1.1, p.y * 0.07, 0.8)).r;
+        N = normalize(mix(N, normalize(N - T * (pl.r - 0.5) * 1.5 - B * (pl.g - 0.5) * 1.5), near));
+        mediump float grey = dot(albedo, vec3(0.3, 0.5, 0.2)), low = smoothstep(1.5, 0.2, p.y + (m2 - 0.5) * 2.4) * (top ? 0.0 : 1.0);
+        albedo = mix(albedo, vec3(grey) * vec3(1.12, 1.04, 0.92) + 0.05, smoothstep(0.42, 0.72, m2 * 0.6 + m * 0.4) * 0.38); albedo *= (0.8 + 0.4 * m) * (0.86 + 0.28 * fine);
+        albedo *= 1.0 - 0.34 * smoothstep(0.52, 0.72, run) * (top ? 0.0 : 1.0); albedo = mix(albedo, albedo * vec3(0.5, 0.5, 0.42), low * 0.75);
+        mediump float peel = m2 * 0.72 + m * 0.28 + 0.16 * (fine - 0.5) + 0.07 * low, off = smoothstep(0.655, 0.67, peel); albedo = mix(albedo, vec3(0.3, 0.255, 0.2) * (0.6 + 0.8 * fine), off * near * (top ? 0.0 : 1.0)); crease = 1.0 - 0.3 * smoothstep(0.63, 0.66, peel) * (1.0 - off) * near;
+      } else if (vSurface.x > 15.0) {
+        // Thin cloth: threads, soft creases, and whatever lights one side glows on the other.
+        T = top ? T : normalize(vec3(N.z, 0.0, -N.x)); p = top ? vW.xz : vec2(dot(vW, T), vW.y); mediump vec4 wv = texture(uRelief, vec3(p * 6.0, 9.0)); mediump float fold = texture(uNoise, vec3(p * vec2(0.5, 0.16), 0.3)).r, soil = texture(uNoise, vec3(p * 0.3, 0.7)).r;
+        N = normalize(N - T * ((wv.r - 0.5) * 0.7 * (1.0 - smoothstep(2.0, 7.0, dist)) + (fold - 0.5) * 0.9 * near) - B * (wv.g - 0.5) * 0.7 * (1.0 - smoothstep(2.0, 7.0, dist))); albedo *= 0.82 + 0.3 * soil; thin = 0.62;
+      } else {
+        // Sea-worn wood. The grain runs along the piece: The metal channel holds its direction, half turns from +x, or 2 when it stands up.
+        T = vSurface.y > 1.5 ? vec3(0, 1, 0) : vec3(cos(vSurface.y * 3.14159), 0.0, sin(vSurface.y * 3.14159)); mediump float end = smoothstep(0.75, 0.95, abs(dot(N, T))); B = normalize(cross(N, T) + 1e-4);
+        float own = fract(vAlbedo.r * 91.7) * 7.0, along = dot(vW, T), across = dot(vW, B); vec3 g1 = vec3(along * 0.2 + own, across * 3.4 + own, own), g2 = vec3(along * 0.34 + own, across * 13.0, own * 1.7);
+        mediump float a1 = texture(uNoise, g1).r, a2n = texture(uNoise, g2).g, fine = 1.0 - smoothstep(3.0, 14.0, dist), a3 = fine > 0.0 ? textureLod(uNoise, vec3(along * 0.8, across * 31.0, own), 0.0).r : 0.5, a4 = fine > 0.0 ? textureLod(uNoise, vec3(along * 0.11 + own, across * 6.0, own * 2.3), 0.0).r : 0.0, grain = mix(0.5, a1 * 0.4 + a2n * 0.3 + a3 * 0.3, 0.4 + 0.6 * fine), worn = texture(uNoise, vW * 0.21).r;
+        mediump float split = smoothstep(0.035, 0.012, abs(a4 - 0.5)) * smoothstep(0.5, 0.62, a1) * fine * (1.0 - end), silver = smoothstep(0.38, 0.66, worn * 0.6 + a1 * 0.4) * step(0.12, vAlbedo.r);
+        albedo = mix(albedo, vec3(dot(albedo, vec3(0.35, 0.45, 0.2))) * vec3(1.16, 1.08, 0.98), silver * 0.65) * (0.45 + 1.1 * grain) * (1.0 - 0.6 * split); albedo = mix(albedo, albedo * 0.6, end);
+        N = normalize(N + B * ((a3 - 0.5) * 0.7 + (a2n - 0.5) * 0.5) * fine); crease = 1.0 - 0.45 * split; rough = clamp(rough + 0.1 * silver, 0.3, 0.97);
+      }
+    } else if (vSurface.x > 13.0) {
       // Cut ashlar stone blocks with recessed joints & chiseled grain (The Well).
       mediump vec4 as = texture(uRelief, vec3(p * (1.0 / 2.4), 11.0));
       mediump float near = 1.0 - smoothstep(6.0, 26.0, dist), macro = texture(uMacroTex, p * 0.11).g;
@@ -478,13 +505,13 @@ void main() {
     if (nl > 0.0) {
       if (slot > -0.5) E *= shadowAt(int(slot + 0.5), vW);
       shadeFast(E, L, nl, N, V, a2, a2InvPi, gV, F0, diff, spec);
-    }
+    } else if (thin > 0.0) diff += E * -nl * thin;
   })
   bool doPointSpec = uClipY < -50.0;
   for (int i = 0; i < uPointCount; i++) {
     vec3 d = uPoint[i].xyz - vW;
     float nd = dot(N, d);
-    if (nd <= 0.0) continue;
+    if (nd <= 0.0) { if (thin > 0.0) { float b2 = dot(d, d); diff += uPointColor[i] * (-nd * thin * inversesqrt(b2 + 1e-4) / (b2 + uPoint[i].w * uPoint[i].w)); } continue; }
     float d2 = dot(d, d);
     mediump vec3 pc = uPointColor[i];
     float pcMax = max(pc.r, max(pc.g, pc.b));
@@ -508,7 +535,7 @@ void main() {
       if (nl > 0.0) shadeFast(E, L, nl, N, V, sa2, sa2InvPi, gV, F0, diff, spec);
     }
   }
-  if (uSunCol.r > 0.0) { mediump float nl = dot(N, uSunDir); if (nl > 0.0) shadeFast(uSunCol * sunAt(vW, G0), uSunDir, nl, N, V, sa2, sa2InvPi, gV, F0, diff, spec); }
+  if (uSunCol.r > 0.0) { mediump float nl = dot(N, uSunDir); if (nl > 0.0) shadeFast(uSunCol * sunAt(vW, G0), uSunDir, nl, N, V, sa2, sa2InvPi, gV, F0, diff, spec); else if (thin > 0.0) diff += uSunCol * (-nl * thin * sunAt(vW, -G0)); }
   diff *= crease; spec *= crease;
   mediump float fv = 1.0 - max(dot(N, V), 0.0);
   mediump float bGain = vSurface.x > 5.0 ? 0.58 : 0.32;

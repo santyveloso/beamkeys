@@ -100,6 +100,12 @@ export interface Venue {
   room: { half: number; height: number; back: number; front: number; style: 'arena' | 'club' | 'hall' | 'plain' | 'vault'; wall?: V3; wallRough?: number; brick?: boolean; open?: boolean } | null;
   /** Real bounced light and contact shadows; the number is how strongly the walls give light back. */
   bounce?: number;
+  /** Contact shadows alone, for places under the open sky: how dark they get, 0 to 1. */
+  contact?: number;
+  /** How the camera sees the place: glare in the lens (1 = usual), extra contrast 0 to 1, and strength of the colours. */
+  grade?: V3;
+  /** A clear night: the moon, and all the stars. */
+  stars?: boolean;
   /** Worn concrete floor instead of clean slabs. */
   aged?: boolean;
   /** Floor material roughness/relief code when not `aged` (e.g. 6.35 clean concrete, 5.4 stage deck, 3.65 timber, 8.38 wet asphalt, 11.24 ice). */
