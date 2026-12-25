@@ -46,7 +46,7 @@ export function App() {
             </div>
             {tab === 'keys' ? <KeyPanel /> : <StagePanel />}
           </aside>}
-          {mode === 'walk' && notice !== 'gotPass' && <><p className={`hint walk${nearDesk || near ? ' near' : ''}`}>{near === 'pass' ? <><kbd>E</kbd> {t('takePass')}</> : near === 'rope' ? <>{t('needPass')}{nearDesk && <> <kbd>E</kbd> {t('sitDown')}</>}</> : nearDesk ? <><kbd>E</kbd> {t('sitDown')}</> : t(toys ? 'walkHintToys' : place ? 'walkHint' : 'walkHintDesk')}</p><i className="aim" /></>}
+          {mode === 'walk' && notice !== 'gotPass' && <><p className={`hint walk${nearDesk || near ? ' near' : ''}`}>{near === 'pass' ? <><kbd>E</kbd> {t('takePass')}</> : near === 'rope' ? <>{t('needPass')}{nearDesk && <> <kbd>E</kbd> {t('sitDown')}</>}</> : near === 'high' ? t('offer_high') : near ? <><kbd>E</kbd> {t(`offer_${near}`)}</> : nearDesk ? <><kbd>E</kbd> {t('sitDown')}</> : t(toys ? 'walkHintToys' : place ? 'walkHint' : 'walkHintDesk')}</p><i className="aim" /></>}
           {menu && <Menu />}
           {map && <WorldMap />}
           <div className={`fade${fade ? ' on' : ''}`} />

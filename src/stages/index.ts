@@ -80,6 +80,8 @@ export interface Venue {
   air?: number;
   /** Evening light that reaches the ground: less under a roof of cloth or between cliffs. */
   skyLight?: V3;
+  /** The same at night, where the usual dark is too dark. */
+  nightLight?: V3;
   /** Where the stairs to the stage must end, when they are a bridge. */
   foot?: number;
   /** Landscape that draws itself instead of the standard floor. */

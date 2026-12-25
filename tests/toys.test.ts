@@ -50,3 +50,23 @@ describe('lanterns and the bell', () => {
     const t = new Toys(ground), b = body(), held = new Set<string>(); t.play = (c, down) => { if (down) held.add(c); else held.delete(c); }; ring(t, b); t.hush(); expect(held.size).toBe(0); expect(t.rung).toBe(-1);
   });
 });
+
+describe('water, boats, the wheel and the carousel', () => {
+  // Dry land for x < 0, deep sea beyond, and a low bridge across it.
+  const sea: Playground = { jets: [], cloths: [], lanterns: [], bell: { x: 0, y: 90, z: 0 }, sea: -1, land: (x) => (x < 0 ? 0 : Math.max(-6, -x * 1.5)), boats: [{ x: 10, z: 0, yaw: -Math.PI / 2 }], wheel: { x: -20, z: 0, y: 14, r: 11, seats: 12 }, carousel: { x: -20, z: 20, r: 4, y: 0 } };
+  const pier = box(30, 0, 0.5, 40, -1, 0.2), go = (t: Toys, b: Body, s: number, wx = 0, wz = 0, side = 0, ahead = 0) => { for (let i = 0; i < s * 60; i++) { t.move(b, [pier], bounds as never, wx, wz, 1 / 60, side, ahead); t.update(b, 1 / 60); } };
+  it('swims where it is deep, slower than walking, and jumps out of the water', () => {
+    const t = new Toys(sea), b = body(-2, 10); go(t, b, 3, 3); expect(b.wet).toBe(true); expect(b.y).toBeCloseTo(-2.25); const x = b.x; go(t, b, 1, 3); expect(b.x - x).toBeLessThan(2.2);
+    t.jump(); let top = -9; for (let i = 0; i < 60; i++) { go(t, b, 1 / 60); top = Math.max(top, b.y); } expect(top).toBeGreaterThan(-0.6); go(t, b, 8, -3); expect(b.wet).toBe(false); expect(b.y).toBe(0);
+  });
+  it('makes one splash when you fall in', () => { const t = new Toys(sea), b = body(8, 10), seen: string[] = []; t.on = (w) => seen.push(w); Object.assign(b, { y: 9, down: false }); go(t, b, 3); expect(seen).toEqual(['splash']); });
+  it('steers a boat, which stops at a low bridge and at the shore', () => {
+    const t = new Toys(sea), b = body(8.5, 0); b.y = -2.25; expect(t.offer(b)).toBe('boat'); expect(t.use(b, [pier])).toBe(true); go(t, b, 1, 0, 0, 0, 1); expect(t.boats[0].v).toBeGreaterThan(5); expect(b.x).toBeGreaterThan(11); go(t, b, 5, 0, 0, 0, 1); expect(t.boats[0].x).toBeLessThan(29.5);
+    go(t, b, 12, 0, 0, 0, -1); expect(t.boats[0].x).toBeGreaterThan(0); const yaw = t.boats[0].yaw; go(t, b, 1, 0, 0, 1, 1); expect(t.boats[0].yaw).toBeLessThan(yaw); t.use(b, [pier]); expect(t.ride).toBeNull();
+  });
+  it('gives the same boat at 20 and at 120 frames a second', () => { const end = [20, 120].map((f) => { const t = new Toys(sea), b = body(9, 0); t.use(b, []); for (let i = 0; i < f; i++) t.move(b, [], bounds as never, 0, 0, 1 / f, 0.5, 1); return t.boats[0]; }); expect(Math.hypot(end[0].x - end[1].x, end[0].z - end[1].z)).toBeLessThan(0.2); });
+  it('takes you round on the wheel, and out at the bottom or with a jump', () => {
+    const t = new Toys(sea), b = body(-20, 2); expect(t.offer(b)).toBe('wheel'); t.use(b, []); let top = 0; for (let i = 0; i < 44; i++) { go(t, b, 1); top = Math.max(top, b.y); } expect(top).toBeGreaterThan(22); expect(b.y).toBeLessThan(3); go(t, b, 22); expect(t.offer(b)).toBe('high'); t.use(b, []); expect(t.ride).not.toBeNull(); t.jump(); go(t, b, 5); expect(t.ride).toBeNull(); expect(b.y).toBe(0);
+  });
+  it('turns you with the carousel', () => { const t = new Toys(sea), b = body(-17, 20); go(t, b, 1); expect(Math.hypot(b.x + 20, b.z - 20)).toBeCloseTo(3); expect(b.z).not.toBeCloseTo(20); });
+});

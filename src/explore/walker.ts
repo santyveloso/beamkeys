@@ -5,7 +5,7 @@ import type { Engine } from '../render/engine';
 import type { Venue } from '../stages';
 import { DOORS, arrival, inDoor, type Door } from '../stages/doors';
 import { accessOf, openBarriers, ropeOf, stepsOf, type Access } from '../stages/vip';
-import { body, type Toys } from './toys';
+import { body, type Offer, type Toys } from './toys';
 import { EYES, floorAt, obstaclesOf, stride, type Bounds, type Obstacle } from './walk';
 
 const MOVE: Record<string, [number, number]> = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
@@ -85,6 +85,8 @@ export class Walker {
     if (this.toys !== (venue.toys ?? null)) { this.toys?.hush(); this.toys = venue.toys ?? null; }
     Object.assign(this.body, body(at.x, at.z));
   }
+  /** `E` on something that carries you. */
+  use() { return !!this.toys?.use(this.body, this.solid); }
   pause(on: boolean) { this.paused = on; this.release(); if (on && this.locked) document.exitPointerLock(); }
   setActive(on: boolean) {
     this.active = on;
@@ -97,7 +99,8 @@ export class Walker {
   get nearDesk() { return !!this.desk && Math.hypot(this.x - this.desk.x, this.z - this.desk.z) < 6.5; }
 
   /** What is in reach besides the desk: the pass on the counter, or a rope you cannot cross yet. */
-  get near(): 'pass' | 'rope' | null {
+  get near(): 'pass' | 'rope' | Offer | null {
+    if (this.toys) return this.toys.offer(this.body);
     if (this.vip) return null;
     if (this.card && Math.hypot(this.x - this.card.x, this.z - this.card.z) < 2.1) return 'pass';
     return this.rope && Math.hypot(this.x - this.rope.x, this.z - this.rope.z) < 2.6 ? 'rope' : null;
@@ -113,7 +116,9 @@ export class Walker {
     if (t) {
       // Thrown high, you always steer at a run: nobody should miss a roof for want of a third key.
       const k2 = q.thrown && pace ? 6.6 / pace : 1;
-      t.move(q, this.solid, this.bounds, wx * k2, wz * k2, dt);
+      t.move(q, this.solid, this.bounds, wx * k2, wz * k2, dt, Math.sign(mx), Math.sign(mz));
+      // A boat or a carousel that turns takes your eyes with it.
+      this.yaw += q.spin; q.spin = 0;
       Object.assign(this, { x: q.x, y: q.y + q.ease, z: q.z, vx: q.vx, vz: q.vz });
     } else {
       this.vx += (wx - this.vx) * k;
@@ -125,7 +130,7 @@ export class Walker {
         this.y += (floorAt(this.solid, this.x, this.z, this.y) - this.y) * (1 - Math.exp(-h * 14));
       }
     }
-    const went = t && !q.down ? 0 : Math.hypot(this.x - ox, this.z - oz);
+    const went = t && (!q.down || q.wet || t.ride) ? 0 : Math.hypot(this.x - ox, this.z - oz);
     const previous = this.stride;
     this.stride += went * 2.1;
     if (Math.floor(previous / Math.PI) !== Math.floor(this.stride / Math.PI)) this.onStep?.();
@@ -138,6 +143,6 @@ export class Walker {
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     const door = this.doors.find((d) => inDoor(d, this.x, this.z));
-    if (door && (!t || q.y < 1)) this.onDoor?.(door.to, !door.look);
+    if (door && (!t || (!t.ride && Math.abs(q.y) < 1))) this.onDoor?.(door.to, !door.look);
   }
 }

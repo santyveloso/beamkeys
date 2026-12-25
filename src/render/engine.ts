@@ -538,7 +538,7 @@ export class Engine {
   }
 
   /** A street has more lamps than one frame can afford, so the closest ones win. */
-  private nearLamps(n: number) { const c = this.rig.camera.position; return this.world.lamps.filter((l) => l.r + l.g + l.b > 1e-4).sort((a, b) => (a.x - c.x) ** 2 + (a.z - c.z) ** 2 - (b.x - c.x) ** 2 - (b.z - c.z) ** 2).slice(0, n); }
+  private nearLamps(n: number) { const c = this.rig.camera.position; return this.world.lamps.filter((l) => l.r + l.g + l.b > 1e-4).map((l) => ({ l, d: ((l.x - c.x) ** 2 + (l.z - c.z) ** 2) / (4 + l.r + l.g + l.b) })).sort((a, b) => a.d - b.d).slice(0, n).map((o) => o.l); }
 
   private updateLasers({ voices, mixer, ambience, intensity }: FrameInput, gate: number) {
     const L = this.lasers, V = this.veils, up = this._v0, right = this._v1, d = this._v2, prev = this._v3;
@@ -626,7 +626,7 @@ export class Engine {
         if (own === 'desert') light.set(...(p ? EVENING_LIGHT : l)).multiplyScalar(p ? 0.6 : 1); else light.set(...l);
         if (p) {
           if (p.morning) light.multiply(this._v0.set(0.88, 0.95, 1.2));
-          light.lerp(DAY, p.day).lerp(own === 'desert' ? this._v0.set(...l) : NIGHT, n);
+          light.lerp(DAY, p.day).lerp(own === 'desert' ? this._v0.set(...l) : v.nightLight ? this._v0.set(...v.nightLight) : NIGHT, n);
           s.uDayMix.value = day.value = p.day; s.uDawn.value = p.morning ? 1 : 0; sun.set(...p.light); dir.set(...p.sun);
         } else if (own === 'coast') light.lerp(NIGHT, n); else if (own === 'night') light.set(0, 0, 0);
       }

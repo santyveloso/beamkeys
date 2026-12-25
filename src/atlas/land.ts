@@ -23,7 +23,7 @@ const MAP: Record<Exclude<StageId, 'town'>, Spot> = {
   cafe: spot(-18, 14, 6, 9, 7, [0.14, 0.09, 0.05], [1.5, 1.0, 0.68]), arena: spot(24, -23, 6, 21, 13, [0.06, 0.055, 0.075], [1.4, 0.57, 1.03]), loops: spot(41, -10, 6, 17, 10, [0.05, 0.065, 0.075], [0.44, 1.1, 1.15]),
   lattice: spot(18, 4, 6, 12, 8, [0.085, 0.07, 0.045], [1.45, 0.95, 0.58]), monolith: spot(32, 14.5, 6, 14, 9, [0.09, 0.09, 0.1], [1.05, 1.08, 1.2]), cellar: spot(-20, 28, 1.6, 11, 7, [0.1, 0.045, 0.035], [1.5, 0.5, 0.48]), well: spot(-36, 34, 1, 10, 7, [0.09, 0.06, 0.04], [1.5, 0.73, 0.49]),
 };
-/** The white town is on trial: until it is part of the world it stands where the city does. */
+/** The festival isles are on trial: until it is part of the world it stands where the city does. */
 export const SPOTS: Record<StageId, Spot> = { ...MAP, town: MAP.street };
 export const WORLD = { x0: -150, x1: 150, z0: -118, z1: 84 };
 const GROUNDS = Object.values(MAP);

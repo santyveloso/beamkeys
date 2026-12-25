@@ -93,8 +93,8 @@ function decor({ b, glow, sign, lamp }: Decor) {
   b.tube([-4.6, 8, -51.6], [4.6, 8, -51.6], 0.1, FINISH.alu).tube([-4.6, 7.2, -51.6], [4.6, 7.2, -51.6], 0.06, FINISH.alu);
   sign('FESTIVAL', [0, 6.3, -51.5], 0, 7, 1.5, '#ff7ad0', 3); lamp([0, 5, -49], [26, 7, 20], 1.2);
   b.add(new THREE.BoxGeometry(24, 9, 0.6), stone([0.1, 0.09, 0.085]), [0, 4.5, Z1 + 0.4]);
-  // A blue gate in the wall behind you: the way to the white town.
-  glow([0, 1.5, Z1 + 0.06], [2.8, 3, 0.03], 0, [0.5, 1.5, 3.2]); for (const s of [-1, 1]) b.box(0.4, 3.3, 0.5, stone([0.5, 0.48, 0.44]), [s * 1.6, 1.65, Z1]); b.box(3.6, 0.4, 0.5, stone([0.5, 0.48, 0.44]), [0, 3.4, Z1]); sign('TELHADOS', [0, 4.1, Z1 - 0.1], 180, 3.6, 0.7, '#8fd0ff', 2.4); lamp([0, 2.2, Z1 - 1.6], [5, 10, 18], 0.9);
+  // A blue gate in the wall behind you: the way to the festival isles.
+  glow([0, 1.5, Z1 + 0.06], [2.8, 3, 0.03], 0, [0.5, 1.5, 3.2]); for (const s of [-1, 1]) b.box(0.4, 3.3, 0.5, stone([0.5, 0.48, 0.44]), [s * 1.6, 1.65, Z1]); b.box(3.6, 0.4, 0.5, stone([0.5, 0.48, 0.44]), [0, 3.4, Z1]); sign('ILHAS', [0, 4.1, Z1 - 0.1], 180, 3.6, 0.7, '#8fd0ff', 2.4); lamp([0, 2.2, Z1 - 1.6], [5, 10, 18], 0.9);
   // The cover of an old shaft, outside the cafe.
   { const [x, z] = LID; b.add(new THREE.CylinderGeometry(0.74, 0.74, 0.02, 40), { c: [0.05, 0.048, 0.045], rough: 0.6, metal: 0.7 }, [x, 0.012, z]).add(new THREE.TorusGeometry(0.72, 0.035, 6, 40), FINISH.steel, [x, 0.02, z], [Math.PI / 2, 0, 0]).add(new THREE.TorusGeometry(0.46, 0.012, 5, 36), FINISH.steel, [x, 0.024, z], [Math.PI / 2, 0, 0]); for (const [hx, hz] of HOLES) glow([x + hx, 0.026, z + hz], [0.055, 0.006, 0.055], 0, [0.5, 0.34, 0.16]); }
   // Skyline

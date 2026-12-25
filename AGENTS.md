@@ -51,7 +51,7 @@ All test tools use an invisible, muted Chrome (`tools/browser.mjs`). Suites that
 | Building the scene from the item list | `src/render/world.ts` |
 | Map on M | `src/atlas/`: `atlas.ts` draws, `land.ts` terrain and positions, `cuts.ts` which part of a stage is shown, `bake.ts` |
 | Walking | `src/explore/walker.ts`, `src/render/collide.ts` |
-| Rooftops, the town on trial: jumping, jets, lanterns, bell | `src/explore/toys.ts` (rules, pure), `src/stages/town.ts` (layout), `src/render/town.ts` (what moves). It is in `TRIAL`, not `STAGE_IDS`, so the map does not count it |
+| Festival Isles, on trial: jumping, swimming, boats, wheel, carousel, lanterns | `src/explore/toys.ts` (rules, pure), `src/stages/town.ts` (layout), `src/render/isles.ts` (land and sea), `src/render/town.ts` (what moves). It is in `TRIAL`, not `STAGE_IDS`, so the map does not count it |
 | Keyboard input, modes, travelling, settings applied | `src/controller.ts` |
 | Interface | `src/ui/`; state in `src/store.ts`; words in `src/i18n.ts`, always `['English', 'Português']` |
 | Escape menu settings | `src/settings.ts` and `src/ui/Menu.tsx` |

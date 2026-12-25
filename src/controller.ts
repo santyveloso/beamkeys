@@ -142,8 +142,9 @@ export class Controller {
         else if (what === 'bell') { pluck(this.sound, 146.8, 0.4, 7, 'sine'); pluck(this.sound, 349.2, 0.16, 5, 'sine'); pluck(this.sound, 881, 0.07, 3, 'sine'); }
         else if (what === 'cloth') pluck(this.sound, 98, 0.35, 0.5, 'sine');
         else if (what === 'land') pluck(this.sound, 62, 0.25, 0.25, 'sine');
+        else if (what === 'board' || what === 'leave') pluck(this.sound, what === 'board' ? 196 : 147, 0.2, 0.4, 'sine');
       });
-      if (what === 'jet') void this.sound.effect('co2', 0.7);
+      if (what === 'jet' || what === 'splash') void this.sound.effect('co2', what === 'jet' ? 0.7 : Math.min(0.8, i / 14));
     };
   }
   private setPass(on: boolean) { this.walker.vip = on; this.show.engine.world.setVip(on); }
@@ -248,6 +249,7 @@ export class Controller {
     if (e.key.length === 1 && /^\p{L}$/u.test(e.key)) this.onLetter?.(e.code, e.key.toUpperCase());
     if (s.mode === 'walk') {
       if (e.code === 'KeyE' && s.near === 'pass') { e.preventDefault(); void this.sound.effect('pass'); savePass(); setUi({ pass: true, near: null, notice: 'gotPass' }); return; }
+      if (e.code === 'KeyE' && !e.repeat && !this.travelling && this.walker.use()) { e.preventDefault(); return; }
       if (e.code === 'KeyE' && s.nearDesk) { e.preventDefault(); this.sit(); return; }
       if (e.code === 'Escape') { e.preventDefault(); if (!e.repeat) setUi({ menu: true }); return; }
       if (e.code === 'KeyM') { e.preventDefault(); if (!e.repeat && !this.travelling) setUi({ map: true }); return; }

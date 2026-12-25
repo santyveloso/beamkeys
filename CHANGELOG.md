@@ -6,7 +6,7 @@ The big changes in Beamkeys, newest first.
 
 **New**
 - **The Dam:** a stage at the foot of a working dam, 180 metres tall. Twelve falls of 150 metres come down behind five steel gates, the fireworks are built to match, and a tunnel leads there from the Festival.
-- **Rooftops, on trial:** a small white town beside the old street. Water jets throw you over the roofs, awnings bounce, lanterns light when you touch them and the bell in the tower starts a show. A gate at the end of the street leads there.
+- **Festival Isles, on trial:** six islands in a warm sea, joined by one long pier full of lights. Swim, drive a boat, ride the big wheel and the carousel, and climb the lighthouse to start a show on every island at once. A gate at the end of the street leads there.
 - A player's manual, a guide to every venue with pictures, and this list of changes.
 - 25 things are hidden around the world. We are not saying where.
 
