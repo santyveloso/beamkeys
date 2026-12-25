@@ -160,10 +160,10 @@ const vapour = () => {
   return out;
 };
 let place: VenueScene | null = null;
-const scene: Venue['scene'] = (shared) => (place ??= springs(shared, {
+const scene: Venue['scene'] = (shared) => (place ??= { kept: true, ...springs(shared, {
   ground, spring, sea, seaLevel: -1.5, fine: { box: [-30, -31, 30, 23], cell: 0.25 }, wide: { box: [-150, -99, 102, 117], cell: 1.5 }, trees: trees(), steam: vapour(), leaves: LEAVES,
   lights: [...PETALS.map((_, k) => { const p = petal(k, 0.6, 0, 2.4); return { leaf: k, at: [p.x, p.y, p.z] as Vec3, power: 62, radius: 3 }; }), { leaf: LEAVES.length - 1, at: [0, DECK + 2.4, -6.9], power: 5, radius: 0.8 }],
-}));
+}) });
 
 // ---------- Steel, stone and timber ----------
 

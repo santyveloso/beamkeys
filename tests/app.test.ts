@@ -18,6 +18,7 @@ import { accessOf, inside, openBarriers, ropeOf, stepsOf } from '../src/stages/v
 import { DAY_SECONDS, DayClock, phaseOf } from '../src/core/daytime';
 import { Flown, HANGS, PULL, REACH, TOP_SPEED } from '../src/core/flown';
 import { cleanSettings, DEFAULTS } from '../src/settings';
+import { endGesture, setItems, setUi, ui, undo } from '../src/store';
 import { DOORS, arrival, inDoor } from '../src/stages/doors';
 
 const DT = 1 / 60, BPM = 126;
@@ -257,4 +258,21 @@ describe('the map', () => {
   it('leads from every place to every other', () => { for (const a of STAGE_IDS) for (const b of STAGE_IDS) if (a !== b) expect(route(a, b).size).toBeGreaterThan(0); });
   // Shortcuts in the sums must not move a stone: this number comes from the long way round. Change it only when the land itself is meant to change.
   it('keeps the lie of the land', () => { let sum = 0; for (let x = -160; x <= 160; x += 1.7) for (let z = -130; z <= 100; z += 1.7) sum = (sum * 31 + Math.round(height(x, z) * 1e6)) | 0; expect(sum).toBe(-314388112); });
+});
+
+describe('editing the stage', () => {
+  const move = (x: number) => setItems('drag', (l) => l.map((i, k) => (k ? i : { ...i, p: [x, i.p[1], i.p[2]] })));
+  it('a step of a drag that moves nothing leaves the show, the undo list and the redo list alone', () => {
+    const s = ui(), x = s.doc.stage.items[0].p[0];
+    move(x); expect(ui().doc).toBe(s.doc); expect(ui().past.length).toBe(0);
+    move(x + 1); const moved = ui().doc; move(x + 1); move(x + 1); expect(ui().doc).toBe(moved); expect(ui().past.length).toBe(1);
+    endGesture(); undo(); expect(ui().doc).toBe(s.doc); move(x); expect(ui().future.length).toBe(1);
+  });
+  it('a drag that waits between two steps is still one thing to undo', () => {
+    const now = performance.now; let t = 1e6; performance.now = () => t;
+    try {
+      endGesture(); setUi({ past: [], future: [] }); const x = ui().doc.stage.items[0].p[0];
+      move(x + 1); for (let i = 0; i < 5; i++) { t += 600; move(x + 1); } t += 600; move(x + 2); expect(ui().past.length).toBe(1);
+    } finally { performance.now = now; }
+  });
 });

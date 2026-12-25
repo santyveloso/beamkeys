@@ -10,6 +10,7 @@ import type * as THREE from 'three';
 import type { DayClock } from './core/daytime';
 import type { Atlas } from './atlas/atlas';
 import type { Secrets } from './secrets';
+import type { Settings } from './settings';
 
 export interface PerfSample { cpu: number; frame: number }
 
@@ -39,15 +40,17 @@ export class Show {
   /** Fired for every key event that is played live, for recording and sound. */
   onBeat: ((beat: number) => void) | null = null;
 
-  constructor(canvas: HTMLCanvasElement, public doc: ShowDoc) {
+  constructor(canvas: HTMLCanvasElement, public doc: ShowDoc, /** Set before the first stage is built, or it would be built twice. */ picture?: Pick<Settings, 'graphics' | 'crowd'>) {
     this.clock = new BeatClock(doc.bpm);
     this.voices = new VoiceBank((code) => (code === DROP_KEY ? { layers: DROP_LAYERS } : this.doc.keys[code]));
     this.engine = new Engine(canvas);
+    if (picture) { this.engine.setGraphics(picture.graphics); this.engine.crowdDensity = picture.crowd; }
     this.loadStage();
   }
   loadStage() {
     this.voices.releaseAll();
     this.engine.particles.clear();
+    this.engine.world.leave();
     this.engine.setStage(this.doc.stage.id, this.doc.stage.items, this.mixer);
     this.engine.resetView();
     this.secrets?.enter();
