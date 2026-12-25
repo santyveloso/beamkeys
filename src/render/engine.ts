@@ -290,6 +290,10 @@ export class Engine {
     });
     this.everything.updateMatrixWorld(true);
   }
+  /** For the tools: everything moves, but nobody will see this frame, so the expensive pictures are not drawn. */
+  unseen = false;
+  /** Seconds that went by unseen; the exposure catches up with them in the next picture. */
+  private owed = 0;
   resetView() { this.post.resetExposure(); }
   /** The lamps are not where they were: look again for where each beam lands. */
   moved() { this.lastAim.fill(99); }
@@ -352,6 +356,7 @@ export class Engine {
     this.crowd.updateDetail(cam);
     this.world.scene?.simulate?.((m, t) => this.post.draw(m, t), this.lightCount);
     this.crowd.animate(f.time, f.beat, s.uEnergy.value as number);
+    if (this.unseen) { this.owed += f.dt; return; }
     this.renderShadows(mixer);
 
     s.uPixel.value = (2 * Math.tan((cam.fov * Math.PI) / 360)) / this.height;
@@ -388,7 +393,7 @@ export class Engine {
     this.post.draw(this.post.upsample, this.combined);
     if (this.mirrorShow === 1) this.hush(false);
     this.post.final.uniforms.uTime.value = f.time;
-    this.post.finish(this.combined, f.dt, output);
+    this.post.finish(this.combined, f.dt + this.owed, output); this.owed = 0;
     if (this.overlay.children.length) { r.setRenderTarget(output); r.render(this.overlay, cam); }
   }
 

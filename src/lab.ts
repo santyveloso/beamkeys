@@ -28,6 +28,15 @@ const api = {
   show,
   /** Advances the show with a fixed step, like a renderer, so results never depend on machine speed. */
   run(seconds: number, dt = 1 / 60) { for (let t = 0; t < seconds - 1e-6; t += dt) show.frame(dt); },
+  /**
+   * The same, for time that only has to pass. Everything moves in the same steps, but only one frame in eight is drawn,
+   * which is enough for the exposure to follow. The last four are always drawn: the four lamp shadows take turns.
+   */
+  skip(seconds: number, dt = 1 / 60) {
+    let n = 0; for (let t = 0; t < seconds - 1e-6; t += dt) n++;
+    for (let i = 0; i < n; i++) { show.engine.unseen = i < n - 4 && i % 8 !== 0; show.frame(dt); }
+    show.engine.unseen = false;
+  },
   keys(down: string[], up: string[] = []) { up.forEach((c) => show.up(c)); down.forEach((c) => show.down(c)); },
   cam(c: CameraId) { show.engine.rig.cut(c); },
   /** Opens the map of the world. */
