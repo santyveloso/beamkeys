@@ -18,6 +18,7 @@ Guide for coding agents (Codex, Antigravity/Gemini, Claude). `CLAUDE.md` and `GE
 | `npm run e2e` | all six browser suites, two at a time, several minutes. Run before merging, in the background: each suite prints its line as it ends, so there is nothing to poll |
 | `npm run e2e -- menu world` | only some of them: `main`, `menu`, `more`, `walk`, `world`, `venues` |
 | `node tools/shots.mjs .tmp/a- '[{"stage":"wicker","cam":"wide","keys":["KeyQ"],"t":2,"hour":18.4,"name":"dusk"}]' 1280 720` | screenshot to `.tmp/a-dusk.png` |
+| `node tools/cam.mjs wicker` | five pictures that show the faults of any stage; `champagne trees,water` for named views (`tools/views.json`), `"x,y,z > x,y,z"` for anywhere |
 | `node tools/perf.mjs wicker 1920 1080` | milliseconds per frame of a heavy scene |
 | `node tools/bake-map.mjs wicker` | rebuild that stage's miniature on the map |
 
@@ -36,6 +37,7 @@ All test tools use an invisible, muted Chrome (`tools/browser.mjs`). Suites that
 | Hour of the day, length of the night | `src/core/daytime.ts`: `PACE` is how long each part lasts (`DAY_SECONDS` is their sum), `phaseOf` is how light each hour is; how it lights a place: `daylight()` in `src/render/engine.ts` |
 | Skies | `SKY_GLSL` in `src/render/glsl.ts` |
 | Surfaces and materials | `src/render/lit.ts`, `relief.ts` |
+| Real plants, photographed ground and rock, water: shared by all stages | `src/render/plants.ts`, `scans.ts`, `water.ts`; made by `tools/plants/`. How to add or improve a piece: `docs/METHOD.md` |
 | Beams, lasers and flares | `src/render/beams.ts`, `sprites.ts` |
 | Fire, CO₂, sparks, confetti | `src/render/particles.ts` |
 | The dam's falls, gates and what is painted on its face | `src/render/falls.ts`; which key does what is in its `update()` |
@@ -63,7 +65,7 @@ All test tools use an invisible, muted Chrome (`tools/browser.mjs`). Suites that
 ## Rules
 
 - 60 FPS is part of the product. Measure with `perf.mjs` before and after any change to rendering, with nothing else running.
-- Stages, textures and sounds are made by code. The people come from Blender scripts; never edit their `.bin` files by hand, and a new wardrobe piece needs a model on both bodies (`tests/people.test.ts` checks). Do not add assets or dependencies without asking. Licences go in `CREDITOS.md`.
+- Stages, textures and sounds are made by code, except the scanned plants and surfaces listed in `CREDITOS.md`. The people come from Blender scripts; never edit their `.bin` files by hand, and a new wardrobe piece needs a model on both bodies (`tests/people.test.ts` checks). Do not add assets or dependencies without asking. Licences go in `CREDITOS.md`.
 - Keep the strobe limit (`src/core/strobe.ts`) and silence by default: no audio context before the user turns sound on.
 - New behaviour in the app gets a check in the matching `tools/e2e-*.mjs`, or in `tests/` when it is pure logic.
 - In a browser suite, do not wait out seconds of the game: `skip(page, ms)` and `arrived(page, id)` in `tools/skip.mjs` pass over them. `wait` is for real time: sound, CSS and timers.

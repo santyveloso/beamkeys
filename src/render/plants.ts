@@ -15,9 +15,11 @@ export interface Plant { kind: PlantKind; x: number; y: number; z: number; /** H
 interface Kit { leaves: number; of: number; box: number; leaf: number; height: number; spread: number; leafGeo: Record<string, THREE.BufferAttribute>; leafIndex: THREE.BufferAttribute; wood: { attr: Record<string, THREE.BufferAttribute>; index: THREE.BufferAttribute }[] }
 
 /** The most leaves each group of plants may draw, from near to far, and the wood that goes with it (-1 = none). */
-const TIERS: [leaves: number, wood: number][] = [[1e9, 0], [7000, 0], [2000, 1], [520, 1]];
+const TIERS: [leaves: number, wood: number][] = [[1e9, 0], [13000, 0], [6500, 0], [3000, 1], [1300, 1], [520, 1]];
 /** Distance, in plant heights, up to which every leaf is drawn. */
-const FULL = 4.2;
+const FULL = 2.8;
+/** The most leaves in one picture. In thick bush each plant gives up its share. */
+const MOST = 900000;
 /** How many leaves a plant shows at a distance. Their area stays the same, so half the size on screen needs a quarter of them. */
 export const leavesAt = (kept: number, far: number, tall: number) => Math.max(Math.min(kept, 260), Math.round(kept * Math.min(1, ((FULL * tall) / Math.max(far, 0.1)) ** 2)));
 
@@ -130,26 +132,29 @@ export function grove(shared: Uniforms, light: string, plants: readonly Plant[],
     parts.push({ list, kit, tiers: TIERS.map(([cap, w], tier) => {
       const most = Math.min(cap, kit.leaves), at = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 4), 4), turn = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 4), 4); at.setUsage(THREE.DynamicDrawUsage); turn.setUsage(THREE.DynamicDrawUsage);
       const make = (attr: Record<string, THREE.BufferAttribute>, index: THREE.BufferAttribute, m: THREE.Material, count: number) => { const g = new THREE.InstancedBufferGeometry(); for (const k in attr) g.setAttribute(k, attr[k]); g.setIndex(index); g.setDrawRange(0, count); g.setAttribute('iAt', at); g.setAttribute('iTurn', turn); g.instanceCount = 0; const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = order + tier * 0.01; root.add(x); junk.push(g); return g; };
-      const geo = [make(kit.leafGeo, kit.leafIndex, tier ? mat.leaf : mat.round, most * 6)], tree = kit.wood[w]; if (tree?.index.count) geo.push(make(tree.attr, tree.index, mat.wood, tree.index.count));
+      const geo = [make(kit.leafGeo, kit.leafIndex, tier > 1 ? mat.leaf : mat.round, most * 6)], tree = kit.wood[w]; if (tree?.index.count) geo.push(make(tree.attr, tree.index, mat.wood, tree.index.count));
       return { at, turn, geo, most };
     }) });
   }
-  const dir = new THREE.Vector3(), seen = plants.map(() => 0);
+  const dir = new THREE.Vector3(); let thin = 1;
   return {
     root,
     update(cam) {
       cam.getWorldDirection(dir); const flat = Math.hypot(dir.x, dir.z), eye = cam.position, half = Math.atan(Math.tan((cam.fov * Math.PI) / 360) * Math.max(1, cam.aspect) * 1.15), all = flat < 0.35, dx = dir.x / (flat || 1), dz = dir.z / (flat || 1), cs = Math.cos(half + 0.12), sn = Math.sin(half + 0.12);
+      let total = 0; const far = (p: Plant) => Math.hypot(p.x - eye.x, p.y + p.tall * 0.5 - eye.y, p.z - eye.z);
       for (const { list, kit, tiers } of parts) {
         const n = tiers.map(() => 0);
-        list.forEach((p, i) => { seen[i] = Math.hypot(p.x - eye.x, p.y + p.tall * 0.5 - eye.y, p.z - eye.z); });
+        // Near ones first: what they hide costs nothing.
+        list.sort((a, b) => far(a) - far(b));
         for (let i = 0; i < list.length; i++) {
           const p = list[i], x = p.x - eye.x, z = p.z - eye.z, r = p.tall * 1.2, fwd = x * dx + z * dz, off = Math.abs(x * dz - z * dx);
           if (!all && (fwd < -r || off * cs - fwd * sn > r)) continue;
-          const show = leavesAt(kit.leaves, seen[i], p.tall); let t = tiers.length - 1; while (t > 0 && tiers[t].most < show) t--;
+          const full = leavesAt(kit.leaves, far(p), p.tall), show = Math.max(Math.min(260, full), Math.round(full * thin)); total += full; let t = tiers.length - 1; while (t > 0 && tiers[t].most < show) t--;
           const k = n[t]++; tiers[t].at.setXYZW(k, p.x, p.y, p.z, p.tall / kit.height); tiers[t].turn.setXYZW(k, Math.cos(p.turn), Math.sin(p.turn), p.tint, show);
         }
         tiers.forEach((q, t) => { q.geo.forEach((g) => { g.instanceCount = n[t]; }); q.at.clearUpdateRanges(); q.turn.clearUpdateRanges(); q.at.addUpdateRange(0, n[t] * 4); q.turn.addUpdateRange(0, n[t] * 4); q.at.needsUpdate = q.turn.needsUpdate = n[t] > 0; });
       }
+      thin += (Math.min(1, MOST / Math.max(1, total)) - thin) * 0.2;
     },
     dispose() { junk.forEach((x) => x.dispose()); },
   };
