@@ -51,12 +51,12 @@ export function fence({ b }: Decor, points: [number, number][], gaps: readonly {
   }
 }
 /** Market stall with a striped awning and something warm inside. Faces `ry` degrees. */
-export function stall({ b, glow, sign, lamp }: Decor, x: number, z: number, ry: number, stripe: Vec3, name: string, lit = true, roof = true) {
+export function stall({ b, glow, sign, lamp }: Decor, x: number, z: number, ry: number, stripe: Vec3, name: string, lit = true, dressed = true) {
   const a = (ry * Math.PI) / 180, at = (s: number, y: number, o: number): Vec3 => [x + Math.cos(a) * s + Math.sin(a) * o, y, z - Math.sin(a) * s + Math.cos(a) * o], dark = { c: 0.05, rough: 0.8, metal: 0 };
   b.box(4, 1.05, 0.5, WOOD, at(0, 0.52, 0.9), [0, a, 0]).box(4.2, 0.07, 0.75, { c: 0.2, rough: 0.5, metal: 0 }, at(0, 1.09, 0.92), [0, a, 0]);
   b.box(4, 2.7, 0.08, dark, at(0, 1.35, -1.1), [0, a, 0]); for (const s of [-1, 1]) b.box(0.08, 2.7, 2.2, dark, at(s * 2, 1.35, 0), [0, a, 0]);
-  if (roof) for (let i = 0; i < 10; i++) b.add(new THREE.BoxGeometry(0.44, 0.04, 2.9), { c: i % 2 ? stripe : [0.45, 0.42, 0.37], rough: 0.85, metal: 0 }, at(-1.98 + i * 0.44, 2.86, 0.35), [0.2, a, 0]);
-  for (let i = 0; i < 9; i++) { const h = hash(i, x + z); b.box(0.2 + 0.16 * h, 0.16 + 0.3 * h, 0.2, { c: [0.1 + 0.3 * h, 0.12, 0.06 + 0.1 * hash(i, 3)], rough: 0.6, metal: 0 }, at(-1.7 + i * 0.42, 1.2 + 0.1 * h, 0.85), [0, a, 0]); }
+  if (dressed) for (let i = 0; i < 10; i++) b.add(new THREE.BoxGeometry(0.44, 0.04, 2.9), { c: i % 2 ? stripe : [0.45, 0.42, 0.37], rough: 0.85, metal: 0 }, at(-1.98 + i * 0.44, 2.86, 0.35), [0.2, a, 0]);
+  if (dressed) for (let i = 0; i < 9; i++) { const h = hash(i, x + z); b.box(0.2 + 0.16 * h, 0.16 + 0.3 * h, 0.2, { c: [0.1 + 0.3 * h, 0.12, 0.06 + 0.1 * hash(i, 3)], rough: 0.6, metal: 0 }, at(-1.7 + i * 0.42, 1.2 + 0.1 * h, 0.85), [0, a, 0]); }
   glow(at(0, 2.45, -0.4), [2.6, 0.05, 0.12], ry, lit ? [8, 5, 2.4] : [2, 1.2, 0.6]);
   sign(name, at(0, 2.42, 1.55), ry, 2, 0.4, '#ffd9a0', 1.3);
   if (lit) lamp(at(0, 2.1, 1.2), [9, 5.6, 2.8], 0.8);

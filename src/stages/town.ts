@@ -16,7 +16,7 @@ import { stall } from './grounds';
 import type { Decor, Venue } from './index';
 import { FLOOR, StageKit } from './kit';
 
-const { PI, sin, cos, hypot, atan2, abs, min, max, floor } = Math, TAU = PI * 2, DEG = PI / 180;
+const { PI, sin, cos, hypot, atan2, abs, min, max, floor, sqrt } = Math, TAU = PI * 2, DEG = PI / 180;
 export const SEA = -1.1;
 
 // ---------- The lie of the land ----------
@@ -172,6 +172,60 @@ export function sheet(b: ModelBuilder, at: (u: number, v: number) => Vec3, nu: n
   const make = (u0: number, u1: number, n: number, fin: Finish) => { for (const flip of [0, 1]) { const g = new THREE.BufferGeometry(), p: number[] = [], idx: number[] = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= nv; j++) p.push(...at(lerp(u0, u1, i / n), j / nv)); for (let i = 0; i < n; i++) for (let j = 0; j < nv; j++) { const a = i * (nv + 1) + j, c = a + nv + 1; if (flip) idx.push(a, c, a + 1, a + 1, c, c + 1); else idx.push(a, a + 1, c, a + 1, c + 1, c); } g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(idx); g.computeVertexNormals(); b.add(g, flip && under ? under : fin); } };
   if (typeof f !== 'function') make(0, 1, nu, f); else for (let i = 0; i < nu; i++) make(i / nu, (i + 1) / nu, 1, f((i + 0.5) / nu));
 }
+const CLAY: RGB[] = [[0.37, 0.17, 0.1], [0.43, 0.215, 0.13], [0.31, 0.14, 0.085], [0.41, 0.26, 0.17], [0.35, 0.2, 0.135]];
+/** One slope of a clay roof: rounded tiles in rows, each lapping over the one below. `at` takes metres along, metres down the slope, and height above it. */
+function tiles(b: ModelBuilder, at: (u: number, d: number, up: number) => Vec3, half: number, run: number, seed: number) {
+  const cols = Math.round((half * 2) / 0.26), rows = Math.round(run / 0.42), du = (half * 2) / cols, dd = run / rows, S = 3, bins = CLAY.map(() => ({ p: [] as number[], ix: [] as number[] }));
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const n = hash(c + 57 * r, seed), g = bins[floor(n * CLAY.length)], u = -half + (c + 0.5) * du + (hash(c, r + seed) - 0.5) * 0.018, d0 = r * dd - 0.05, d1 = (r + 1) * dd + 0.02 * hash(r, c + seed), base = g.p.length / 3;
+    // Three rows of points: the covered end, the open end, and the open end again for its thickness.
+    for (const [d, w, h, lift] of [[d0, 0.4, 0.062, 0], [d1, 0.47, 0.075, 0.035], [d1, 0.47, 0.075, 0.035], [d1 - 0.01, 0.4, 0.05, 0.005]]) for (let k = 0; k <= S; k++) { const e = (k / S) * PI; g.p.push(...at(u - cos(e) * w * du, max(0, d), lift + sin(e) * h)); }
+    for (const q of [0, 2]) for (let k = 0; k < S; k++) { const o = base + q * (S + 1) + k, m = o + S + 1; g.ix.push(o, m, o + 1, o + 1, m, m + 1); }
+  }
+  for (const [k, g] of bins.entries()) if (g.ix.length) {
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(g.p, 3)); geo.setIndex(g.ix); geo.computeVertexNormals();
+    // The two slopes wind opposite ways: turn whichever looks into the roof.
+    const m = geo.getAttribute('normal'); let up = 0; for (let i = 0; i < m.count; i++) up += m.getY(i);
+    if (up < 0) { for (let i = 0; i < g.ix.length; i += 3) [g.ix[i], g.ix[i + 1]] = [g.ix[i + 1], g.ix[i]]; geo.setIndex(g.ix); geo.computeVertexNormals(); }
+    b.add(geo, { c: CLAY[k], rough: 16.9, metal: 0 });
+  }
+}
+/** What a stall sells, laid out on its counter, and the shelves behind. */
+function goods(b: ModelBuilder, at: Local, n: number, name: string, c: RGB) {
+  const Y = 1.125, a = n * DEG, CREAM: RGB = [0.72, 0.66, 0.54], put = (g: THREE.BufferGeometry, f: Finish, u: number, y: number, v: number, s: Vec3 = [1, 1, 1], r: Vec3 = [0, a, 0]) => b.add(g, f, at(u, y, v), r, s);
+  // Boards down the front, and two shelves of jars and cups.
+  for (let i = 0; i < 16; i++) b.box(0.24, 1.02, 0.03, { ...BOARD, c: [0.3, 0.2, 0.125].map((q) => q * (0.8 + 0.4 * hash(i, n))) as RGB }, at(-1.875 + i * 0.25, 0.53, 1.17), [0, a, 0]);
+  for (const y of [1.45, 1.95]) { b.box(3.7, 0.04, 0.26, BOARD, at(0, y, -0.92), [0, a, 0]); for (let i = 0; i < 15; i++) { const h = hash(i, y * 9 + n), tall = 0.12 + 0.16 * h; put(new THREE.CylinderGeometry(0.055 + 0.02 * h, 0.05, tall, 8), paintOf(h > 0.6 ? c : h > 0.3 ? CREAM : [0.3, 0.2, 0.12], 0.4), -1.68 + i * 0.24, y + 0.02 + tall / 2, -0.9); } }
+  if (name === 'GELADOS') {
+    const ICE: RGB[] = [[0.75, 0.3, 0.36], [0.76, 0.7, 0.52], [0.2, 0.1, 0.055], [0.42, 0.62, 0.38], [0.8, 0.52, 0.16], [0.42, 0.22, 0.44]];
+    b.box(2.3, 0.1, 0.56, FINISH.steel, at(-0.6, Y + 0.05, 0.92), [0, a, 0]);
+    for (let i = 0; i < 12; i++) { const u = -1.55 + (i % 6) * 0.38, v = 0.79 + floor(i / 6) * 0.26; put(new THREE.IcosahedronGeometry(1, 2), paintOf(ICE[(i * 5 + floor(i / 6)) % 6], 0.6), u, Y + 0.1, v, [0.17, 0.09 + 0.04 * hash(i, 3), 0.115]); }
+    for (let i = 0; i < 5; i++) { const u = 0.95 + i * 0.2; put(new THREE.CylinderGeometry(0.055, 0.012, 0.2, 9), paintOf([0.5, 0.3, 0.13], 0.8), u, Y + 0.17, 0.95); put(new THREE.IcosahedronGeometry(0.068, 1), paintOf(ICE[i], 0.6), u, Y + 0.3, 0.95); put(new THREE.IcosahedronGeometry(0.05, 1), paintOf(ICE[(i + 2) % 6], 0.6), u, Y + 0.38, 0.95); }
+    b.box(1.05, 0.03, 0.18, BOARD, at(1.35, Y + 0.13, 0.95), [0, a, 0]); for (const u of [0.86, 1.84]) b.box(0.03, 0.13, 0.18, BOARD, at(u, Y + 0.065, 0.95), [0, a, 0]);
+  } else if (name === 'FARTURAS') {
+    const FRIED: RGB[] = [[0.46, 0.24, 0.085], [0.52, 0.3, 0.12], [0.38, 0.185, 0.065]];
+    for (const [k, u] of [-1.3, -0.35, 0.6].entries()) {
+      b.box(0.82, 0.03, 0.58, FINISH.steel, at(u, Y + 0.015, 0.93), [0, a, 0]);
+      if (k < 2) for (let q = 0; q < 2; q++) { const N = 44, coil = (i: number): Vec3 => { const e = (i / N) * TAU * 3.6 + k + q * 2, r = 0.035 + 0.21 * (i / N); return at(u + q * 0.06 + cos(e) * r, Y + 0.065 + q * 0.06 + 0.006 * sin(e * 5), 0.93 + sin(e) * r); }; for (let i = 0; i < N; i++) b.tube(coil(i), coil(i + 1.15), 0.0235, paintOf(FRIED[(k + q + (i % 7 === 0 ? 1 : 0)) % 3], 0.75), 5); }
+      else for (let i = 0; i < 15; i++) { const v = 0.72 + (i % 5) * 0.1, y = Y + 0.055 + floor(i / 5) * 0.05, o = (hash(i, 8) - 0.5) * 0.1; b.tube(at(u - 0.3 + o, y, v), at(u + 0.28 + o, y, v + (hash(i, 9) - 0.5) * 0.07), 0.028, paintOf(FRIED[i % 3], 0.75), 6); }
+    }
+    for (let i = 0; i < 6; i++) { const u = 1.25 + (i % 3) * 0.24, v = 0.8 + floor(i / 3) * 0.25; put(new THREE.CylinderGeometry(0.09, 0.055, 0.24, 8), paintOf(CREAM, 0.9), u, Y + 0.12, v); for (let q = 0; q < 3; q++) b.tube(at(u + (q - 1) * 0.04, Y + 0.15, v), at(u + (q - 1) * 0.07, Y + 0.33 + 0.05 * hash(i, q), v + 0.03), 0.023, paintOf(FRIED[q], 0.75), 5); }
+  } else {
+    const CORN: RGB[] = [[0.8, 0.72, 0.5], [0.78, 0.62, 0.3], [0.82, 0.77, 0.64]], RED: RGB = [0.5, 0.05, 0.045], GOLD = paintOf([0.6, 0.38, 0.1], 0.35);
+    // The machine: a red box, gilt posts, a roof, the kettle, and a drift of popcorn.
+    b.box(1.05, 0.2, 0.62, paintOf(RED, 0.4), at(-1.2, Y + 0.1, 0.9), [0, a, 0]).box(1.12, 0.14, 0.68, paintOf(RED, 0.4), at(-1.2, Y + 0.95, 0.9), [0, a, 0]).box(0.8, 0.07, 0.46, GOLD, at(-1.2, Y + 1.05, 0.9), [0, a, 0]);
+    for (const p of [-1, 1]) for (const q of [-1, 1]) b.tube(at(-1.2 + p * 0.49, Y + 0.2, 0.9 + q * 0.28), at(-1.2 + p * 0.49, Y + 0.9, 0.9 + q * 0.28), 0.022, GOLD, 6);
+    put(new THREE.CylinderGeometry(0.15, 0.12, 0.17, 14), FINISH.steel, -1.2, Y + 0.7, 0.9);
+    const pop = (u: number, y: number, v: number, i: number) => put(new THREE.IcosahedronGeometry(0.03 + 0.014 * hash(i, 5), 0), paintOf(CORN[i % 3], 0.85), u, y, v, [1, 0.85, 1], [i, i * 2.3, 0]);
+    put(new THREE.IcosahedronGeometry(1, 2), paintOf(CORN[1], 0.9), -1.2, Y + 0.19, 0.9, [0.44, 0.2, 0.25]);
+    for (let i = 0; i < 100; i++) { const e = i * 2.4, r = sqrt((i + 0.5) / 100); pop(-1.2 + cos(e) * r * 0.45, Y + 0.21 + 0.2 * sqrt(max(0, 1 - r * r)), 0.9 + sin(e) * r * 0.26, i); }
+    for (let k = 0; k < 10; k++) {
+      const u = -0.3 + (k % 5) * 0.42, v = 0.8 + floor(k / 5) * 0.25, N = 12;
+      for (let i = 0; i < N; i++) sheet(b, (q, w) => { const e = ((i + q) / N) * TAU, r = lerp(0.1, 0.07, w); return at(u + sin(e) * r, Y + 0.26 * (1 - w), v + cos(e) * r); }, 1, 1, paintOf(i % 2 ? RED : CREAM, 0.7));
+      for (let i = 0; i < 10; i++) { const e = i * 2.4, r = sqrt(i / 10); pop(u + cos(e) * r * 0.09, Y + 0.255 + 0.05 * (1 - r), v + sin(e) * r * 0.09, i + k * 16); }
+    }
+  }
+}
 /** A string of bulbs that hangs between two points. */
 function wire(b: ModelBuilder, p: Vec3, q: Vec3, n: number, sag: number) {
   const at = (t: number): Vec3 => [lerp(p[0], q[0], t), lerp(p[1], q[1], t) - 4 * sag * t * (1 - t), lerp(p[2], q[2], t)];
@@ -268,8 +322,9 @@ function houses({ b, sign, lamp }: Decor) {
     put(0, h.h / 2 - 0.5, 0, h.w, h.h + 1, DEEP, lime(h.wall), 0.04); put(0, 0.3, 0, h.w + 0.08, 0.6, DEEP + 0.08, STONE, 0.03); put(0, h.h, 0, h.w + 0.3, 0.16, DEEP + 0.3, lime([0.72, 0.66, 0.55]), 0.04);
     // Low roof with its ridge along the front, in rows of tiles.
     const rise = 1.35, L = hypot(F + 0.4, rise), t = atan2(rise, F + 0.4);
-    for (const s of [-1, 1]) { b.add(new THREE.BoxGeometry(h.w + 0.7, 0.12, L), TILE, at(0, h.h + rise / 2 + 0.08, s * (F + 0.4) / 2), new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), s * t))).toArray().slice(0, 3) as Vec3);
-      for (let i = 0; i <= h.w / 0.36; i++) { const u = -h.w / 2 - 0.3 + i * 0.37; b.tube(at(u, h.h + rise + 0.13, 0), at(u, h.h + 0.13, s * (F + 0.42)), 0.075, { ...TILE, c: [0.4 + 0.12 * hash(i, k), 0.16 + 0.05 * hash(i, k), 0.08], rough: 0.85 }, 5); } }
+    for (const s of [-1, 1]) { b.add(new THREE.BoxGeometry(h.w + 0.7, 0.12, L), lime([0.33, 0.23, 0.165]), at(0, h.h + rise / 2 + 0.08, s * (F + 0.4) / 2), new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), s * t))).toArray().slice(0, 3) as Vec3);
+      tiles(b, (u, d, up) => at(u, h.h + rise + 0.14 - (rise * d) / (F + 0.4) + up, s * d), h.w / 2 + 0.34, F + 0.46, k * 7 + s); }
+    for (let i = 0, u = -h.w / 2 - 0.36; u < h.w / 2 + 0.3; i++, u += 0.36) b.tube(at(u, h.h + rise + 0.17, 0), at(u + 0.4, h.h + rise + 0.2, 0), 0.1, { c: CLAY[floor(hash(i, k + 40) * CLAY.length)], rough: 16.9, metal: 0 }, 7);
     for (const s of [-1, 1]) sheet(b, (u, v) => at(s * h.w / 2, h.h + v * rise * (1 - abs(u * 2 - 1)), (u * 2 - 1) * F), 2, 1, lime(h.wall));
     // Door, windows with shutters, flowers.
     put(0, 1.3, F + 0.02, 1.9, 2.75, 0.14, lime([0.7, 0.64, 0.53])); put(0, 1.22, F + 0.07, 1.4, 2.44, 0.1, paintOf(h.trim)); for (let i = 0; i < 3; i++) for (const s of [-1, 1]) put(s * 0.34, 0.5 + i * 0.72, F + 0.13, 0.52, 0.56, 0.03, paintOf(mix(h.trim, [0.3, 0.3, 0.3], 0.2)));
@@ -353,6 +408,7 @@ function decor(given: Decor) {
   b.add(new THREE.CylinderGeometry(CAROUSEL.r + 0.1, CAROUSEL.r + 0.25, 0.22, 48), paintOf([0.5, 0.06, 0.08]), [CAROUSEL.x, 0.11, CAROUSEL.z]); lamp([CAROUSEL.x, 2.9, CAROUSEL.z + 2.6], [46, 26, 10], 1.4); lamp([CAROUSEL.x - 2.4, 2.9, CAROUSEL.z - 1.4], [24, 14, 5.4], 1.4);
   for (const [x, z, n, c, name] of [[7, 18.4, -90, [0.5, 0.12, 0.09], 'GELADOS'], [-7, 18.4, 90, [0.1, 0.28, 0.35], 'FARTURAS'], [8.4, 3.6, -100, [0.55, 0.33, 0.09], 'PIPOCAS']] as [number, number, number, RGB, string][]) {
     stall(d, x, z, n, c, name, true, false); const at = local(x, z, n), pale: RGB = [0.62, 0.57, 0.47];
+    goods(b, at, n, name, c);
     // Striped canvas hung around it, so that its back is worth looking at too: it falls in folds, deeper towards the hem.
     const drape = (len: number, put: (u: number, y: number, out: number) => Vec3, seed: number) => {
       const N = Math.round(len / 0.4);
