@@ -21,9 +21,9 @@ Guide for coding agents (Codex, Antigravity/Gemini, Claude). `CLAUDE.md` and `GE
 | `node tools/perf.mjs wicker 1920 1080` | milliseconds per frame of a heavy scene |
 | `node tools/bake-map.mjs wicker` | rebuild that stage's miniature on the map |
 
-Screenshot options: `stage`, `cam` (`crowd`, `wide`, `drone`, `stage`), `keys`, `t` seconds, `hour` 0–24, `map: true`, or a free camera with `pos`, `look`, `fov`. **Look at the picture before saying that something visual works.**
+Screenshot options: `stage`, `cam` (`crowd`, `wide`, `drone`, `stage`), `keys`, `t` seconds, `hour` 0–24, `map: true`, or a free camera with `pos`, `look`, `fov`. **Look at the picture before saying that something visual works.** Time before a picture passes with `lab.skip`, which moves everything but draws one frame in eight; use `lab.run` when every frame matters, as in films and measurements.
 
-All test tools use an invisible, muted Chrome (`tools/browser.mjs`). Never open a visible window or play sound in a test.
+All test tools use an invisible, muted Chrome (`tools/browser.mjs`). Suites that only check behaviour start it with `{ light: true }`; their pictures in `.tmp/s` are small and plain, so judge looks with `shots.mjs`. Never open a visible window or play sound in a test.
 
 ## Where things are
 
@@ -68,7 +68,7 @@ All test tools use an invisible, muted Chrome (`tools/browser.mjs`). Never open 
 - New behaviour in the app gets a check in the matching `tools/e2e-*.mjs`, or in `tests/` when it is pure logic.
 - In a browser suite, do not wait out seconds of the game: `skip(page, ms)` and `arrived(page, id)` in `tools/skip.mjs` pass over them. `wait` is for real time: sound, CSS and timers.
 - Work in a branch with its own worktree when someone else may be working: `git worktree add .worktrees/<name> -b <name>`, then `ln -s ../../node_modules .worktrees/<name>/node_modules`. Two agents never write in the same folder.
-- Run heavy tests with `nice -n 10`, one at a time.
+- Run heavy tests with `nice -n 10`. Every browser tool waits for its turn in one queue shared by all copies (`tools/turn.mjs`): two suites at a time, measurements alone. A long wait is normal, so run them in the background and never start a second one to get ahead. `BEAMKEYS_NOW=1` skips the queue.
 - Commit locally when a piece of work is finished and checked. **Never push, deploy or publish without the owner's explicit "go".** The repository is public: no personal data, keys or private notes in commits.
 
 ## Traps
