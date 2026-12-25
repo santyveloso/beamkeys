@@ -1,7 +1,7 @@
 /** One line. The block hangs level, one row of lamps is lit, and the lens slides backwards inside that row, dead straight. It starts on the farthest lamp; the others were on all along and come into view as it passes, twice as fast every seven beats. */
 import lens from './lens.mjs';
 const smooth = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); }, TAU = Math.PI * 2, RED = [1, 0.02, 0.03];
-const GAP = 24 * 0.97 / 22, FIRST = 10.5 * GAP, HOLD = 3.05, DOUBLE = 7, Y = -4.02, Z = 1.25, END = -13.9;
+const GAP = 24 * 0.97 / 22, FIRST = 10.5 * GAP, HOLD = 3.05, DOUBLE = 7, Y = -4.02, Z = 1.25, END = -16.2;
 /** Where the slider stands: a lamp every two beats at first, then faster and faster; past the last lamp it glides to a stop. */
 const passed = (b) => (0.5 * DOUBLE / Math.LN2) * (2 ** (Math.max(0, b - HOLD) / DOUBLE) - 1), START = FIRST - 1.9, OUT = HOLD + DOUBLE * Math.log2(1 + (22 * Math.LN2) / (0.5 * DOUBLE)), xOut = START - passed(OUT) * GAP, vOut = 0.5 * 2 ** ((OUT - HOLD) / DOUBLE) * GAP;
 const at = (b) => { if (b <= OUT) return START - passed(b) * GAP; const far = xOut - END, k = vOut / far; return END + far * Math.exp(-k * (b - OUT)); };
