@@ -2,8 +2,8 @@
 import { writeFileSync } from 'node:fs';
 import { preview, build } from 'vite';
 import { launch } from './browser.mjs';
-await build({ logLevel: 'error' });
-const server = await preview({ preview: { port: 5192, host: '127.0.0.1' } });
+await build({ logLevel: 'error', build: { outDir: '.tmp/dist-main' } });
+const server = await preview({ build: { outDir: '.tmp/dist-main' }, preview: { port: 5192, host: '127.0.0.1' } });
 const browser = await launch(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
 const ok = (name, v, extra = '') => { if (!v) failed++; console.log(v ? 'ok  ' : 'FAIL', name, extra); };

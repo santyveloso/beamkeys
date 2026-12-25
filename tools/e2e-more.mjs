@@ -1,8 +1,8 @@
 // Second user-flow test: rhythm, loop mute, box select, rotation, own media, strobe warning, languages, small windows.
 import { build, preview } from 'vite';
 import { launch } from './browser.mjs';
-await build({ logLevel: 'error' });
-const server = await preview({ preview: { port: 5193, host: '127.0.0.1' } }), browser = await launch(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+await build({ logLevel: 'error', build: { outDir: '.tmp/dist-more' } });
+const server = await preview({ build: { outDir: '.tmp/dist-more' }, preview: { port: 5193, host: '127.0.0.1' } }), browser = await launch(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0; const ok = (n, v, x = '') => { if (!v) failed++; console.log(v ? 'ok  ' : 'FAIL', n, x); };
 try {
   const page = await browser.newPage(), errors = [];
@@ -13,8 +13,8 @@ try {
   const shot = (n) => page.screenshot({ path: `.tmp/s/m-${n}.png` });
 
   // Tap tempo and quantize.
-  const box = await get(() => { const r = [...document.querySelectorAll('.bpm button')][0].getBoundingClientRect(); return [r.x + 8, r.y + 8]; });
-  for (let i = 0; i < 6; i++) { const t = Date.now(); await page.mouse.click(...box); await wait(Math.max(0, 500 - (Date.now() - t))); }
+  // Half a second apart by the event's own time, so a busy computer cannot tap off the beat.
+  await get(() => { const b = document.querySelector('.bpm button'); for (let i = 0; i < 6; i++) b.dispatchEvent(Object.defineProperty(new PointerEvent('pointerdown', { bubbles: true }), 'timeStamp', { value: performance.now() + i * 500 })); });
   const bpm = await get(() => window.beamkeysTest.store().doc.bpm); ok('tap tempo', Math.abs(bpm - 120) <= 4, `${bpm} for 120 tapped`);
   await page.click('.more-button'); ok('quantize option', await button('.more', 'Bar')); await page.mouse.click(700, 300); await wait(200);
   const start = await get(() => new Promise((done) => { const { show } = window.beamkeysTest.ctl; dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyT', key: 't' })); const v = show.voices.voices.find((x) => x.code === 'KeyT' && x.source === 'live'); done({ start: v?.startBeat, now: show.clock.beat }); }));
