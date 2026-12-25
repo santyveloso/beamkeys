@@ -11,7 +11,7 @@
 - **Play it like an instrument.** 26 letter keys and a space bar cover movement (tornado, wave, fan…), rhythm (strobe, chase, pulse…) and effects (lasers, flames, CO₂…). They mix the way a synth mixes voices.
 - **Record, loop, play over it.** Loops are stored in beats, so they survive a tempo change.
 - **Change everything.** Choose what each key plays. Move, add, mirror or delete any light. Export the show as one file.
-- **Walk around.** A city street leads to 21 venues, from a techno cellar under a café to a stage at the foot of a dam.
+- **Choose from 21 venues.** They range from a brick techno cellar to a stage at the foot of a dam. You can also walk between them.
 - **See the whole world at once.** The map shows every stage in miniature, and your keys play them all together.
 - **Watch the day go by.** Twelve minutes from one sunset to the next, or stop the clock at the hour you like.
 - **Play safely and quietly.** A limiter keeps flashes to three per second, and nothing makes a sound until you turn it on.
