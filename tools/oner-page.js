@@ -39,7 +39,7 @@ export function setup(take) {
     if (alone < 0) m.lights.forEach((l, i) => { if (l.group === 'belly' && l.z < -2 && (alone < 0 || Math.abs(l.x - take.man[0]) < Math.abs(m.lights[alone].x - take.man[0]))) alone = i; });
     const p = e.world.lensPos, o = alone * 3;
     // Lamps are aimed as if the block still hung in its first pose, so the aim is turned back by as much as it has turned.
-    const n = [...f.now, ...f.sway], back = new THREE.Quaternion().setFromEuler(new THREE.Euler(n[0], n[1], n[2])).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...lab.left)).invert()).invert(), { x: dx, y: dy, z: dz } = new THREE.Vector3(take.man[0] - p[o], 1 - p[o + 1], take.man[1] - p[o + 2]).applyQuaternion(back); m.yaw[alone] = Math.atan2(dx, dz); m.pitch[alone] = Math.atan2(dy, Math.hypot(dx, dz)); m.level[alone] = Math.max(m.level[alone], k); m.color.set([0.85, 0.93, 1], o);
+    const n = [...f.now, ...f.sway], back = new THREE.Quaternion().setFromEuler(new THREE.Euler(n[0], n[1], n[2])).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...lab.left)).invert()).invert(), { x: dx, y: dy, z: dz } = new THREE.Vector3(take.man[0] - p[o], 1.66 - p[o + 1], take.man[1] - p[o + 2]).applyQuaternion(back); m.yaw[alone] = Math.atan2(dx, dz); m.pitch[alone] = Math.atan2(dy, Math.hypot(dx, dz)); m.level[alone] = Math.max(m.level[alone], k); m.color.set([0.85, 0.93, 1], o);
   };
   /** Lamps played one by one. `take.lamps(row, u, beat)`: row is front, rear, topFront or topRear, u runs 0..1 along the block; angles are in the block's own frame. */
   const base = new THREE.Quaternion().setFromEuler(new THREE.Euler(...lab.left)), unbase = base.clone().invert(), at0 = new THREE.Vector3(...venue.hung.at), d0 = new THREE.Vector3();
@@ -49,6 +49,16 @@ export function setup(take) {
     const v = d0.set(Math.sin(o.lean ?? 0), (top ? 1 : -1) * Math.cos(o.arc) * Math.cos(o.lean ?? 0), Math.sin(o.arc) * Math.cos(o.lean ?? 0)).applyQuaternion(base);
     m.yaw[i] = Math.atan2(v.x, v.z); m.pitch[i] = Math.atan2(v.y, Math.hypot(v.x, v.z)); m.level[i] = o.level; if (o.color) m.color.set(o.color, i * 3);
   }); };
+  // Light stops at the person instead of going through: an upright cylinder, a head tall. The block moves under its lamps, so where each beam lands is looked up every time.
+  if (take.man) {
+    const cast = e.colliders.cast.bind(e.colliders), [mx, mz] = take.man, R = 0.2, TOP = 1.7;
+    e.colliders.cast = (x, y, z, dx, dy, dz, max) => {
+      const far = cast(x, y, z, dx, dy, dz, max), px = x - mx, pz = z - mz, a = dx * dx + dz * dz, k = px * dx + pz * dz, c = px * px + pz * pz - R * R; let hit = far;
+      if (dy < 0 && y > TOP) { const t = (TOP - y) / dy; if ((px + dx * t) ** 2 + (pz + dz * t) ** 2 < R * R) hit = Math.min(hit, t); }
+      const q = k * k - a * c; if (a > 1e-9 && c > 0 && q > 0) { const t = (-k - Math.sqrt(q)) / a, h = y + dy * t; if (t > 0 && h > 0 && h < TOP) hit = Math.min(hit, t); }
+      return hit < far ? hit + 0.1 : far;
+    };
+  }
   const world = e.world.update.bind(e.world); e.world.update = (m, ...a) => { const g = m.gate; m.gate = g * fader('lines'); world(m, ...a); m.gate = g; };
   let level = s.uScreenLevel.value; Object.defineProperty(s.uScreenLevel, 'value', { get: () => level * fader('screen'), set: (v) => { level = v; } });
   const mirror = e.renderReflection.bind(e); e.renderReflection = (c) => { const was = venue.lake; venue.lake = venue.lake ?? {}; try { mirror(c); } finally { venue.lake = was; } };
@@ -120,7 +130,7 @@ export function setup(take) {
   const events = take.cues.flatMap(([on, off, k]) => [[on, true, k], [off, false, k]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]); let next = 0;
   function step(b, dt) {
     beat = b; while (next < events.length && events[next][0] <= b) { const [, on, k] = events[next++]; if (on) show.down(k); else show.up(k); }
-    show.ambience = take.palette.filter(([at]) => at <= b || at === 0).at(-1)[1]; show.clock.beat = b - dt / spb; show.frame(dt);
+    show.ambience = take.palette.filter(([at]) => at <= b || at === 0).at(-1)[1]; show.clock.beat = b - dt / spb; e.lastAim?.fill(99); show.frame(dt);
   }
   const order = (i, n) => { const k = (i * 7 + 3) % n, a = k * 2.39996, d = Math.sqrt((k + 0.5) / n); return [Math.cos(a) * d, Math.sin(a) * d]; };
   /** One frame of the film: the shutter is open for `open` of it. */
