@@ -160,7 +160,7 @@ export class Engine {
       uLights: u(this.field.texture), uGrid: u(this.field.grid), uGridBounds: u(this.field.bounds), uSlabHeight: u(SLAB_HEIGHT),
       uPoint: u(this.pointPos), uPointColor: u(this.pointCol), uPointCount: u(0),
       uScreenPos: u(vec4s(MAX_SCREENS)), uScreenDir: u(vec4s(MAX_SCREENS)), uScreenUv: u(vec4s(MAX_SCREENS)), uScreenCount: u(0), uScreenLevel: u(1),
-      uVisual: u(null), uNoise: u(noise), uTime: u(0), uSkyLight: u(new THREE.Vector3()), uDusk: u(0), uNight: u(0), uSunDir: u(new THREE.Vector3(-0.42, 0.6, 0.68).normalize()), uSunCol: u(new THREE.Vector3()), uDayMix: u(0), uDawn: u(0), uStars: u(0), uSunMap: u(this.sunMap.depthTexture), uSunEdge: u(this.sunEdge.depthTexture), uSunMatrix: u(new THREE.Matrix4()), uBeat: u(0), uEnergy: u(0), uAmbient: u(new THREE.Vector3()), uStageBox: u(new THREE.Vector4(0, 0, 30, 0)),
+      uVisual: u(null), uNoise: u(noise), uTime: u(0), uSkyLight: u(new THREE.Vector3()), uDusk: u(0), uNight: u(0), uSunDir: u(new THREE.Vector3(-0.42, 0.6, 0.68).normalize()), uSunCol: u(new THREE.Vector3()), uGround: u(new THREE.Vector3()), uDayMix: u(0), uDawn: u(0), uStars: u(0), uSunMap: u(this.sunMap.depthTexture), uSunEdge: u(this.sunEdge.depthTexture), uSunMatrix: u(new THREE.Matrix4()), uBeat: u(0), uEnergy: u(0), uAmbient: u(new THREE.Vector3()), uStageBox: u(new THREE.Vector4(0, 0, 30, 0)),
       uGlowA: u(new THREE.Vector3()), uGlowB: u(new THREE.Vector3()), uGlowSky: u(new THREE.Vector3(1, 0.86, 0.76)), uWall: u(null), uWallMatrix: u(new THREE.Matrix4()), uPlain: u(0), uClipY: u(-100), uReflection: u(null), uReflectMatrix: u(new THREE.Matrix4()), uWet: u(1), uShadow: u(this.shadow.depthTexture), uShadowMatrix: u([0, 1, 2, 3].map(() => new THREE.Matrix4())),
       uBounceTex: u(this.bounce.texture), uBounceMin: u(this.bounce.min), uBounceSize: u(this.bounce.size), uBounce: u(0), uBounceFade: u(0),
       uRelief: u(relief.array), uMacroTex: u(relief.macro),
@@ -386,7 +386,7 @@ export class Engine {
     if (this.venue.dust && this.detail.contact && (s.uSunCol.value as THREE.Vector3).x > 0.05) this.dust.render(this.venue, mixer.energy, cam, this.volume, (m, t) => this.post.draw(m, t));
 
     const up = this.post.upsample.uniforms;
-    up.uContactGain.value = this.detail.contact ? (this.venue.bounce ? 0.95 : this.venue.contact ?? 0) : 0;
+    up.uContactGain.value = this.detail.contact ? (this.venue.bounce ? 0.95 : cam.position.y < 40 ? this.venue.contact ?? 0 : 0) : 0;
     if (up.uContactGain.value) up.uContact.value = this.contact.render(this.halfDepth.texture, cam, (m, t) => this.post.draw(m, t));
     up.uVolume.value = this.volume.texture; up.uDepth.value = this.hdr.depthTexture; up.uHalfDepth.value = this.halfDepth.texture;
     up.uVolumeSize.value.set(this.volume.width, this.volume.height); up.uNearFar.value.set(cam.near, cam.far); up.uFogColor.value.copy(s.uFogColor.value);
@@ -632,6 +632,8 @@ export class Engine {
         } else if (own === 'coast') light.lerp(NIGHT, n); else if (own === 'night') light.set(0, 0, 0);
       }
     }
+    // Pale ground in the sun lights whatever hangs over it from below.
+    if (v.contact) (s.uGround.value as THREE.Vector3).copy(sun).multiplyScalar(Math.max(dir.y, 0)).multiply(this._v0.set(0.25, 0.225, 0.185)); else (s.uGround.value as THREE.Vector3).set(0, 0, 0);
     if (this.crowd.shadeMesh) this.crowd.shadeMesh.visible = sun.x > 0.05;
     if (sun.x > 0.01) this.renderSun(dir);
   }

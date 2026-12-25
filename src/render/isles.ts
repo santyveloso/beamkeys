@@ -19,6 +19,8 @@ export interface Isles {
   shore(x: number, z: number): number;
   /** Light of the bulbs that falls here at night, 0 to 1. */
   glow(x: number, z: number): number;
+  /** How much of the sky something above the water hides, 0 to 1. */
+  roof(x: number, z: number): number;
   /** Loose rock: where, half sizes, turn, and a number that chooses its shape. */
   rocks: Rock[];
   /** Tufts of grass: x, z, height. */
@@ -41,7 +43,7 @@ function boulder(kind: number, detail: number) {
 const COMMON = /* glsl */ `
 ${LIGHTS_GLSL}
 ${SKY_GLSL}
-uniform sampler2D uReflection; uniform mat4 uReflectMatrix; uniform float uPlain, uClipY; uniform vec3 uSunCol; uniform float uWarm; uniform mat4 uSunMatrix;
+uniform sampler2D uReflection; uniform mat4 uReflectMatrix; uniform float uPlain, uClipY; uniform vec3 uSunCol, uGround; uniform float uWarm; uniform mat4 uSunMatrix;
 uniform highp sampler2DShadow uSunEdge;
 #define SUN uSunDir
 vec3 sunLight() { return uSunCol; }
@@ -50,6 +52,8 @@ float n3(vec3 p) { return texture(uNoise, p).r; }
 float flat3(vec2 p, float s) { return texture(uNoise, vec3(p.x * 0.86 - p.y * 0.37, p.x * 0.31 + p.y * 0.29, p.x * 0.4 + p.y * 0.88) * s).r; }
 /** 1 in the sun, 0 behind a house. */
 float sunny(vec3 P) { vec3 c = (uSunMatrix * vec4(P, 1.0)).xyz * 0.5 + 0.5; if (min(c.x, c.y) < 0.004 || max(c.x, c.y) > 0.996) return 1.0; return 0.25 * (texture(uSunEdge, vec3(c.xy, c.z - 0.0012)) + texture(uSunEdge, vec3(c.xy + vec2(0.0007, 0.0003), c.z - 0.0012)) + texture(uSunEdge, vec3(c.xy + vec2(-0.0004, 0.0007), c.z - 0.0012)) + texture(uSunEdge, vec3(c.xy + vec2(-0.0003, -0.0007), c.z - 0.0012))); }
+/** The same with a single look, for wide water. */
+float sunny1(vec3 P) { vec3 c = (uSunMatrix * vec4(P, 1.0)).xyz * 0.5 + 0.5; if (min(c.x, c.y) < 0.004 || max(c.x, c.y) > 0.996) return 1.0; return textureLod(uSunEdge, vec3(c.xy, c.z - 0.0012), 0.0); }
 vec3 mirrored(vec3 P, vec3 R, vec2 bend, float blur) {
   vec4 q = uReflectMatrix * vec4(P, 1.0); vec2 st = q.xy / q.w * 0.5 + 0.5 + bend, e = smoothstep(vec2(0.0), vec2(0.04), st) * smoothstep(vec2(0.0), vec2(0.04), 1.0 - st);
   float seen = e.x * e.y * (1.0 - uPlain); vec3 c = min(textureLod(uReflection, clamp(st, 0.0, 1.0), blur).rgb, vec3(3.0));
@@ -65,28 +69,30 @@ void rig(vec3 P, vec3 N, vec3 V, float gloss, out vec3 diff, out vec3 spec) {
 
 export function isles(shared: Uniforms, w: Isles) {
   const wake = Array.from({ length: 3 }, () => new THREE.Vector4()), splash = Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, -1, 0));
-  const u: Uniforms = { ...shared, uStars: { value: 0 }, uScans: { value: scans }, uWarm: { value: 0 }, uWake: { value: wake }, uSplash: { value: splash } }; void loadScans();
+  const u: Uniforms = { ...shared, uStars: { value: -1 }, uScans: { value: scans }, uWarm: { value: 0 }, uWake: { value: wake }, uSplash: { value: splash } }; void loadScans();
   const root = new THREE.Group(), [x0, z0, x1, z1] = w.box, c = w.cell, nx = Math.round((x1 - x0) / c) + 1, nz = Math.round((z1 - z0) / c) + 1;
   const mesh = (g: THREE.BufferGeometry, m: THREE.Material, order: number) => { const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = order; x.userData.owned = x.userData.skin = true; root.add(x); return x; };
 
   // Land: a grid, without the parts nobody could ever see.
   const H = new Float32Array(nx * nz); for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++, k++) H[k] = w.land(x0 + i * c, z0 + j * c);
-  const at = new Int32Array(nx * nz).fill(-1), pos: number[] = [], nor: number[] = [], col: number[] = [], look: number[] = [], lit: number[] = [], idx: number[] = [], n = new THREE.Vector3();
+  const at = new Int32Array(nx * nz).fill(-1), pos: number[] = [], nor: number[] = [], col: number[] = [], look: number[] = [], lit: number[] = [], idx: number[] = [], afar: number[] = [], n = new THREE.Vector3();
   const point = (i: number, j: number) => {
     const k = j * nx + i; if (at[k] >= 0) return at[k];
     n.set(H[i ? k - 1 : k] - H[i < nx - 1 ? k + 1 : k], 2 * c, H[j ? k - nx : k] - H[j < nz - 1 ? k + nx : k]).normalize();
     const x = x0 + i * c, z = z0 + j * c, [a, soft] = w.paint(x, z, H[k], 1 - n.y); pos.push(x, H[k], z); nor.push(n.x, n.y, n.z); col.push(...a); look.push(soft); lit.push(w.glow(x, z)); return (at[k] = pos.length / 3 - 1);
   };
   for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const k = j * nx + i; if (Math.max(H[k], H[k + 1], H[k + nx], H[k + nx + 1]) < w.sea - 0.5) continue; const a = point(i, j), b = point(i + 1, j), d = point(i, j + 1), e = point(i + 1, j + 1); idx.push(a, d, b, b, d, e); }
-  // Rocks are part of the land, so they wet, darken and shine with it.
+  // Rocks are part of the land, so they wet, darken and shine with it. Big ones have a simple copy, used from high up.
+  afar.push(...idx);
   const kinds = Array.from({ length: 7 }, (_, k) => [boulder(k, 5), boulder(k, 2)]), q = new THREE.Matrix4(), e = new THREE.Euler(), Q = new THREE.Quaternion(), S3 = new THREE.Vector3(), v3 = new THREE.Vector3(), nm = new THREE.Matrix3();
-  for (const r of w.rocks) {
-    const g = kinds[r.kind % 7][Math.max(...r.s) > 1.1 ? 0 : 1], p = g.getAttribute('position'), m = g.getAttribute('normal'), at0 = pos.length / 3, tone = 0.8 + 0.4 * hash(r.kind, 71), [base] = w.paint(r.x, r.z, -0.6, 1); q.compose(v3.set(r.x, r.y, r.z), Q.setFromEuler(e.set(0.25 * Math.sin(r.kind), r.turn, 0.25 * Math.cos(r.kind * 3))), S3.set(...r.s)); nm.getNormalMatrix(q); const gl = w.glow(r.x, r.z);
+  for (const r of w.rocks) for (const lists of Math.max(...r.s) > 1.1 ? [[idx], [afar]] : [[idx, afar]]) {
+    const g = kinds[r.kind % 7][lists.length === 1 && lists[0] === idx ? 0 : 1], p = g.getAttribute('position'), m = g.getAttribute('normal'), at0 = pos.length / 3, tone = 0.8 + 0.4 * hash(r.kind, 71), [base] = w.paint(r.x, r.z, -0.6, 1); q.compose(v3.set(r.x, r.y, r.z), Q.setFromEuler(e.set(0.25 * Math.sin(r.kind), r.turn, 0.25 * Math.cos(r.kind * 3))), S3.set(...r.s)); nm.getNormalMatrix(q); const gl = w.glow(r.x, r.z);
     for (let i = 0; i < p.count; i++) { v3.fromBufferAttribute(p, i).applyMatrix4(q); pos.push(v3.x, v3.y, v3.z); v3.fromBufferAttribute(m, i).applyMatrix3(nm).normalize(); nor.push(v3.x, v3.y, v3.z); col.push(base[0] * tone, base[1] * tone, base[2] * tone); look.push(0); lit.push(gl); }
-    const ix = g.index!; for (let i = 0; i < ix.count; i++) idx.push(at0 + ix.getX(i));
+    const ix = g.index!; for (const l of lists) for (let i = 0; i < ix.count; i++) l.push(at0 + ix.getX(i));
   }
   const land = new THREE.BufferGeometry(); for (const [name, a, size] of [['position', pos, 3], ['normal', nor, 3], ['aAlbedo', col, 3], ['aSoft', look, 1], ['aGlow', lit, 1]] as const) land.setAttribute(name, new THREE.Float32BufferAttribute(a, size)); land.setIndex(idx);
-  mesh(land, new THREE.ShaderMaterial({ uniforms: u,
+  const rough = land.clone(); rough.setIndex(afar);
+  const ground = mesh(land, new THREE.ShaderMaterial({ uniforms: u,
     vertexShader: 'attribute vec3 aAlbedo; attribute float aSoft, aGlow; varying vec3 vW, vN, vC; varying float vS, vG; void main() { vG = aGlow; vW = position; vN = normal; vC = aAlbedo; vS = aSoft; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */ `
       ${COMMON}
@@ -110,30 +116,32 @@ export function isles(shared: Uniforms, w: Isles) {
         // A dark wet band, and weed, where the sea reaches.
         float wet = smoothstep(${(w.sea + 0.75).toFixed(2)}, ${(w.sea + 0.1).toFixed(2)}, vW.y + (n3(vW * 0.5) - 0.5) * 0.7);
         vec3 c = vC * mix(vec3(lum), K, 0.35 * (1.0 - soft)) * mix(1.0, 0.36, wet * (1.0 - 0.25 * soft)), diff, spec; c = mix(c, vec3(0.045, 0.05, 0.02), wet * (1.0 - soft) * smoothstep(0.45, 0.6, n3(vW * 0.8)) * 0.6); rig(vW, N, V, 40.0, diff, spec);
-        diff += ambientAt(vW) * (0.8 + 0.3 * N.y) + sunLight() * max(dot(N, SUN), 0.0) * sunny(vW + N * 0.12) + vec3(1.0, 0.56, 0.24) * uWarm * vG * (0.55 + 0.45 * N.y);
+        diff += ambientAt(vW) * (0.8 + 0.3 * N.y) + uGround * (0.4 - 0.4 * N.y) + sunLight() * max(dot(N, SUN), 0.0) * sunny(vW + N * 0.12) + vec3(1.0, 0.56, 0.24) * uWarm * vG * (0.55 + 0.45 * N.y);
         diff *= mix(0.45, 1.0, pit); vec3 o = c * diff * 0.3183 + spec * wet * 0.2;
         // Wet sand and stone mirror the sky.
         if (wet > 0.03) { vec3 Nw = normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.5 * soft)); float fr = 0.02 + 0.98 * pow(1.0 - max(dot(Nw, V), 0.0), 5.0); o += (skyAt(reflect(-V, Nw)) * fr + sunLight() * glitter(Nw, V, SUN, 0.03) * 0.4) * wet * mix(0.35, 0.8, soft); }
         gl_FragColor = vec4(o, 1.0);
       }` }), 6);
 
-  // Sea: fine near the islands, coarse out to the horizon. aLook: depth, metres to the coast.
-  const P: number[] = [], L: number[] = [], I: number[] = [], S = 2, map = new Map<string, number>(), far = 860;
-  const v = (x: number, z: number, near: boolean) => { const key = `${x},${z}`; let k = map.get(key); if (k === undefined) { k = P.length / 3; map.set(key, k); P.push(x, w.sea, z); L.push(near ? Math.max(-0.5, w.sea - w.land(x, z)) : 7.9, near ? w.shore(x, z) : 90, near ? w.glow(x, z) : 0); } return k; };
-  const quad = (x: number, z: number, s: number, near: boolean) => { const a = v(x, z, near), b = v(x + s, z, near), d = v(x, z + s, near), e = v(x + s, z + s, near); if (near && Math.max(L[a * 3], L[b * 3], L[d * 3], L[e * 3]) <= -0.4) return; I.push(a, d, b, b, d, e); };
+  // Sea: fine near the islands, coarse out to the horizon. aLook: depth, metres to the coast, bulbs, what hangs above. The last row is drawn out to the horizon.
+  const P: number[] = [], L: number[] = [], I: number[] = [], S = 2, map = new Map<string, number>(), far = 1040;
+  const v = (x: number, z: number, near: boolean) => { const key = `${x},${z}`; let k = map.get(key); if (k === undefined) { k = P.length / 3; map.set(key, k); P.push(x, w.sea, z); L.push(near ? Math.max(-0.5, w.sea - w.land(x, z)) : 7.9, near ? w.shore(x, z) : 90, near ? w.glow(x, z) : 0, near ? w.roof(x, z) : 0); } return k; };
+  const quad = (x: number, z: number, s: number, near: boolean) => { const a = v(x, z, near), b = v(x + s, z, near), d = v(x, z + s, near), e = v(x + s, z + s, near); if (near && Math.max(L[a * 4], L[b * 4], L[d * 4], L[e * 4]) <= -0.4) return; I.push(a, d, b, b, d, e); };
   const N0 = 120; for (let x = -N0; x < N0; x += S) for (let z = -N0; z < N0; z += S) quad(x, z, S, true);
   for (let x = -far + (far % 40); x < far; x += 40) for (let z = -far + (far % 40); z < far; z += 40) if (x < -N0 || x >= N0 || z < -N0 || z >= N0) quad(x, z, 40, false);
-  const sea = new THREE.BufferGeometry(); sea.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); sea.setAttribute('aLook', new THREE.Float32BufferAttribute(L, 3)); sea.setIndex(I);
+  const sea = new THREE.BufferGeometry(); sea.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); sea.setAttribute('aLook', new THREE.Float32BufferAttribute(L, 4)); sea.setIndex(I);
   const water = mesh(sea, new THREE.ShaderMaterial({ uniforms: u,
-    vertexShader: 'attribute vec3 aLook; varying vec3 vW; varying vec3 vL; void main() { vW = position; vL = aLook; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+    vertexShader: 'attribute vec4 aLook; varying vec3 vW; varying vec4 vL; void main() { vW = position; if (max(abs(vW.x), abs(vW.z)) > 1030.0) vW.xz *= 6.0; vL = aLook; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }',
     fragmentShader: /* glsl */ `
       ${COMMON}
       ${CAUSTIC_GLSL}
       ${WATER_GLSL}
-      uniform vec4 uWake[3], uSplash[6]; varying vec3 vW, vL;
+      uniform vec4 uWake[3], uSplash[6]; varying vec3 vW; varying vec4 vL;
       void main() {
         vec3 V = cameraPosition - vW, sun = sunLight(), S = SUN; float dist = length(V), foot = max(length(dFdx(vW.xz)), length(dFdy(vW.xz))); V /= dist;
-        float d = max(vL.x, 0.0), calm = mix(0.75, 0.95, smoothstep(6.0, 60.0, vL.y)); Swell w = swell(vW.xz * 1.5, uTime * 0.7, foot * 1.5); w.slope *= calm;
+        // The bottom rises and falls in wide banks, and gusts roughen the open sea in patches.
+        float open = smoothstep(12.0, 45.0, vL.y), bank = smoothstep(0.38, 0.62, flat3(vW.xz, 0.017)), gust = smoothstep(0.36, 0.64, flat3(vW.xz + uTime * 0.35, 0.0052) * 0.7 + flat3(vW.xz - uTime * 0.2, 0.019) * 0.3);
+        float d = max(vL.x, 0.0), calm = mix(0.75, 0.55 + 0.75 * gust, open); d *= mix(1.0, 0.3 + 1.25 * bank, smoothstep(0.5, 2.5, d) * (1.0 - open)); Swell w = swell(vW.xz * 1.5, uTime * 0.7, foot * 1.5); w.slope *= calm; w.rough *= calm * calm * 1.3;
         // Boats leave two arms of foam and a churned line; whoever jumps in leaves a ring.
         float foam = 0.0;
         for (int i = 0; i < 3; i++) { vec4 k = uWake[i]; if (k.w < 0.4) continue; vec2 q = vW.xz - k.xy; float s = sin(k.z), c = cos(k.z), back = q.x * s + q.y * c, side = abs(q.x * c - q.y * s), age = back / (k.w * 1.6);
@@ -143,17 +151,21 @@ export function isles(shared: Uniforms, w: Isles) {
         // Lamps drown in the midday sun, and far away their pools on the water are too small to see.
         float lamps = smoothstep(130.0, 95.0, dist) * smoothstep(3.0, 2.0, sun.x); diff = spec = vec3(0.0); if (lamps > 0.0) { rig(vW, N, V, 90.0, diff, spec); diff *= lamps; spec *= lamps; } diff += vec3(1.0, 0.56, 0.24) * uWarm * vL.z * 0.8; float fr = 0.02 + 0.98 * pow(1.0 - nv, 5.0) / (1.0 + 9.0 * wide);
         // Pale sand with dark meadows of weed, seen through water that takes the red first.
-        vec2 at = vW.xz - V.xz / max(V.y, 0.3) * d * 0.5; float weed = smoothstep(0.5, 0.62, flat3(at, 0.045) * 0.65 + flat3(at, 0.19) * 0.35) * smoothstep(0.7, 2.0, d);
-        float fineBed = dist < 60.0 ? flat3(at, 0.7) : 0.5, stones = smoothstep(0.5, 0.6, flat3(at, 0.11) * 0.55 + flat3(at, 0.42) * 0.45);
-        vec3 bed = mix(vec3(0.5, 0.43, 0.3), vec3(0.055, 0.075, 0.035), weed * 0.9); bed = mix(bed, vec3(0.2, 0.175, 0.12), stones * 0.8) * (0.55 + 0.9 * fineBed);
+        vec2 at = vW.xz - V.xz / max(V.y, 0.3) * d * 0.5; float weed = 0.0, stones = 0.0, fineBed = 0.5, plain = smoothstep(5.0, 7.4, d);
+        if (plain < 1.0) weed = smoothstep(0.5, 0.62, flat3(at, 0.045) * 0.65 + flat3(at, 0.19) * 0.35) * smoothstep(0.7, 2.0, d) * (1.0 - plain);
+        if (plain < 1.0) stones = smoothstep(0.5, 0.6, flat3(at, 0.11) * 0.55 + flat3(at, 0.42) * 0.45) * (1.0 - plain); if (dist < 60.0) fineBed = mix(flat3(at, 0.7) * 0.6 + flat3(at + w.slope * 0.8, 2.3) * 0.4, 0.5, max(plain, smoothstep(45.0, 60.0, dist)));
+        vec3 bed = mix(vec3(0.6, 0.53, 0.39), vec3(0.055, 0.075, 0.035), weed * 0.9); bed = mix(bed, vec3(0.2, 0.175, 0.12), stones * 0.8) * (0.15 + 1.7 * fineBed);
         float net = smoothstep(0.05, 0.4, d) * exp(-d * 0.3) / (1.0 + dist * dist * 0.0012); net = net > 0.05 ? (net - 0.05) * caustic(at * 0.27 + (vec2(flat3(at, 0.05), flat3(at + 31.0, 0.05)) - 0.5) * 2.2, uTime * 0.6) : 0.0;
-        vec3 direct = sun * max(S.y, 0.0) * 0.3183, lightIn = uSkyLight * 0.5 + direct + diff * 0.2, onBed = uSkyLight * 0.45 + direct * (0.7 + 1.6 * net) + diff * (0.3 + net);
-        vec3 body = poolColour(d, bed, mix(vec3(0.008, 0.068, 0.075), vec3(0.004, 0.03, 0.056), smoothstep(3.0, 9.0, d)), vec3(0.5, 0.125, 0.12), max(V.y, 0.08), lightIn, onBed);
-        vec3 c = body * (1.0 - fr) + mirrored(vW, R, -w.slope * vec2(0.05, 0.12) / (1.0 + dist * 0.006), 0.8 + 2.0 * wide) * fr + spec * 0.55 + sun * glitter(N, V, S, w.rough * 2.0 + 0.002) * 0.6 ; if (uNight > 0.02) c += vec3(0.42, 0.5, 0.66) * uNight * glitter(N, V, MOON, w.rough * 0.6 + 0.002) * 0.022;
-        foam = foam * smoothstep(0.32, 0.62, lace(vW.xz * 1.4, uTime * 1.6) + 0.35 * min(foam, 1.0)) + foamAt(vW.xz, vL.y * 1.6 + 0.6, w.height * 0.4, uTime) * 0.75 * smoothstep(7.0, 2.0, vL.y) / (1.0 + foot);
-        c = mix(c, vec3(0.8, 0.83, 0.83) * (uSkyLight * 0.45 + direct + diff * 0.3183), clamp(foam, 0.0, 0.94));
+        float onTop = sunny1(vW), below = d > 6.5 ? onTop : dist < 45.0 ? sunny(vec3(at.x, vW.y - d * 0.75, at.y)) : sunny1(vec3(at.x, vW.y - d * 0.75, at.y));
+        vec3 whole = sun * max(S.y, 0.0) * 0.3183, direct = whole * mix(1.0, below, 0.85), lightIn = uSkyLight * 0.5 + direct + diff * 0.2, onBed = uSkyLight * 0.45 + direct * (0.7 + 1.6 * net) + diff * (0.3 + net); lightIn *= 1.0 - 0.6 * vL.w; onBed *= 1.0 - 0.7 * vL.w;
+        vec3 body = poolColour(d, bed, mix(vec3(0.007, 0.055, 0.064), vec3(0.004, 0.028, 0.062), smoothstep(2.0, 6.5, d)) * mix(vec3(1.0), mix(vec3(0.7, 0.72, 0.85), vec3(1.3, 1.3, 1.45), bank * 0.6 + gust * 0.4), open), vec3(0.42, 0.105, 0.1), max(V.y, 0.08), lightIn, onBed);
+        vec3 c = body * (1.0 - fr) + mirrored(vW, R, -w.slope * vec2(0.05, 0.12) / (1.0 + dist * 0.006), 0.8 + 2.0 * wide) * fr + spec * 0.55 + sun * onTop * glitter(N, V, S, w.rough * 2.0 + 0.003) * 0.9; if (uNight > 0.02) c += vec3(0.42, 0.5, 0.66) * uNight * glitter(N, V, MOON, w.rough * 0.6 + 0.002) * 0.022;
+        if (foam > 0.001) foam *= smoothstep(0.32, 0.62, lace(vW.xz * 1.4, uTime * 1.6) + 0.35 * min(foam, 1.0)); if (vL.y < 7.0) foam += foamAt(vW.xz, vL.y * 1.6 + 0.6, w.height * 0.4, uTime) * 0.5 * smoothstep(7.0, 2.0, vL.y) / (1.0 + foot);
+        c = mix(c, vec3(0.8, 0.83, 0.83) * (uSkyLight * 0.45 + whole * onTop + diff * 0.3183), clamp(foam, 0.0, 0.94));
+        // Towards the sun the open sea shines, in the gusts and in single sparks.
+        if (sun.x > 0.01) { float to = max(dot(-V.xz, S.xz) / max(length(V.xz) * length(S.xz), 0.001), 0.0), wash = to * smoothstep(25.0, 220.0, dist), spark = smoothstep(0.6, 0.7, flat3(vW.xz + uTime * 0.6, 0.31) * 0.5 + flat3(vW.xz - uTime * 0.5, 0.83) * 0.5) / (1.0 + foot * 1.5); c += sun * onTop * wash * (0.012 + 0.055 * gust + 0.45 * spark) * (0.35 + 0.65 * open); }
         // At the horizon the sea takes the colour of the sky over it.
-        if (dist > 200.0) c = mix(c, skyAt(normalize(vec3(-V.x, 0.015, -V.z))), smoothstep(200.0, 800.0, dist) * 0.96);
+        if (dist > 260.0) c = mix(c, skyAt(normalize(vec3(-V.x, 0.015, -V.z))), smoothstep(260.0, 3500.0, dist) * 0.75);
         gl_FragColor = vec4(c, 1.0);
       }` }), 8);
   // Clear water in stone basins: tiles under it, threads of light, and rings from whatever falls in.
@@ -166,9 +178,11 @@ export function isles(shared: Uniforms, w: Isles) {
         if (vW.y < uClipY) discard; vec3 V = normalize(cameraPosition - vW), diff, spec; vec2 s = (vec2(texture(uNoise, vec3(vW.xz * 0.5, uTime * 0.11)).r, texture(uNoise, vec3(vW.xz * 0.5 + 0.4, uTime * 0.11 + 0.5)).r) - 0.5) * 0.7 + (vec2(texture(uNoise, vec3(vW.xz * 1.3, uTime * 0.2)).g, texture(uNoise, vec3(vW.xz * 1.3 + 0.4, uTime * 0.2 + 0.5)).g) - 0.5) * 0.5; float froth = 0.0;
         for (int i = 0; i < ${b.jets.length}; i++) { vec2 q = vW.xz - uJets[i]; float r = length(q) + 1e-3; s += q / r * sin(r * 13.0 - uTime * 11.0) * 0.34 * exp(-r * 0.75); froth += smoothstep(0.95, 0.3, r + 0.4 * lace(vW.xz * 3.0, uTime * 3.0)); }
         vec3 N = normalize(vec3(-s.x * 0.6, 1.0, -s.y * 0.6)), R = reflect(-V, N); R.y = abs(R.y); rig(vW, N, V, 90.0, diff, spec); float shade = sunny(vW + vec3(0.0, 0.1, 0.0)), d = 0.55; vec2 at = vW.xz - V.xz / max(V.y, 0.25) * d * 0.6 + s * 0.22;
-        vec2 t = abs(fract(at * 5.0) - 0.5); float joint = smoothstep(0.42, 0.47, max(t.x, t.y)), own = skyHash(floor(at * 5.0)); vec3 bed = mix(mix(vec3(0.2, 0.36, 0.34), vec3(0.3, 0.44, 0.39), own), vec3(0.42, 0.42, 0.37), joint * 0.6);
+        vec2 t = abs(fract(at * 5.0) - 0.5); float joint = smoothstep(0.42, 0.47, max(t.x, t.y)), own = skyHash(floor(at * 5.0)); vec3 bed = mix(mix(vec3(0.3, 0.45, 0.42), vec3(0.4, 0.53, 0.47), own), vec3(0.5, 0.5, 0.45), joint * 0.6);
         vec3 direct = sunLight() * max(SUN.y, 0.0) * 0.3183 * shade, up = uSkyLight * 0.4 + diff * 0.22 + vec3(1.0, 0.56, 0.24) * uWarm * 0.02; float net = caustic(at * 0.55, uTime * 0.8);
-        vec3 c = bed * exp(-vec3(0.62, 0.15, 0.13) * d * 1.8) * (up + direct * (0.55 + 1.7 * net) + diff * net * 0.5), sky = skyAt(R) * smoothstep(-0.05, 0.25, R.y) + vec3(1.0, 0.56, 0.24) * uWarm * 0.05 * smoothstep(0.3, 0.05, R.y); float fr = 0.03 + 0.97 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+        vec3 c = bed * exp(-vec3(0.62, 0.15, 0.13) * d * 1.8) * (up + direct * (0.55 + 1.7 * net) + diff * net * 0.5), Rs = reflect(-V, normalize(vec3(-s.x * 0.16, 1.0, -s.y * 0.16))); Rs.y = max(Rs.y, 0.01);
+        // The picture for the sea also holds the fair: look in it for what stands about 12 m along the mirrored ray.
+        vec3 sky = mirrored(vW + Rs * 12.0 / max(length(Rs.xz), 0.3), Rs, vec2(0.0), 0.6 + 2.0 * uDayMix); sky = mix(sky, skyAt(Rs), 0.65 * uDayMix); float fr = 0.03 + 0.97 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
         c = c * (1.0 - fr) + sky * fr + spec * 0.6 + sunLight() * glitter(N, V, SUN, 0.004) * 0.5 * shade; c = mix(c, vec3(0.8) * (up + direct + diff * 0.2), clamp(froth, 0.0, 0.85)); gl_FragColor = vec4(c, 1.0);
       }` }), 7);
   const lawn: { mesh: THREE.Mesh; ball: THREE.Sphere }[] = [];
@@ -191,9 +205,9 @@ export function isles(shared: Uniforms, w: Isles) {
       const ys = list.map(([x, z]) => w.land(x, z)), box = new THREE.Box3(); list.forEach(([x, z], i) => box.expandByPoint(new THREE.Vector3(x, ys[i], z))); g.boundingSphere = box.expandByScalar(0.8).getBoundingSphere(new THREE.Sphere()); const x = mesh(g, blades, 6); x.frustumCulled = true; lawn.push({ mesh: x, ball: g.boundingSphere });
     }
   }
-  let trees: Grove | undefined; void loadPlants().then((ok) => { if (!ok) return; trees = grove(u, COMMON, w.plants); root.add(trees.root); });
+  let trees: Grove | undefined; void loadPlants().then((ok) => { if (!ok) return; trees = grove(u, COMMON + '#define ambientAt(P) (ambientAt(P) + uGround * 0.55)\n', w.plants); root.add(trees.root); });
   return {
     root, water, wake, splash, warm: u.uWarm as { value: number },
-    update(eye?: THREE.PerspectiveCamera) { if (!eye) return; trees?.update(eye); for (const l of lawn) l.mesh.visible = l.ball.distanceToPoint(eye.position) < 70; },
+    update(eye?: THREE.PerspectiveCamera) { if (!eye) return; ground.geometry = eye.position.y > 26 ? rough : land; trees?.update(eye); for (const l of lawn) l.mesh.visible = l.ball.distanceToPoint(eye.position) < 70; },
   };
 }

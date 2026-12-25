@@ -12,7 +12,7 @@ import type { Rock } from '../render/isles';
 import type { Plant } from '../render/plants';
 import { townScene, type Pane } from '../render/town';
 import { DOORS, type Door } from './doors';
-import { gate, stall } from './grounds';
+import { stall } from './grounds';
 import type { Decor, Venue } from './index';
 import { FLOOR, StageKit } from './kit';
 
@@ -116,7 +116,7 @@ interface House { to: StageId; n: number; r: number; w: number; h: number; wall:
 const SHUT: RGB = [0.04, 0.2, 0.2], BLUE: RGB = [0.05, 0.16, 0.36], PINE: RGB = [0.05, 0.17, 0.09], WINE: RGB = [0.3, 0.05, 0.06];
 /** Eight houses in an arc behind the fair. Their doors lead indoors. */
 const HOUSES: House[] = [
-  { to: 'club', n: 122, r: 19.6, w: 6.2, h: 5.2, wall: [0.05, 0.045, 0.055], trim: WINE, name: 'CLUB', neon: '#ff3b30' }, { to: 'cafe', n: 99, r: 19.6, w: 6.4, h: 4.6, wall: [0.74, 0.38, 0.25], trim: SHUT, name: 'CAFÉ LUA', neon: '#ffc27a' },
+  { to: 'club', n: 122, r: 19.6, w: 6.2, h: 5.2, wall: [0.5, 0.42, 0.33], trim: WINE, name: 'CLUB', neon: '#ff3b30' }, { to: 'cafe', n: 99, r: 19.6, w: 6.4, h: 4.6, wall: [0.74, 0.38, 0.25], trim: SHUT, name: 'CAFÉ LUA', neon: '#ffc27a' },
   { to: 'loops', n: 76, r: 20, w: 6, h: 6.8, wall: [0.72, 0.56, 0.3], trim: PINE, name: 'SLIPKNOT', neon: '#a8f0ff' }, { to: 'monolith', n: 54, r: 19.4, w: 5.8, h: 5, wall: [0.36, 0.56, 0.56], trim: BLUE, name: 'MONOLITH', neon: '#d8c4ff' },
   { to: 'warehouse', n: 31, r: 20, w: 6.4, h: 6.4, wall: [0.7, 0.33, 0.27], trim: BLUE, name: 'WAREHOUSE', neon: '#ff9a5a' }, { to: 'arena', n: 8, r: 19.6, w: 6.4, h: 7.2, wall: [0.75, 0.62, 0.46], trim: SHUT, name: 'ARENA', neon: '#8fd0ff' },
   { to: 'lattice', n: -14, r: 20, w: 5.8, h: 5, wall: [0.73, 0.45, 0.42], trim: PINE, name: 'LATTICE', neon: '#9dffc4' }, { to: 'helix', n: -35, r: 20.6, w: 5.4, h: 6, wall: [0.42, 0.5, 0.62], trim: WINE, name: 'HELIX', neon: '#ff8ae0' },
@@ -157,6 +157,7 @@ SOLID.push(turned((GANG.x0 + GANG.x1) / 2, GANG.z, 0, (GANG.x1 - GANG.x0) / 2, 0
 
 // ---------- Drawing ----------
 const paintOf = (c: RGB, rough = 0.72): Finish => ({ c, rough, metal: 0 }), lime = (c: RGB): Finish => ({ c, rough: 16.86, metal: 0 }), canvas = (c: RGB): Finish => ({ c, rough: 15.82, metal: 0 }), TILE: Finish = { c: [0.44, 0.17, 0.085], rough: 13.8, metal: 0 }, STONE: Finish = { c: [0.5, 0.44, 0.35], rough: 13.86, metal: 0 }, BOARD: Finish = { c: [0.33, 0.24, 0.155], rough: 14.82, metal: 0 }, BEAM: Finish = { c: [0.23, 0.165, 0.112], rough: 14.88, metal: 0 }, PLANKS: Finish = { c: [0.3, 0.2, 0.13], rough: 3.7, metal: 0 };
+const NAIL: Finish = { c: [0.05, 0.035, 0.028], rough: 0.6, metal: 0.4 };
 /** Tells wood which way its grain runs: along the longest side of each piece. */
 function grained(raw: ModelBuilder): ModelBuilder {
   const v = new THREE.Vector3(), e = new THREE.Euler(), b = Object.create(raw) as ModelBuilder, way = (f: Finish, x: number, y: number, z: number, rot?: Vec3): Finish => { if (f.rough < 14 || f.rough >= 15) return f; v.set(x, y, z); if (rot) v.applyEuler(e.set(...rot)); v.normalize(); return { ...f, metal: abs(v.y) > 0.75 ? 2 : ((atan2(v.z, v.x) / PI) % 1 + 1) % 1 }; }, most = (w: number, h: number, d: number): Vec3 => (w >= h && w >= d ? [1, 0, 0] : h >= d ? [0, 1, 0] : [0, 0, 1]);
@@ -184,7 +185,10 @@ function pier({ b }: Decor) {
   for (const p of PIER) {
     if (p.run !== last) { last = p.run; post = null; }
     const a = atan2(-p.dz, p.dx), i = Math.round(p.s / 1.1), side = (s: number, y: number): Vec3 => [p.x - p.dz * s, p.y + y, p.z + p.dx * s], wet = land(p.x, p.z) < SEA, turn = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, a, p.tilt, 'YXZ'))).toArray().slice(0, 3) as Vec3;
-    for (let k = 0; k < 5; k++) { const t = ((k + 0.5) / 5 - 0.5) * p.len, tone = 0.68 + 0.6 * hash(i * 5 + k, p.run), more = 0.05 * hash(i * 5 + k, 7); b.add(new THREE.BoxGeometry(p.len / 5 - 0.012 - 0.012 * hash(i * 5 + k, 8), 0.07, WIDE * 2 + more), { ...BOARD, c: [0.35 * tone, 0.262 * tone, 0.18 * tone] }, [p.x + p.dx * t, p.y - 0.035 + Math.tan(p.tilt) * t, p.z + p.dz * t], turn); }
+    for (let k = 0; k < 5; k++) { const t = ((k + 0.5) / 5 - 0.5) * p.len, tone = 0.68 + 0.6 * hash(i * 5 + k, p.run), more = 0.05 * hash(i * 5 + k, 7); b.add(new THREE.BoxGeometry(p.len / 5 - 0.012 - 0.012 * hash(i * 5 + k, 8), 0.07, WIDE * 2 + more), { ...BOARD, c: [0.29 * tone, 0.215 * tone, 0.148 * tone] }, [p.x + p.dx * t, p.y - 0.035 + Math.tan(p.tilt) * t, p.z + p.dz * t], turn);
+      // Iron nails, two at each end of the board.
+      for (const e of [-1, 1]) for (const o of [-1, 1]) { const f = t + o * p.len * 0.05, w = e * (WIDE - 0.3 - 0.03 * hash(i * 5 + k, o + 3)); b.add(new THREE.CircleGeometry(0.011, 6).rotateX(-PI / 2), NAIL, [p.x + p.dx * f - p.dz * w, p.y + 0.0025 + Math.tan(p.tilt) * f, p.z + p.dz * f + p.dx * w]); }
+    }
     for (const s of [-1, 1]) b.add(new THREE.BoxGeometry(p.len + 0.06, 0.26, 0.14), BEAM, side(s * (WIDE - 0.2), -0.22), turn).add(new THREE.BoxGeometry(p.len + 0.06, 0.12, 0.14), BEAM, side(s * (WIDE - 0.07), 0.06), turn);
     if (i % 4 === 1 && wet) { for (const s of [-1, 1]) b.tube(side(s * (WIDE - 0.3), -0.1), [p.x - p.dz * s * (WIDE - 0.15), SEA - 3, p.z + p.dx * s * (WIDE - 0.15)], 0.14, BEAM, 7); b.add(new THREE.BoxGeometry(0.2, 0.22, WIDE * 2 - 0.4), BEAM, side(0, -0.42), [0, a, 0]); }
     if (i % 6 === 2) { const now = [-1, 1].map((s) => side(s * (WIDE - 0.1), 2.95)); [-1, 1].forEach((s, k) => { b.tube(side(s * (WIDE - 0.1), 0), now[k], 0.05, BEAM, 6); if (post) wire(b, post.p[k], now[k], 5, 0.42); }); post = { p: now }; }
@@ -310,11 +314,11 @@ function decor(given: Decor) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(ix); g.computeVertexNormals(); b.add(g, leaf).add(g.clone().setIndex(ix.slice().reverse()).toNonIndexed(), leaf);
     }
   }
-  for (const q of DOORS.town) if (!q.own) gate(d, q, NAMES[q.to] ?? q.to);
+  // The arches themselves are built for every place; here the back of the board says where you are coming back to.
+  for (const q of DOORS.town) if (q.look === 'arch') { const a = q.n * DEG; sign('ILHAS', [q.x - sin(a) * 0.05, 3.25, q.z - cos(a) * 0.05], q.n + 180, 3, 0.62, '#ffe2b0', 1.1); }
   // Far islets, so the sea has a distance.
   for (let i = 0; i < 9; i++) { const a = 0.4 + i * 0.71, R = 380 + 260 * hash(i, 81), s = 16 + 34 * hash(i, 82); sheet(b, (u, v) => { const t = u * TAU, e = 1 - v, q = e * (0.75 + 0.5 * noise(cos(t) * 2 + 9, sin(t) * 2 + 9, i)); return [cos(a) * R + cos(t) * s * q, SEA - 0.6 + s * 0.26 * (1 - e ** 1.5) * (0.55 + 0.9 * noise(cos(t) * e * 3 + 20, sin(t) * e * 3 + 20, i + 5)), sin(a) * R + sin(t) * s * 0.5 * q]; }, 30, 9, { c: [0.13, 0.17, 0.17], rough: 1, metal: 0 }); }
 }
-const NAMES: Partial<Record<StageId, string>> = { street: 'Cidade', eightball: '8-Ball', wicker: 'Vime', paperbark: 'Paperbark', festival: 'Festival' };
 
 const people = (s: Spot, gap: number) => { const c = local(s.x, s.z, s.n)(0, 0, s.d / 2 + 6.2), q = s.id === 'main' ? 10 : 7; return { x0: c[0] - q, x1: c[0] + q, z0: c[2] - q, z1: c[2] + q, gap, y: 0, face: [s.x, s.z] as [number, number] }; };
 export const town: Venue = {
@@ -328,10 +332,10 @@ export const town: Venue = {
     return STAGES.some((s) => { const [u, v] = back(s.x, s.z, s.n, x, z); return hypot(x - s.x, z - s.z) < 22 && (v < s.d / 2 + 1.4 || abs(u) > s.w / 2 + 2.4) && !(x > -40 && x < -30 && z > 30); });
   },
   cameras: { crowd: { pos: [2.4, 1.9, 30], look: [-0.6, 5.4, 0], fov: 66 }, wide: { pos: [-14, 40, 92], look: [2, 0, -4], fov: 58 }, drone: { pos: [22, 74, 112], look: [2, 0, -8], fov: 52 }, stage: { pos: [TOWER.x + 3.2, TOWER.top + 2, TOWER.z + 2.6], look: [12, 1, 4], fov: 66 } },
-  mirror: { y: SEA, rect: [-110, -110, 110, 110], wet: 1 }, far: 1100,
-  ground: 'void', sky: 'dusk', room: null, haze: 0.0042, fog: 0.00022, air: 0.2, contact: 0.85, stars: true, grade: [0.3, 0.26, 0.74], nightLight: [0.045, 0.062, 0.11], bounds: [-98, -104, 98, 84], walk: [-98, -104, 98, 84],
+  mirror: { y: SEA, rect: [-110, -110, 110, 110], wet: 1 }, far: 9000,
+  ground: 'void', sky: 'dusk', room: null, haze: 0.0042, fog: 0.00022, air: 0.2, contact: 0.85, stars: true, grade: [0.3, 0.26, 0.74], nightLight: [0.044, 0.054, 0.085], bounds: [-98, -104, 98, 84], walk: [-98, -104, 98, 84],
   solid: SOLID, decor,
-  scene: (shared) => townScene(shared, toys, { sea: SEA, land: soil, paint, shore, glow, rocks: ROCKS, grass: GRASSES, ponds: [{ x: 0, z: 9, r: 4.35, y: 0.13, jets: PLAY.jets }], box: [-90, -98, 82, 64], cell: 0.8, plants: PLANTS }, { panes: PANES, bulbs: BULBS, stages: STAGES.map((s) => ({ ...s })), tower: TOWER, cabin: CABIN }),
+  scene: (shared) => townScene(shared, toys, { sea: SEA, land: soil, paint, shore, glow, roof: (x, z) => smooth(3.4, 0.9, nearPier(x, z)), rocks: ROCKS, grass: GRASSES, ponds: [{ x: 0, z: 9, r: 4.35, y: 0.13, jets: PLAY.jets }], box: [-90, -98, 82, 64], cell: 0.8, plants: PLANTS }, { panes: PANES, bulbs: BULBS, stages: STAGES.map((s) => ({ ...s })), tower: TOWER, cabin: CABIN }),
   build() {
     const k = new StageKit(), side = (x: number) => ((x + 540) % 360) - 180;
     for (const s of STAGES) {
