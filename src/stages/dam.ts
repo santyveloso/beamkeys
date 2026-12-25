@@ -117,7 +117,8 @@ export const dam: Venue = {
       for (let i = 0; i < 6; i++) k.add('flame', 'flames', [s * (20 + i * 9), 1.1, -34.6], { s: [2.2, 1, 1] }); for (let i = 0; i < 2; i++) k.add('flame', 'flames', [s * (11 - i * 5), DECK, -35.6], { s: [1.6, 1, 1] });
       for (let i = 0; i < 3; i++) k.add('co2', 'co2', [s * (24 + i * 15), 1.1, -34.6], { r: [10, 0, s * 6] });
       k.add('spark', 'sparks', [s * 8.5, DECK, -36.4], { s: [1.2, 1, 1] }); k.add('confetti', 'confetti', [s * 13.8, DECK, -36], { r: [30, 0, s * -10] });
-      for (const a of [0.12, 0.34]) k.add('firework', 'fireworks', onDam(s * a, DAM.h + 0.2, -4));
+      // Shells made for a wall this size: each opens about eighty metres wide.
+      for (const a of [0.09, 0.26, 0.42]) k.add('firework', 'fireworks', onDam(s * a, DAM.h + 0.2, -4), { s: [3.6, 1, 1] });
       for (let i = 0; i < 5; i++) k.add('speaker', 'subs', [s * (19 + i * 12), 0, -32.6], { s: [1, 1, 1], content: 'sub' });
     });
     for (const [x, z] of TOWERS) {

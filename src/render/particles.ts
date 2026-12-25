@@ -202,20 +202,21 @@ export class Particles {
     for (let i = this.flashes.length - 1; i >= 0; i--) if ((this.flashes[i].age += dt) > this.flashes[i].life) this.flashes.splice(i, 1);
   }
   private launch(e: Emitter, color: RGB) {
-    const R = Math.random, q = e.s, style = Math.floor(R() * 4);
+    // Big shells do not climb as much higher as they open wider.
+    const R = Math.random, q = e.s, lift = q > 1 ? Math.sqrt(q) * 0.8 + 0.2 : q, style = Math.floor(R() * 4);
     // Low ceilings get a small burst straight over the booth instead of a shell.
     if (q < 0.4) { this.burst({ x: e.x + (R() - 0.5) * 7, y: e.y + 2.6, z: e.z + R() * 5, vx: 0, vy: 0, vz: 0, fuse: 0, color, style, power: q }); return; }
-    this.shells.push({ x: e.x, y: e.y, z: e.z, vx: ((R() - 0.5) * 9 + e.dx * 8) * q, vy: (31 + R() * 7) * q, vz: ((R() - 0.5) * 6 - 2) * q, fuse: 1.55 + R() * 0.35, color, style, power: q });
+    this.shells.push({ x: e.x, y: e.y, z: e.z, vx: ((R() - 0.5) * 9 + e.dx * 8) * lift, vy: (31 + R() * 7) * lift, vz: ((R() - 0.5) * 6 - 2) * lift, fuse: 1.55 + R() * 0.35, color, style, power: q });
   }
   private burst(s: Shell) {
-    const n = 210, R = Math.random, c = s.color, gold = hexToLinear('#ffcf7a');
+    const big = Math.sqrt(Math.max(1, s.power)), n = Math.round(210 * Math.min(1.45, big)), R = Math.random, c = s.color, gold = hexToLinear('#ffcf7a');
     for (let i = 0; i < n; i++) {
       const y = 1 - (2 * (i + 0.5)) / n, a = i * 2.39996, q = Math.sqrt(1 - y * y), inner = s.style === 1 && i % 3 === 0;
       let v = (15 + R() * 2.2) * (inner ? 0.5 : 1) * s.power, dy = y;
       if (s.style === 2) { v *= 0.72 + R() * 0.2; }
       if (s.style === 3) dy = y * 0.25;
       const k = inner || s.style === 2 ? gold : c, b = 9;
-      this.streaks.add(s.x, s.y, s.z, 0.085 * (0.35 + 0.65 * s.power), Math.cos(a) * q * v + s.vx * 0.3, dy * v, Math.sin(a) * q * v, s.style === 2 ? 0.85 : 1.25, (s.style === 2 ? 3 : 1.7) + R() * 0.5, 1, k[0] * b + 0.4, k[1] * b + 0.4, k[2] * b + 0.4, s.style === 2 ? 4.2 : 3);
+      this.streaks.add(s.x, s.y, s.z, 0.085 * (0.35 + 0.65 * s.power), Math.cos(a) * q * v + s.vx * 0.3, dy * v, Math.sin(a) * q * v, s.style === 2 ? 0.85 : 1.25, ((s.style === 2 ? 3 : 1.7) + R() * 0.5) * Math.sqrt(big), 1, k[0] * b + 0.4, k[1] * b + 0.4, k[2] * b + 0.4, s.style === 2 ? 4.2 : 3);
     }
     this.flashes.push({ x: s.x, y: s.y, z: s.z, radius: 6, r: (c[0] * 2600 + 700) * s.power ** 2, g: (c[1] * 2600 + 700) * s.power ** 2, b: (c[2] * 2600 + 700) * s.power ** 2, age: 0, life: 1.3 });
     this.onSound?.('burst', s.x, s.z);
