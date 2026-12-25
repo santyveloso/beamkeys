@@ -15,7 +15,7 @@ Guide for coding agents (Codex, Antigravity/Gemini, Claude). `CLAUDE.md` and `GE
 |---|---|
 | `npm run dev` | development server |
 | `npm run check` | types and unit tests, about 20 s. Run after every change |
-| `npm run e2e` | all six browser suites, several minutes. Run before merging |
+| `npm run e2e` | all six browser suites, two at a time, several minutes. Run before merging, in the background: each suite prints its line as it ends, so there is nothing to poll |
 | `npm run e2e -- menu world` | only some of them: `main`, `menu`, `more`, `walk`, `world`, `venues` |
 | `node tools/shots.mjs .tmp/a- '[{"stage":"wicker","cam":"wide","keys":["KeyQ"],"t":2,"hour":18.4,"name":"dusk"}]' 1280 720` | screenshot to `.tmp/a-dusk.png` |
 | `node tools/perf.mjs wicker 1920 1080` | milliseconds per frame of a heavy scene |
@@ -77,7 +77,7 @@ All test tools use an invisible, muted Chrome (`tools/browser.mjs`). Never open 
 - If a stage changes shape, its miniature on the map is out of date until you bake it again.
 - On the desk, `M` is a light key: the map opens with the button. On foot, `M` opens it.
 - On the desk, Escape first clears a selection or stops the opening show; if there was one, only the next Escape opens the menu.
-- The e2e tests `main` and `more` share `dist`, so do not run them at the same time. Tools use ports 5190–5199 and 9337.
+- No suite writes to `dist`, so an open `npm run preview` keeps its build. Tools use ports 5190–5199 and 9337.
 - The film and pictures in `docs/` predate the map, the day and the newest stages.
 - macOS has no `timeout` command.
 
