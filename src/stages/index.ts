@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import type { RigInfo } from '../core/animations';
 import type { Stage, StageId } from '../core/types';
 import type { CrowdZone } from '../render/crowd';
+import type { Stroll } from '../explore/folk';
 import type { Obstacle } from '../explore/walk';
 import type { Toys } from '../explore/toys';
 import type { FabricPlan } from '../render/fabric';
@@ -134,6 +135,8 @@ export interface Venue {
   /** Carved walls, with `aGlow` light baked in, and the two colours that light has when the venue opens. */
   sculpture?(): THREE.BufferGeometry;
   glow?: [V3, V3];
+  /** People who walk about. */
+  stroll?: Stroll;
   /** Places inside the crowd zones where nobody stands. */
   outside?(x: number, z: number): boolean;
   build(): Stage;

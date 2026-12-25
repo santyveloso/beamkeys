@@ -42,7 +42,7 @@ describe('modelled people', () => {
   it('walks: the legs of a reflection swing in turn', () => {
     const g = person(presets[1], 'idle', false)!, p = g.getAttribute('position').array, feet = () => {
       const z = [0, 0], n = [0, 0];
-      for (let i = 0; i < p.length; i += 3) if (p[i + 1] < 0.09) { const s = p[i] > 0 ? 0 : 1; z[s] += p[i + 2]; n[s]++; }
+      for (let i = 0; i < p.length; i += 3) if (p[i + 1] < 0.2) { const s = p[i] > 0 ? 0 : 1; z[s] += p[i + 2]; n[s]++; }
       return z[0] / n[0] - z[1] / n[1];
     };
     expect(Math.abs(feet())).toBeLessThan(0.05);

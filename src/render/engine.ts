@@ -15,7 +15,9 @@ import { HOUSE, VENUES, type Venue } from '../stages';
 import { quatOf } from '../stages/kit';
 import { createBeams } from './beams';
 import { CameraRig } from './camera';
-import { Colliders } from './collide';
+import { Colliders, itemBox } from './collide';
+import { Folk, Ground } from '../explore/folk';
+import { obstaclesOf } from '../explore/walk';
 import { Crowd } from './crowd';
 import { FULLSCREEN_VERT, MAX_LIGHTS, MAX_POINTS, MAX_SCREENS, SKY_GLSL } from './glsl';
 import { LightField, SLAB_HEIGHT } from './lightField';
@@ -242,6 +244,7 @@ export class Engine {
     this.crowd.stage = v.id;
     this.crowd.sunny = !v.room;
     if (floor !== this.floorKey) this.crowd.build(v.crowd, (x, z, y) => DOORS[v.id].some((d) => Math.hypot(d.x - x, d.z - z) < 1.9) || v.outside?.(x, z) || clear.some((r) => inside(r, x, z)) || this.colliders.insideDeck(items, x, z, 0.75, y));
+    if (floor !== this.floorKey) { const standing = this.crowd.standing; this.crowd.stroll(v.stroll ? new Folk(new Ground(v.stroll, obstaclesOf(items, itemBox, v.solid), standing), standing) : null); }
     this.floorKey = floor;
     this.particles.setItems(items, (i) => { const d = new THREE.Vector3(0, 1, 0).applyQuaternion(quatOf(i.r)); return [d.x, d.y, d.z]; });
     this.lastAim.fill(99);
@@ -358,7 +361,8 @@ export class Engine {
     if (this.crowd.count) this.post.draw(this.crowd.mapMaterial, this.crowd.mapTarget);
     this.crowd.updateDetail(cam);
     this.world.scene?.simulate?.((m, t) => this.post.draw(m, t), this.lightCount);
-    this.crowd.animate(f.time, f.beat, s.uEnergy.value as number);
+    this.crowd.you = this.world.walking ? { x: cam.position.x, y: cam.position.y - 1.68, z: cam.position.z } : null;
+    this.crowd.animate(f.time, f.beat, s.uEnergy.value as number, cam);
     if (this.unseen) { this.owed += f.dt; return; }
     this.renderShadows(mixer);
 

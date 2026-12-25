@@ -7,6 +7,7 @@ import { change, compatible, item, type Look, outfit, parts, type Slot, slots, v
 import type { StageId } from '../core/types';
 import { hash } from '../core/math';
 import { FULLSCREEN_VERT, LIGHTS_GLSL } from './glsl';
+import { even, type Folk, type Stroller } from '../explore/folk';
 import type { Uniforms } from './lit';
 import { CROWD_POSES, personGeometry } from './people';
 import { type Actor, BONES, distant, guest as embody, type Motion, ready, silhouettes, solve, still } from './model';
@@ -26,8 +27,10 @@ export interface CrowdZone {
 const MAP = 160;
 /** Body detail: mesh cell size, and the distance up to which it is used. */
 const DETAIL = [{ cell: 0.062, to: 8 }, { cell: 0.102, to: 20 }, { cell: 0.15, to: 100 }, { cell: 0.26, to: 1e9 }], FAR = DETAIL[3];
-/** Up to here everybody is a full person of their own. */
-const NEAR = 4.2;
+/** Up to here everybody is a full person of their own: in a dense field, and where there is room to look at people. Closer still they get their finest model. */
+const NEAR = 5, ROOMY = 18, FINE = 5.5, MOST = 40;
+/** Walkers drawn one by one, at most. */
+const STROLLERS = 26;
 
 const MAP_FRAG = /* glsl */ `
 ${LIGHTS_GLSL}
@@ -60,6 +63,9 @@ uniform vec3 uAmbient;
 uniform vec4 uStageBox;
 varying vec3 vN, vCol, vLight, vDir, vW;
 varying float vPhone, vOpen;
+#ifdef WALK
+attribute vec2 iStep; // phase and swing of the stride
+#endif
 #ifdef CLOSE
 attribute vec3 aAlbedo, aSurface;
 attribute vec4 aBone, aWeight;
@@ -79,6 +85,16 @@ void main() {
   mat4 M = uBones[int(aBone.x)] * aWeight.x + uBones[int(aBone.y)] * aWeight.y + uBones[int(aBone.z)] * aWeight.z + uBones[int(aBone.w)] * aWeight.w;
   p = (M * vec4(p, 1.0)).xyz; n = mat3(M) * n;
   #else
+  #ifdef WALK
+  {
+    // Seen from afar, two legs and two arms that swing are enough.
+    float sd = p.x > 0.0 ? 1.0 : -1.0, q = sin(iStep.x) * sd * iStep.y, ax = abs(p.x), a = 0.0, top = 0.9;
+    if (p.y < 0.92 && ax < 0.24) { a = -0.46 * q; float k = iStep.y * 0.75 * max(0.0, sin(iStep.x + (sd > 0.0 ? 2.2416 : -0.9))) * smoothstep(0.56, 0.4, p.y); p.z -= sin(k) * (0.48 - min(p.y, 0.48)); p.y += (1.0 - cos(k)) * (0.48 - min(p.y, 0.48)); }
+    else if (ax > 0.17 && p.y < 1.42) { a = 0.42 * q; top = 1.42; }
+    float ca = cos(a), sa = sin(a); vec2 h = p.yz - vec2(top, 0.0); p.yz = vec2(ca * h.x - sa * h.y, sa * h.x + ca * h.y) + vec2(top, 0.0); n.yz = vec2(ca * n.y - sa * n.z, sa * n.y + ca * n.z);
+    p.y -= 0.86 * (1.0 - cos(0.46 * iStep.y * sin(iStep.x)));
+  }
+  #endif
   float dance = floor(iLook.x), s = fract(iLook.x), e = uEnergy, own = 0.75 + 0.5 * fract(s * 7.3);
   // Everyone feels the same beat with their own delay; energy decides how high they jump.
   float b = uBeat + (fract(s * 3.7) - 0.5) * 0.22, hop = abs(sin(3.14159 * b));
@@ -157,12 +173,21 @@ const POSE_SHARE = [0.2, 0.34, 0.46, 0.52, 0.6, 0.7, 0.78, 0.87, 0.93, 1.01];
 // Two RGB444 swatches fit exactly into a 24-bit float mantissa.
 function pack(c: number) { return ((c >> 12) & 0xf00) | ((c >> 8) & 0xf0) | ((c >> 4) & 15); }
 interface Guest { pose: number; look: Look }
-interface Close { mesh: THREE.Mesh; actor: Actor; matrices: Float32Array; seed: number; dance: number }
+interface Close { mesh: THREE.Mesh; actor: Actor; matrices: Float32Array; seed: number; dance: number; place: Float32Array; look: number }
+interface Wanted { guest: Guest; place: Float32Array; look: Float32Array; dist: number; fine: boolean }
+/** Those who walk: who they are, and one set of figures for each pose, at every distance and once for the mirror in the floor. */
+interface Walking { folk: Folk; guests: Guest[]; looks: Float32Array; groups: { ids: number[]; levels: THREE.InstancedBufferGeometry[]; meshes: THREE.Mesh[] }[]; group: THREE.Group; mirror: THREE.Group; shade: THREE.InstancedBufferGeometry | null }
 export class Crowd {
   private closeMaterial: THREE.ShaderMaterial;
   private close = new Map<Guest, Close>();
+  /** The same people with every fold and finger, for those right in front of you. */
+  private finest = new Map<Guest, Close>();
+  private walking: Walking | null = null;
+  private then = 0;
+  /** Where the visitor stands, if they are on foot. */
+  you: { x: number; y: number; z: number } | null = null;
   /** Guests about to be met, waiting for their clothes. */
-  private queue: { guest: Guest; place: Float32Array; look: Float32Array; dist: number }[] = [];
+  private queue: Wanted[] = [];
   private motion: Motion = still();
   private last: [CrowdZone[], (x: number, z: number, y: number) => boolean] | null = null;
   private real = false;
@@ -180,6 +205,7 @@ export class Crowd {
   /** Shadows of the people, only drawn while the sun is up. */
   shadeMesh: THREE.Mesh | null = null;
   private material: THREE.ShaderMaterial;
+  private strideMaterial: THREE.ShaderMaterial;
   private shade: THREE.ShaderMaterial | null = null;
   private people: { guests: Guest[]; place: Float32Array; look: Float32Array; levels: THREE.InstancedBufferGeometry[]; meshes: THREE.Mesh[] }[] = [];
   private instGroup = new THREE.Group();
@@ -196,6 +222,7 @@ export class Crowd {
     const u = { ...shared, uMapRect: { value: this.rect }, uCrowdLight: { value: this.mapTarget.textures[0] }, uCrowdDir: { value: this.mapTarget.textures[1] } };
     this.closeMaterial = new THREE.ShaderMaterial({ uniforms: { ...u, uBones: { value: new Float32Array(BONES * 16) } }, vertexShader: VERT, fragmentShader: FRAG, defines: { CLOSE: 1, BONES }, side: THREE.DoubleSide });
     this.material = new THREE.ShaderMaterial({ uniforms: u, vertexShader: VERT, fragmentShader: FRAG });
+    this.strideMaterial = new THREE.ShaderMaterial({ uniforms: u, vertexShader: VERT, fragmentShader: FRAG, defines: { WALK: 1 } });
   }
 
   /** The modelled figures once they have arrived, simple ones until then. */
@@ -212,8 +239,9 @@ export class Crowd {
     this.mergedRefl?.geometry.dispose();
     this.mergedRefl = null;
     for (const p of this.people) for (const g of p.levels) g.dispose();
-    for (const m of this.close.values()) m.mesh.geometry.dispose();
-    this.close.clear();
+    for (const l of [this.close, this.finest]) { for (const m of l.values()) m.mesh.geometry.dispose(); l.clear(); }
+    for (const w of this.walking?.groups ?? []) for (const g of w.levels) g.dispose();
+    this.walking?.shade?.dispose(); this.walking = null;
     this.shadeMesh?.geometry.dispose();
     this.instGroup.clear();
     this.group.clear();
@@ -351,13 +379,64 @@ export class Crowd {
       this.people.push({ guests: guests[i], place: new Float32Array(p), look: new Float32Array(look[i]), levels: shapes[i].map(make), meshes });
     });
     this.sortedAt.set(1e9, 0, 0);
+    this.shapesNow = shapes;
+    if (this.folk) this.stroll(this.folk);
   }
+  private shapesNow: THREE.BufferGeometry[][] = [];
+  private folk: Folk | null = null;
+  /** Where everybody stands, for those who have to walk round them. */
+  get standing(): [number, number][] { return this.people.flatMap((p) => p.guests.map((_, i): [number, number] => [p.place[i * 4], p.place[i * 4 + 2]])); }
+  /** Lets people walk about. They are dressed like everybody else here. */
+  stroll(folk: Folk | null) {
+    this.folk = folk; if (this.walking) { this.instGroup.remove(this.walking.group); this.group.remove(this.walking.mirror); this.walking = null; } if (!folk?.people.length) return;
+    const n = folk.people.length, looks = new Float32Array(n * 4), group = new THREE.Group(), mirror = new THREE.Group(); mirror.visible = false; this.instGroup.add(group); this.group.add(mirror);
+    const guests = folk.people.map((p, i): Guest => {
+      const id = 7000 + i, pose = CALM[Math.floor(hash(id, 4) * CALM.length)], look = suit(outfit(id, vibeAt(this.stage, id)), pose, id), c = look.colors; look.hand = 'none';
+      looks.set([p.seed * .99999, p.height, pack(c.top) + 4096 * pack(c.bottom), pack(c.skin) + 4096 * pack(c.hair || c.skin)], i * 4); return { pose, look };
+    });
+    const groups = CALM.flatMap((pose) => {
+      const ids = guests.flatMap((g, i) => (g.pose === pose ? [i] : [])); if (!ids.length) return [];
+      const meshes: THREE.Mesh[] = [], levels = [...this.shapesNow[pose], this.shapesNow[pose][2]].map((g, lv) => {
+        const ig = new THREE.InstancedBufferGeometry(); ig.index = g.index; for (const k of ['position', 'normal', 'aInfo']) ig.setAttribute(k, g.getAttribute(k));
+        for (const [k, size] of [['iPlace', 4], ['iLook', 4], ['iStep', 2]] as const) ig.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(ids.length * size), size).setUsage(THREE.DynamicDrawUsage));
+        const m = new THREE.Mesh(ig, this.strideMaterial); m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = -1; (lv === 4 ? mirror : group).add(m); meshes.push(m); return ig;
+      });
+      return [{ ids, levels, meshes }];
+    });
+    let shade: THREE.InstancedBufferGeometry | null = null;
+    if (this.shadeMesh) { const old = this.shadeMesh.geometry; shade = new THREE.InstancedBufferGeometry(); shade.setAttribute('position', old.getAttribute('position')); shade.setIndex(old.index); shade.setAttribute('iPlace', new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage)); shade.instanceCount = n; const m = new THREE.Mesh(shade, this.shade!); m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = 10; this.shadeMesh.add(m); }
+    this.walking = { folk, guests, looks, groups, group, mirror, shade };
+  }
+  /** Moves those who walk, and shares them out over the levels of detail. */
+  private strollers(dt: number, cam: THREE.Vector3, dir: THREE.Vector3) {
+    const w = this.walking!, all = w.folk.people; w.folk.update(dt, this.you); this.near.length = 0;
+    const far = all.map((p) => Math.hypot(p.x - cam.x, p.z - cam.z)), up = Math.abs(dir.y) > .6, fl = Math.hypot(dir.x, dir.z) || 1, seen = (p: Stroller, d: number) => this.all || up || d < 2.5 || ((p.x - cam.x) * dir.x + (p.z - cam.z) * dir.z) / fl > d * .3;
+    const order = all.map((_, i) => i).filter((i) => far[i] < ROOMY && Math.abs(cam.y - 1.2 - all[i].y) < 4 && seen(all[i], far[i])).sort((a, b) => far[a] - far[b]).slice(0, STROLLERS), alone = new Set<number>();
+    for (const m of [this.close, this.finest]) for (const g of w.guests) { const c = m.get(g); if (c) c.mesh.visible = false; }
+    if (ready()) for (const i of order) {
+      const p = all[i], g = w.guests[i], fine = far[i] < FINE, best = (fine && this.finest.get(g)) || this.close.get(g) || this.finest.get(g);
+      if (!best || (fine && !this.finest.has(g))) this.near.push({ guest: g, dist: far[i], fine, place: new Float32Array([p.x, p.y, p.z, p.yaw]), look: w.looks.slice(i * 4, i * 4 + 4) });
+      if (!best) continue;
+      best.place.set([p.x, p.y, p.z, p.yaw]); best.mesh.geometry.getAttribute('iPlace').needsUpdate = true; best.mesh.geometry.boundingSphere!.center.set(p.x, p.y + 1.1, p.z); best.mesh.visible = far[i] > .3; alone.add(i);
+      const m = Object.assign(this.motion, still()), a = p.amount, t = this.then; m.phase = even(p.phase); m.amount = a; m.look = p.look; m.loose = .1 + .03 * a; m.lean = .025 * a; m.nod = .03;
+      const idle = 1 - a; m.shift = (.016 * Math.sin(t * .6 + p.seed * 40) * idle) + .012 * a * Math.cos(p.phase); m.drop = .005; m.twist = .03 * Math.sin(t * .4 + p.seed * 9) * idle; solve(best.actor, m, best.matrices);
+    }
+    for (const g of w.groups) {
+      const n = g.levels.map(() => 0), put = (lv: number, i: number) => { const p = all[i], l = g.levels[lv], k = n[lv]++; (l.getAttribute('iPlace').array as Float32Array).set([p.x, p.y, p.z, p.yaw], k * 4); (l.getAttribute('iLook').array as Float32Array).set(w.looks.subarray(i * 4, i * 4 + 4), k * 4); (l.getAttribute('iStep').array as Float32Array).set([even(p.phase), p.amount], k * 2); };
+      for (const i of g.ids) { put(4, i); if (!alone.has(i) && seen(all[i], far[i])) put(DETAIL.findIndex((q) => far[i] < q.to), i); }
+      g.levels.forEach((l, i) => { l.instanceCount = n[i]; g.meshes[i].visible = n[i] > 0; if (n[i]) for (const k of ['iPlace', 'iLook', 'iStep']) l.getAttribute(k).needsUpdate = true; });
+    }
+    if (w.shade) { const a = w.shade.getAttribute('iPlace'); all.forEach((p, i) => (a.array as Float32Array).set([p.x, p.y, p.z, p.yaw], i * 4)); a.needsUpdate = true; }
+  }
+  /** Walkers waiting for their clothes. */
+  private near: Wanted[] = [];
 
   /** Switches small-venue crowd to its coarse single-draw-call mesh for floor reflections. */
   setReflection(on: boolean) {
     if (!this.mergedRefl) return;
     this.instGroup.visible = !on;
     this.mergedRefl.visible = on;
+    if (this.walking) this.walking.mirror.visible = on;
   }
 
   /** Picks a body detail by distance and drops people behind the camera. Redone when the view really changes. */
@@ -371,8 +450,11 @@ export class Crowd {
       steep = Math.abs(d.y) > 0.6,
       fl = Math.hypot(d.x, d.z) || 1;
     const cosHalf = Math.cos(half), sinHalf = Math.sin(half);
-    for (const m of this.close.values()) m.mesh.visible = false;
+    for (const l of [this.close, this.finest]) for (const m of l.values()) m.mesh.visible = false;
     this.queue.length = 0;
+    // As many whole people as there is time for, nearest first.
+    let reach = this.count <= 600 ? ROOMY : NEAR;
+    if (reach > NEAR) { const all: number[] = []; for (const p of this.people) for (let i = 0; i < p.place.length; i += 4) { const x = p.place[i] - p0.x, z = p.place[i + 2] - p0.z, l = Math.hypot(x, z); if (l < reach && (x * d.x + z * d.z) / fl > cosHalf * l - 1.2) all.push(l); } if (all.length > MOST) reach = Math.max(NEAR, all.sort((a, b) => a - b)[MOST]); }
     for (const p of this.people) {
       const n = p.levels.map(() => 0);
       for (let i = 0; i < p.place.length; i += 4) {
@@ -386,34 +468,33 @@ export class Crowd {
         const height = p0.y - p.place[i + 1];
         // The shader hides everyone within .9 m. Allow .6 m of movement between sorts.
         if (!this.all && dist < .3) continue;
-        if (ready() && height < 2.25 && height > -.5 && dist < NEAR + 1.6) {
-          const guest = p.guests[i / 4], m = this.close.get(guest);
-          if (!m) this.queue.push({ guest, dist, place: p.place.slice(i, i + 4), look: p.look.slice(i, i + 4) });
-          else if (dist < NEAR) { m.mesh.visible = true; continue; }
+        if (ready() && height < (reach > NEAR ? 5 : 2.25) && height > -.5 && dist < reach + 1.6) {
+          const guest = p.guests[i / 4], fine = dist < FINE && reach > NEAR || dist < 3, f = this.finest.get(guest), m = (fine && f) || this.close.get(guest) || f;
+          if (!m || (fine && !f)) this.queue.push({ guest, dist, fine, place: p.place.slice(i, i + 4), look: p.look.slice(i, i + 4) });
+          if (m && dist < reach) { m.mesh.visible = true; continue; }
         }
         const lv = DETAIL.findIndex((q) => dist < q.to), g = p.levels[lv], k = n[lv]++ * 4;
         for (let c = 0; c < 4; c++) { (g.getAttribute('iPlace').array as Float32Array)[k + c] = p.place[i + c]; (g.getAttribute('iLook').array as Float32Array)[k + c] = p.look[i + c]; }
       }
       p.levels.forEach((g, i) => { g.instanceCount = n[i]; p.meshes[i].visible = n[i] > 0; if (n[i] > 0) { g.getAttribute('iPlace').needsUpdate = true; g.getAttribute('iLook').needsUpdate = true; } });
     }
-    for (const [guest, m] of this.close) {
-      if (this.close.size <= 96) break;
-      if (!m.mesh.visible) {
-        this.instGroup.remove(m.mesh);
-        m.mesh.geometry.dispose();
-        this.close.delete(guest);
-      }
+    for (const [l, most] of [[this.close, 110], [this.finest, 18]] as const) for (const [guest, m] of l) {
+      if (l.size <= most) break;
+      if (!m.mesh.visible) { this.instGroup.remove(m.mesh); m.mesh.geometry.dispose(); l.delete(guest); }
     }
     this.queue.sort((a, b) => b.dist - a.dist);
   }
 
   /** Dresses the next guests in line and moves everybody nearby. Called once a frame. */
-  animate(time: number, beat: number, energy: number) {
+  animate(time: number, beat: number, energy: number, cam?: THREE.PerspectiveCamera) {
     if (!this.real && distant() && this.last) this.build(...this.last);
+    const dt = Math.min(.1, Math.max(0, time - this.then)); this.then = time;
+    if (this.walking && cam) this.strollers(dt, cam.position, cam.getWorldDirection(new THREE.Vector3()));
     const until = performance.now() + 3;
     let met = false;
-    while (this.queue.length) {
-      const { guest, place, look, dist } = this.queue.pop()!, e = embody(guest.look, CROWD_POSES[guest.pose]);
+    while (this.queue.length || this.near.length) {
+      const walks = this.near.length > 0, { guest, place, look, dist, fine } = (walks ? this.near.shift() : this.queue.pop())!, home = fine ? this.finest : this.close; if (home.has(guest)) continue;
+      const e = embody(guest.look, CROWD_POSES[guest.pose], fine);
       if (!e) break;
       const ig = new THREE.InstancedBufferGeometry();
       ig.index = e.geometry.index;
@@ -428,12 +509,17 @@ export class Crowd {
       m.visible = false;
       m.onBeforeRender = () => { this.closeMaterial.uniforms.uBones.value = e.matrices; this.closeMaterial.uniformsNeedUpdate = true; };
       this.instGroup.add(m);
-      this.close.set(guest, { mesh: m, actor: e.actor, matrices: e.matrices, seed: look[0] % 1, dance: Math.floor(look[0]) });
-      met ||= dist < NEAR;
+      home.set(guest, { mesh: m, actor: e.actor, matrices: e.matrices, seed: look[0] % 1, dance: walks ? -1 : Math.floor(look[0]), place, look: 0 });
+      met ||= !walks && dist < ROOMY;
       if (performance.now() > until) break;
     }
     if (met) this.sortedAt.set(1e9, 0, 0);
-    for (const c of this.close.values()) if (c.mesh.visible) solve(c.actor, dance(this.motion, c.dance, c.seed, time, beat, energy), c.matrices);
+    for (const l of [this.close, this.finest]) for (const c of l.values()) if (c.mesh.visible && c.dance >= 0) {
+      const m = dance(this.motion, c.dance, c.seed, time, beat, energy); m.phase = m.amount = 0;
+      // Somebody who comes close gets looked at, now and then.
+      let to = 0; if (this.you) { const x = this.you.x - c.place[0], z = this.you.z - c.place[2], a = Math.atan2(x, z) - c.place[3], b = a - 2 * Math.PI * Math.round(a / (2 * Math.PI)); if (x * x + z * z < 20 && Math.abs(b) < 1.6 && Math.sin(time * .7 + c.seed * 40) > -.3) to = Math.max(-1.05, Math.min(1.05, b)); }
+      c.look += (to - c.look) * (1 - Math.exp(-dt * 4)); m.look = c.look; solve(c.actor, m, c.matrices);
+    }
   }
 }
 

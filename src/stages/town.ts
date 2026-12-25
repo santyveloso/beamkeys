@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { hash, lerp, smooth } from '../core/math';
 import type { RGB, StageId, Vec3 } from '../core/types';
+import type { Stop, Stroll } from '../explore/folk';
 import type { Obstacle } from '../explore/walk';
 import { CABIN, Toys, type Playground } from '../explore/toys';
 import { FINISH, type Finish, type ModelBuilder } from '../render/builder';
@@ -351,12 +352,12 @@ function decor(given: Decor) {
   b.box(4.2, 0.12, 1.6, BOARD, [WHEEL.x, 0.08, WHEEL.z + 2.4]); sign('RODA', [WHEEL.x, 3.5, WHEEL.z + 2.2], 0, 2.4, 0.6, '#ffd27a', 2.2); for (const s of [-1, 1]) b.tube([WHEEL.x + s * 1.5, 0, WHEEL.z + 2.2], [WHEEL.x + s * 1.5, 3.9, WHEEL.z + 2.2], 0.06, FINISH.alu, 6); lamp([WHEEL.x, 3.2, WHEEL.z + 4], [11, 7, 3.4], 1);
   // Carousel: what stands still.
   b.add(new THREE.CylinderGeometry(CAROUSEL.r + 0.1, CAROUSEL.r + 0.25, 0.22, 48), paintOf([0.5, 0.06, 0.08]), [CAROUSEL.x, 0.11, CAROUSEL.z]); lamp([CAROUSEL.x, 2.9, CAROUSEL.z + 2.6], [46, 26, 10], 1.4); lamp([CAROUSEL.x - 2.4, 2.9, CAROUSEL.z - 1.4], [24, 14, 5.4], 1.4);
-  for (const [x, z, n, c, name] of [[7, 18.4, -90, [0.62, 0.1, 0.08], 'GELADOS'], [-7, 18.4, 90, [0.06, 0.3, 0.4], 'FARTURAS'], [8.4, 3.6, -100, [0.6, 0.34, 0.05], 'PIPOCAS']] as [number, number, number, RGB, string][]) {
+  for (const [x, z, n, c, name] of STALLS) {
     stall(d, x, z, n, c, name); const at = local(x, z, n), a = n * DEG;
     // Painted boards outside, so that its back is worth looking at too.
     for (let i = 0; i < 10; i++) b.box(0.39, 2.6, 0.05, paintOf(i % 2 ? c : [0.74, 0.7, 0.61]), at(-1.8 + i * 0.4, 1.3, -1.17), [0, a, 0]); for (const s of [-1, 1]) for (let i = 0; i < 5; i++) b.box(0.05, 2.6, 0.42, paintOf(i % 2 ? c : [0.74, 0.7, 0.61]), at(s * 2.07, 1.3, -0.88 + i * 0.44), [0, a, 0]);
   }
-  for (const [x, z, k] of [[-12.6, 1.4, 0], [-10.2, 3.6, 1], [4.4, 21.4, 2], [-4.6, 21.6, 0], [11.4, 9.4, 1], [-34, 30.2, 2], [-30.4, 35.4, 0], [-33.6, 44.8, 1], [-41, 45.6, 2], [-38, 31.6, 0], [42.4, 44.4, 1], [28, -56, 2]]) parasol(b, x, z, ([[0.7, 0.12, 0.08], [0.06, 0.32, 0.42], [0.78, 0.42, 0.06]] as RGB[])[k], min(0, land(x, z)));
+  for (const [x, z, k] of SHADES) parasol(b, x, z, ([[0.7, 0.12, 0.08], [0.06, 0.32, 0.42], [0.78, 0.42, 0.06]] as RGB[])[k], min(0, land(x, z)));
   // Towels on the sand.
   for (let i = 0; i < 16; i++) { const x = -36 + 9 * hash(i, 91), z = 31 + 17 * hash(i, 92), h = land(x, z); if (h < SEA + 0.35 || nearPier(x, z) < 2.2) continue; b.box(0.9, 0.03, 1.9, paintOf([0.3 + 0.5 * hash(i, 93), 0.15 + 0.5 * hash(i, 94), 0.2 + 0.4 * hash(i, 95)], 0.95), [x, h + 0.05, z], [0.08, hash(i, 96) * 3, 0], 0); }
   // Bunting and bulbs over the square, from the carousel out to the houses.
@@ -390,9 +391,27 @@ function decor(given: Decor) {
   for (let i = 0; i < 9; i++) { const a = 0.4 + i * 0.71, R = 380 + 260 * hash(i, 81), s = 16 + 34 * hash(i, 82); sheet(b, (u, v) => { const t = u * TAU, e = 1 - v, q = e * (0.75 + 0.5 * noise(cos(t) * 2 + 9, sin(t) * 2 + 9, i)); return [cos(a) * R + cos(t) * s * q, SEA - 0.6 + s * 0.26 * (1 - e ** 1.5) * (0.55 + 0.9 * noise(cos(t) * e * 3 + 20, sin(t) * e * 3 + 20, i + 5)), sin(a) * R + sin(t) * s * 0.5 * q]; }, 30, 9, { c: [0.13, 0.17, 0.17], rough: 1, metal: 0 }); }
 }
 
+/** What the fair sells, and where its parasols stand. */
+const STALLS: [number, number, number, RGB, string][] = [[7, 18.4, -90, [0.62, 0.1, 0.08], 'GELADOS'], [-7, 18.4, 90, [0.06, 0.3, 0.4], 'FARTURAS'], [8.4, 3.6, -100, [0.6, 0.34, 0.05], 'PIPOCAS']], SHADES: [number, number, number][] = [[-12.6, 1.4, 0], [-10.2, 3.6, 1], [4.4, 21.4, 2], [-4.6, 21.6, 0], [11.4, 9.4, 1], [-34, 30.2, 2], [-30.4, 35.4, 0], [-33.6, 44.8, 1], [-41, 45.6, 2], [-38, 31.6, 0], [42.4, 44.4, 1], [28, -56, 2]];
+/** Where people on a walk stop for a while: the fountain, the stalls, the rides, the tops of the bridges, the beach, and behind the audience of every stage. */
+const STOPS: Stop[] = [
+  ...[20, 75, 130, 185, 240, 300, 340].map((n): Stop => ({ x: sin(n * DEG) * 6.3, z: 9 + cos(n * DEG) * 6.3, face: [0, 9] })),
+  { x: 4.6, z: 17.6, face: [7, 18.4] }, { x: -4.6, z: 19, face: [-7, 18.4] }, { x: 5.9, z: 2.6, face: [8.4, 3.6] },
+  { x: CAROUSEL.x + 2, z: CAROUSEL.z + 6.6, face: [CAROUSEL.x, CAROUSEL.z] }, { x: CAROUSEL.x - 6.6, z: CAROUSEL.z + 1, face: [CAROUSEL.x, CAROUSEL.z] }, { x: WHEEL.x - 2, z: WHEEL.z + 6.4, face: [WHEEL.x, WHEEL.z] }, { x: 3.4, z: 23, face: [0, 60] }, { x: -8.6, z: 22.6, face: [-40, 40] },
+  ...RUNS.slice(0, 7).map((_, run): Stop => { const all = PIER.filter((p) => p.run === run), p = all.reduce((a, q) => (q.y > a.y ? q : a)); return { x: p.x - p.dz * 1.1, z: p.z + p.dx * 1.1, face: [p.x - p.dz * 30, p.z + p.dx * 30] }; }),
+  { x: -33.6, z: 40, face: [-8, 60] }, { x: -36, z: 45, face: [-20, 70] },
+  ...STAGES.filter((s) => s.id !== 'light').map((s): Stop => { const p = local(s.x, s.z, s.n)(s.w * 0.3, 0, s.d / 2 + 12); return { x: p[0], z: p[2], face: [s.x, s.z] }; }),
+];
+const stroll: Stroll = {
+  count: 70, start: [0, 20], bounds: [-84, -90, 76, 64], stops: STOPS, land,
+  shut: (x, z) => hypot(x - CAROUSEL.x, z - CAROUSEL.z) < 5.4 || hypot(x, z - 9) < 5.4 || (abs(x - WHEEL.x) < 6.2 && abs(z - WHEEL.z) < 2.6) || hypot(x - TOWER.x, z - TOWER.z) < 4.6 || (x > SHIP.x - 4.6 && abs(z - SHIP.z) < 16) || PLAY.cloths.some((c) => abs(c.x - x) < c.hx + 0.6 && abs(c.z - z) < c.hz + 0.6)
+    || DOORS.town.some((d) => hypot(d.x - x, d.z - z) < 1.7) || PALMS.some((p) => hypot(p.x - x, p.z - z) < 0.7) || SHADES.some((p) => hypot(p[0] - x, p[1] - z) < 0.6)
+    || STALLS.some(([a, c, n]) => { const [u, v] = back(a, c, n, x, z); return abs(u) < 2.5 && abs(v) < 1.8; }) || PLANTS.some((p) => hypot(p.x - x, p.z - z) < 0.8) || (hypot(x, z) > 20 && nearPier(x, z) > 1.5 && (land(x, z) < -0.2 || land(x, z) > 0.4) && !(abs(x) < QUAY.x && z > 12 && z < QUAY.z1) && !(abs(x) < JETTY.x && z > 12 && z < JETTY.z1)),
+};
+
 const people = (s: Spot, gap: number) => { const c = local(s.x, s.z, s.n)(0, 0, s.d / 2 + 6.2), q = s.id === 'main' ? 10 : 7; return { x0: c[0] - q, x1: c[0] + q, z0: c[2] - q, z1: c[2] + q, gap, y: 0, face: [s.x, s.z] as [number, number] }; };
 export const town: Venue = {
-  id: 'town', en: 'Festival Isles', pt: 'Ilhas do Festival', place: true, toys,
+  id: 'town', en: 'Festival Isles', pt: 'Ilhas do Festival', place: true, toys, stroll,
   rig: { cx: 0, cy: 9, cz: -26, floor: 0, halfWidth: 60, rest: 0.55, top: 14 },
   crowd: [{ x0: -14, x1: 14, z0: -12, z1: 21, gap: 3.4, y: 0, mingle: true }, ...STAGES.filter((s) => s.id !== 'light').map((s) => people(s, s.id === 'main' ? 1.25 : 1.35)), { x0: -40, x1: -30, z0: 30, z1: 47, gap: 3.2, y: 0, mingle: true }],
   outside: (x, z) => {

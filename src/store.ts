@@ -57,8 +57,8 @@ const lang = ((): Lang => { try { return localStorage.getItem('beamkeys.lang') =
 const testing = typeof location !== 'undefined' && new URLSearchParams(location.search).has('test');
 /** Fresh visitors land in the Festival Isles on foot; test runs start at the festival light desk. */
 function loadInitial(): ShowDoc {
-  if (testing) return newDoc('festival');
   const d = loadLocal();
+  if (testing) return !d ? newDoc('festival') : VENUES[d.stage.id].place ? { ...d, stage: VENUES.festival.build() } : d;
   return !d ? newDoc('town') : d;
 }
 const initialDoc = loadInitial();

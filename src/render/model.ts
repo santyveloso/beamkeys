@@ -183,12 +183,14 @@ export interface Motion extends Stride {
   /** Off the ground. */
   rise: number;
   lean: number; nod: number; twist: number;
+  /** Head turned to one side. */
+  look: number;
   /** Elbow bend and swing of hanging arms. */
   loose: number; swing: number;
   /** Raised arms moving with the beat. */
   pump: number;
 }
-export const still = (): Motion => ({ phase: 0, amount: 0, up: 1, drop: 0, shift: 0, rise: 0, lean: 0, nod: 0, twist: 0, loose: 0.1, swing: 0, pump: 0 });
+export const still = (): Motion => ({ phase: 0, amount: 0, up: 1, drop: 0, shift: 0, rise: 0, lean: 0, nod: 0, twist: 0, look: 0, loose: 0.1, swing: 0, pump: 0 });
 
 interface Arms { upper: THREE.Quaternion; fore: THREE.Quaternion; hand: THREE.Quaternion; curl: number }
 interface Side { s: number; upper: number; fore: number; hand: number; finger: number; tip: number; thigh: number; shin: number; foot: number; across: THREE.Vector3; hang: THREE.Quaternion; raised?: Arms; grip: boolean; held: THREE.Vector3 }
@@ -241,12 +243,15 @@ export function solve(a: Actor, m: Motion, out: Float32Array) {
   turn[a.chest].setFromAxisAngle(Y, m.twist * 1.6 + 0.07 * k * sinP).multiply(A.setFromAxisAngle(X, m.lean * 1.5)).multiply(A.setFromAxisAngle(Z, -m.shift * 0.9));
   turn[a.neck].setFromAxisAngle(X, m.lean * 0.8 + m.nod * 0.5).multiply(A.setFromAxisAngle(Z, -m.shift * 0.5));
   turn[a.head].setFromAxisAngle(X, m.lean * 0.4 + m.nod).multiply(A.setFromAxisAngle(Z, m.shift * 0.8));
+  if (m.look) { turn[a.neck].premultiply(A.setFromAxisAngle(Y, m.look * 0.45)); turn[a.head].premultiply(A.setFromAxisAngle(Y, m.look)); }
   for (const f of sides) {
     const swing = sinP * f.s * k, up = turn[f.upper], fore = turn[f.fore], hand = turn[f.hand];
-    let curl = 0.42;
+    let curl = 0.55 + 0.2 * k;
     if (f.grip) { up.setFromAxisAngle(X, 0.12 + 0.2 * swing + m.swing * 0.4 * f.s).multiply(f.hang); fore.setFromAxisAngle(X, -1.25 - 0.25 * m.loose).multiply(up); curl = 1.15; }
-    else { up.setFromAxisAngle(X, 0.42 * swing + m.swing * f.s + m.loose * 0.12).multiply(f.hang); fore.setFromAxisAngle(X, -m.loose - 0.28 * k - 0.2 * Math.max(0, -swing)).multiply(up).multiply(A.setFromAxisAngle(Z, -f.s * (0.06 + 0.25 * m.loose))); }
-    hand.copy(fore);
+    else { up.setFromAxisAngle(X, 0.42 * swing + m.swing * f.s + m.loose * 0.12).multiply(f.hang); fore.setFromAxisAngle(X, -m.loose - 0.13 * k - 0.22 * Math.max(0, -swing)).multiply(up).multiply(A.setFromAxisAngle(Z, -f.s * (0.06 + 0.25 * m.loose))); }
+    // Hanging hands turn their backs outwards, thumbs to the front.
+    if (!f.grip) fore.multiply(A.setFromAxisAngle(Y, -f.s * 0.3));
+    hand.copy(fore); if (!f.grip) hand.multiply(A.setFromAxisAngle(Y, -f.s * 0.55));
     if (f.grip) hand.premultiply(A.setFromUnitVectors(tmp.copy(f.held).applyQuaternion(fore), Y));
     if (f.raised) {
       const r = f.raised, u = m.up; B.setFromAxisAngle(X, m.pump); C.setFromAxisAngle(X, m.pump * 2.1);
@@ -254,13 +259,13 @@ export function solve(a: Actor, m: Motion, out: Float32Array) {
     }
     if (!a.dj) { up.premultiply(turn[a.chest]); fore.premultiply(turn[a.chest]); hand.premultiply(turn[a.chest]); }
     turn[f.finger].copy(hand).multiply(A.setFromAxisAngle(f.across, curl)); turn[f.tip].copy(hand).multiply(A.setFromAxisAngle(f.across, curl * 2.1));
-    const leg = -0.46 * swing, step = k * 0.75 * Math.max(0, Math.sin(m.phase + (f.s > 0 ? -0.9 : Math.PI - 0.9)));
+    const leg = -0.46 * swing, step = k * 0.75 * Math.max(0, Math.sin(m.phase + (f.s > 0 ? Math.PI - 0.9 : -0.9)));
     turn[f.thigh].setFromAxisAngle(Z, roll).multiply(A.setFromAxisAngle(X, leg - bend)); turn[f.shin].setFromAxisAngle(Z, roll).multiply(A.setFromAxisAngle(X, leg + step + bend)); turn[f.foot].setFromAxisAngle(X, (leg + step) * 0.45 + Math.min(0.5, m.rise * 2.2));
   }
   for (let i = 0; i < kit.bones.length; i++) {
     const parent = kit.bones[i].parent;
     hold.copy(a.heads[i]);
-    if (parent >= 0) hold.applyMatrix4(rigid[parent]); else { hold.x += m.shift; hold.y += m.rise - m.drop - 0.018 * k * (1 + Math.cos(2 * m.phase)); }
+    if (parent >= 0) hold.applyMatrix4(rigid[parent]); else { hold.x += m.shift; hold.y += m.rise - m.drop - a.leg * (1 - Math.cos(0.46 * k * sinP)); }
     rigid[i].makeRotationFromQuaternion(turn[i]).setPosition(hold.sub(tmp.copy(a.heads[i]).applyQuaternion(turn[i])));
     const g = a.shape[i];
     (g ? mat.multiplyMatrices(rigid[i], g) : rigid[i]).toArray(out, i * 16);
@@ -308,8 +313,8 @@ export function person(look: Look, name: PoseName, fine: boolean, stride?: Strid
   return g;
 }
 /** Somebody in the crowd within arm's reach: the resting body, to be moved by its bones on the graphics card. */
-export function guest(look: Look, name: PoseName) {
-  const g = dressUp(look, false);
+export function guest(look: Look, name: PoseName, fine = false) {
+  const g = dressUp(look, fine);
   if (!g) return;
   const f = g.userData.figure as Figure;
   g.setAttribute('position', new THREE.BufferAttribute(f.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(f.nor, 3));
