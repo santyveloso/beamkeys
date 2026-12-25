@@ -21,7 +21,7 @@ Guide for coding agents (Codex, Antigravity/Gemini, Claude). `CLAUDE.md` and `GE
 | `node tools/perf.mjs wicker 1920 1080` | milliseconds per frame of a heavy scene |
 | `node tools/bake-map.mjs wicker` | rebuild that stage's miniature on the map |
 
-Screenshot options: `stage`, `cam` (`crowd`, `wide`, `drone`, `stage`), `keys`, `t` seconds, `hour` 0–24, `map: true`, or a free camera with `pos`, `look`, `fov`. **Look at the picture before saying that something visual works.**
+Screenshot options: `stage`, `cam` (`crowd`, `wide`, `drone`, `stage`), `keys`, `t` seconds, `hour` 0–24, `map: true`, or a free camera with `pos`, `look`, `fov`. **Look at the picture before saying that something visual works.** Time before a picture passes with `lab.skip`, which moves everything but draws one frame in eight; use `lab.run` when every frame matters, as in films and measurements.
 
 All test tools use an invisible, muted Chrome (`tools/browser.mjs`). Never open a visible window or play sound in a test.
 
