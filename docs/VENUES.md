@@ -1,8 +1,16 @@
 # Venues
 
-21 stages to play, plus the city street and Café Lua to walk through. Choose one from the menu in the top bar, click it on the [map](MANUAL.md#the-map), or walk there.
+21 stages to play, plus the **Festival Isles** (on trial), the city street and Café Lua to walk through. Choose a stage from the menu in the top bar, click it on the [map](MANUAL.md#the-map), or walk there.
 
 Every picture is the app itself, drawn in the colours that venue opens with.
+
+## Festival Isles (on trial)
+
+![Festival Isles at dusk](images/isles.jpg)
+
+Six islands in a warm sea, joined by one long pier full of lights. Swim off the pier, drive a boat, ride the big wheel and the carousel, light twelve lanterns, climb the lighthouse to start a show across every island at once, and walk through doors straight into the stages. Your keyboard plays the lights of all the islands together.
+
+*On foot: past the gate at the end of the street. Full controls in the [manual](MANUAL.md#explore).*
 
 ## City venues
 

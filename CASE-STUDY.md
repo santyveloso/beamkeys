@@ -52,12 +52,16 @@ Two venues hang real stage fabric over the crowd: twenty 45-metre ribbons in one
 
 ## Results
 
-These numbers are from 23 December 2026. [What changed](CHANGELOG.md) lists what came after.
+The frame-rate numbers below are from 23 December 2026:
 
-- 70 to 119 FPS on average across the 14 playable venues, at 2560×1440 with six keys held, on a fanless M5 laptop. A steady 120 was not reached, and 60 without drops is only shown for 15-second runs, not long sessions.
+- 70 to 119 FPS on average across the 14 playable venues that existed then, at 2560×1440 with six keys held, on a fanless M5 laptop. A steady 120 was not reached, and 60 without drops is only shown for 15-second runs, not long sessions.
 
-- 14 playable venues, each with its own colours, plus a street and a café to walk through.
-- 63 unit tests and four browser test scripts.
+Since then (as of 25 December 2026; full list in [What changed](CHANGELOG.md)):
+
+- **21 playable venues**, plus the **Festival Isles** (six connected islands with boats, swimming, a big wheel, carousel and lighthouse, on trial), a live 3D map, a 12-minute day/night cycle, modelled crowds with simulated cloth, and **My DJ**.
+- **Optimisation pass:** dragging lights in the editor no longer rebuilds the whole stage (up to 44× faster), switching venues is up to 3.8× faster (Wicker: 463 ms to 123 ms), and opening the map for the first time is about 3.3× faster.
+- **Look and film tools:** a repeatable method for scanned foliage, triplanar photographed rock and optical water ([`docs/METHOD.md`](docs/METHOD.md)), and an in-engine cinema camera pipeline (`tools/film/`) with focus pulls, oval bokeh, 10-bit output, shot caching and a review page.
+- **178 unit tests** and **seven browser test suites** (`main`, `menu`, `more`, `walk`, `world`, `venues`, `town`).
 
 ## What I would do next
 
@@ -65,4 +69,4 @@ These numbers are from 23 December 2026. [What changed](CHANGELOG.md) lists what
 - Performance was measured on one machine only.
 - Shards and some LED lines still shimmer at a distance.
 
-Built with AI coding tools: Claude Code wrote most of the code under my direction, and Gemini produced concept images, art direction and critiques.
+Built with AI coding tools: Claude Code wrote most of the code under my direction, OpenAI Codex contributed sound effects, film tooling and scene work, and Gemini produced concept images, art direction and critiques.
