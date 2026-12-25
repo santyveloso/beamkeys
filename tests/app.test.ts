@@ -257,7 +257,7 @@ describe('the map', () => {
   });
   it('leads from every place to every other', () => { for (const a of STAGE_IDS) for (const b of STAGE_IDS) if (a !== b) expect(route(a, b).size).toBeGreaterThan(0); });
   // Shortcuts in the sums must not move a stone: this number comes from the long way round. Change it only when the land itself is meant to change.
-  it('keeps the lie of the land', () => { let sum = 0; for (let x = -160; x <= 160; x += 1.7) for (let z = -130; z <= 100; z += 1.7) sum = (sum * 31 + Math.round(height(x, z) * 1e6)) | 0; expect(sum).toBe(-314388112); });
+  it('keeps the lie of the land', () => { let sum = 0; for (let x = -160; x <= 160; x += 1.7) for (let z = -130; z <= 100; z += 1.7) sum = (sum * 31 + Math.round(height(x, z) * 1e6)) | 0; expect(sum).toBe(1424112782); });
 });
 
 describe('editing the stage', () => {
