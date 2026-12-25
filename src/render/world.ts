@@ -162,6 +162,7 @@ export class World {
   /** Pieces of a place that can come loose: the solid and its lines of light, each a mesh of its own. */
   readonly parts = new Map<string, { solid: THREE.Mesh | null; lines: THREE.InstancedMesh | null }>();
   /** The surface everything on the stage is made of, for things that arrive later. */
+  private paved?: THREE.ShaderMaterial;
   get material() { return this.lit; }
   /** LED lines light their surroundings through a handful of merged sources. */
   readonly stripLamps: { x: number; y: number; z: number; radius: number; r: number; g: number; b: number; n: number }[] = [];
@@ -684,7 +685,7 @@ export class World {
     }
     this.furnish(v, b);
     if (v.sculpture) { const m = new THREE.Mesh(v.sculpture(), (this.clay ??= createLitMaterial(this.shared, { matte: true, glow: true }))); m.frustumCulled = false; m.renderOrder = 4; this.place.add(m); }
-    const shell = new THREE.Mesh(b.build(), v.ground === 'void' || ['club', 'plain', 'vault'].includes(v.room?.style ?? '') ? this.lit : this.matte);
+    const shell = new THREE.Mesh(b.build(), v.contact ? (this.paved ??= createLitMaterial(this.shared, { paved: true })) : v.ground === 'void' || ['club', 'plain', 'vault'].includes(v.room?.style ?? '') ? this.lit : this.matte);
     shell.frustumCulled = false;
     shell.matrixAutoUpdate = false;
     shell.userData.owned = true;
