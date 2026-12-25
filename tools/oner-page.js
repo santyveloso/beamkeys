@@ -64,11 +64,11 @@ export function setup(take) {
   const pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: 'varying vec2 vUv; ' + fragmentShader, uniforms, depthTest: false, depthWrite: false });
   const bright = pass('uniform sampler2D uT; uniform vec2 uPx; void main() { vec3 c = vec3(0.0); for (int i = -1; i <= 1; i++) for (int j = -2; j <= 2; j++) c += texture2D(uT, vUv + vec2(float(i), float(j)) * uPx).rgb; c /= 15.0; float m = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * min(max(m - 2.2, 0.0), 14.0) / max(m, 1e-4), 1.0); }', { uT: { value: null }, uPx: { value: new THREE.Vector2(1 / W, 1 / H) } });
   const smear = pass('uniform sampler2D uT; uniform float uStep; void main() { vec3 c = vec3(0.0); float t = 0.0; for (int i = -4; i <= 4; i++) { float w = exp(-abs(float(i)) * 0.42); c += texture2D(uT, vUv + vec2(float(i) * uStep, 0.0)).rgb * w; t += w; } gl_FragColor = vec4(c / t, 1.0); }', { uT: { value: null }, uStep: { value: 0 } });
-  const glass = pass(`uniform sampler2D uT, uS, uB; uniform float uGain, uStreak, uBarrel, uFall; void main() {
+  const glass = pass(`uniform sampler2D uT, uS, uB; uniform vec3 uTint; uniform float uGain, uStreak, uBarrel, uFall; void main() {
     vec2 c = vUv - 0.5; float r2 = dot(c * vec2(1.0, 0.45), c * vec2(1.0, 0.45)); vec2 at = 0.5 + c * (1.0 - uBarrel * 0.25 + uBarrel * r2);
     vec3 col = texture2D(uT, at).rgb, s = texture2D(uS, at).rgb, b = texture2D(uB, at).rgb; float l = dot(s, vec3(0.3, 0.5, 0.2)), m = dot(b, vec3(0.3, 0.5, 0.2));
-    col += (vec3(0.1, 0.34, 1.0) * l * 0.75 + s * 0.25) * uStreak + vec3(1.0, 0.16, 0.05) * m * 0.02;
-    gl_FragColor = vec4(col * uGain * (1.0 - uFall * smoothstep(0.04, 0.34, r2)), 1.0); }`, { uT: { value: null }, uS: { value: null }, uB: { value: null }, uGain: { value: 1 }, uStreak: { value: 0 }, uBarrel: { value: 0 }, uFall: { value: 0 } });
+    col += (uTint * l * 0.75 + s * 0.25) * uStreak + vec3(1.0, 0.16, 0.05) * m * 0.02;
+    gl_FragColor = vec4(col * uGain * (1.0 - uFall * smoothstep(0.04, 0.34, r2)), 1.0); }`, { uT: { value: null }, uS: { value: null }, uB: { value: null }, uGain: { value: 1 }, uStreak: { value: 0 }, uBarrel: { value: 0 }, uFall: { value: 0 }, uTint: { value: new THREE.Vector3(...(take.glass?.tint ?? [0.1, 0.34, 1])) } });
   const throughGlass = (from, to) => {
     bright.uniforms.uT.value = from.texture; e.post.draw(bright, half[0]); let a = half[0], b = half[1];
     [0.0022, 0.0085, 0.032].forEach((k, i) => { b = half[1 + (i % 2)]; smear.uniforms.uT.value = a.texture; smear.uniforms.uStep.value = k; e.post.draw(smear, b); a = b; });
