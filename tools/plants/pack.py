@@ -14,7 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, '../
 PLANTS = {
     'coast': ('island_tree_02', None, ['island_tree_02_leaves'], 26000, 5200, 700),
     'canopy': ('island_tree_01', None, ['island_tree_01_leaves'], 26000, 4200, 600),
-    'bush': ('searsia_lucida', 'searsia_lucida_a_LOD0', ['searsia_lucida_leaves'], 9000, 1600, 200),
+    'bush': ('searsia_lucida', 'searsia_lucida_a_LOD0', ['searsia_lucida_leaves'], 9000, 5200, 260),
 }
 rng = np.random.default_rng(7)
 

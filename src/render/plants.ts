@@ -56,7 +56,7 @@ const PLACE = /* glsl */ `
 /** `light` is the GLSL of the place: it must give uTime, uSkyLight, SUN, sunLight(), ambientAt(), bounceAt() and rig(). */
 function materials(shared: Uniforms, light: string, kit: Kit) {
   const u = { ...shared, uBox: { value: kit.box }, uTall: { value: kit.height }, uLeafSize: { value: kit.leaf }, uKept: { value: kit.leaves }, uOf: { value: kit.of } };
-  const leaf = new THREE.ShaderMaterial({
+  const leafy = (round: boolean) => new THREE.ShaderMaterial({ defines: round ? { ROUND: '' } : {},
     uniforms: u, side: THREE.DoubleSide,
     vertexShader: /* glsl */ `
       precision highp float; uniform float uTime, uLeafSize, uKept, uOf; attribute vec2 aSize; attribute vec4 aDir, aCol; varying vec3 vW, vN, vC, vOut; varying vec2 vLeaf; varying float vOpen;
@@ -67,8 +67,13 @@ function materials(shared: Uniforms, light: string, kit: Kit) {
         // The last leaves to join grow from nothing, so nobody sees them arrive.
         float grow = sqrt(uOf / show) * smoothstep(show, show * 0.86, me * step(show, uKept - 0.5)) * 1.04; vec3 p = (position * 2.0 - 1.0) * uBox, a = oct(aDir.xy * 2.0 - 1.0), n = oct(aDir.zw * 2.0 - 1.0), s = normalize(cross(n, a)); vec2 half_ = aSize * uLeafSize * 0.5 * grow;
         vec3 out_ = normalize(vec3(p.x, (p.y - uTall * 0.42) * 1.2, p.z) + 1e-4), q = blown(p, 1.0);
-        float across = corner == 2 ? 1.0 : corner == 3 ? -1.0 : 0.0, along = corner == 0 ? -1.0 : corner == 1 ? 1.0 : -0.12;
-        q += a * along * half_.x + s * across * half_.y * 1.25 + n * abs(across) * half_.y * 0.38;
+        #ifdef ROUND
+          float across = corner == 0 || corner == 2 ? -1.0 : 1.0, along = corner == 0 || corner == 3 ? -1.0 : 1.0;
+          q += a * along * half_.x * 1.08 + s * across * half_.y * 1.05 + n * (0.25 - 0.3 * along) * half_.y;
+        #else
+          float across = corner == 2 ? 1.0 : corner == 3 ? -1.0 : 0.0, along = corner == 0 ? -1.0 : corner == 1 ? 1.0 : -0.12;
+          q += a * along * half_.x + s * across * half_.y * 1.25 + n * abs(across) * half_.y * 0.38;
+        #endif
         vN = turned(normalize(n - s * across * 0.45)); vOut = turned(out_); vLeaf = vec2(along, across); vOpen = aCol.a;
         vC = aCol.rgb * aCol.rgb; vW = iAt.xyz + turned(q) * iAt.w; float shade = fract(iTurn.z * 7.3 + float(int(me) % 13) * 0.077);
         vC *= mix(vec3(0.62, 0.86, 1.35), vec3(1.12, 1.18, 1.5), iTurn.z) * (0.78 + 0.44 * shade);
@@ -78,6 +83,11 @@ function materials(shared: Uniforms, light: string, kit: Kit) {
       ${light}
       varying vec3 vW, vN, vC, vOut; varying vec2 vLeaf; varying float vOpen;
       void main() {
+        
+        #ifdef ROUND
+          // Pointed at the tip, round at the stalk.
+          float u = vLeaf.x * 0.5 + 0.5; if (abs(vLeaf.y) > 2.35 * sqrt(u) * (1.0 - u) * (1.0 + 0.35 * u)) discard;
+        #endif
         vec3 V = normalize(cameraPosition - vW), N = normalize(vN); if (dot(N, V) < 0.0) N = -N;
         // Leaves scatter: the shape of the crown shows through the direction of each leaf.
         vec3 B = normalize(N + normalize(vOut) * 0.9); float open = vOpen * vOpen * 0.9 + 0.1, side = smoothstep(-0.5, 0.6, dot(normalize(vOut), SUN));
@@ -107,7 +117,7 @@ function materials(shared: Uniforms, light: string, kit: Kit) {
         gl_FragColor = vec4(max(c, 0.004) * (sunLight() * max(dot(N, SUN), 0.0) * 0.55 + (ambientAt(vW) * (0.7 + 0.3 * N.y) + bounceAt(vW, N)) * under + diff) * 0.3183, 1.0);
       }`,
   });
-  return { leaf, wood };
+  return { leaf: leafy(false), round: leafy(true), wood };
 }
 
 export interface Grove { root: THREE.Group; /** Call before each picture. */ update(cam: THREE.PerspectiveCamera): void; dispose(): void }
@@ -116,11 +126,11 @@ export function grove(shared: Uniforms, light: string, plants: readonly Plant[],
   const root = new THREE.Group(), junk: { dispose(): void }[] = [], parts: { list: Plant[]; kit: Kit; tiers: { at: THREE.InstancedBufferAttribute; turn: THREE.InstancedBufferAttribute; geo: THREE.InstancedBufferGeometry[]; most: number }[] }[] = [];
   for (const kind of Object.keys(FILES) as PlantKind[]) {
     const kit = kits[kind], list = plants.filter((p) => p.kind === kind); if (!kit || !list.length) continue;
-    const mat = materials(shared, light, kit); junk.push(mat.leaf, mat.wood);
+    const mat = materials(shared, light, kit); junk.push(mat.leaf, mat.round, mat.wood);
     parts.push({ list, kit, tiers: TIERS.map(([cap, w], tier) => {
       const most = Math.min(cap, kit.leaves), at = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 4), 4), turn = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 4), 4); at.setUsage(THREE.DynamicDrawUsage); turn.setUsage(THREE.DynamicDrawUsage);
       const make = (attr: Record<string, THREE.BufferAttribute>, index: THREE.BufferAttribute, m: THREE.Material, count: number) => { const g = new THREE.InstancedBufferGeometry(); for (const k in attr) g.setAttribute(k, attr[k]); g.setIndex(index); g.setDrawRange(0, count); g.setAttribute('iAt', at); g.setAttribute('iTurn', turn); g.instanceCount = 0; const x = new THREE.Mesh(g, m); x.frustumCulled = false; x.renderOrder = order + tier * 0.01; root.add(x); junk.push(g); return g; };
-      const geo = [make(kit.leafGeo, kit.leafIndex, mat.leaf, most * 6)], tree = kit.wood[w]; if (tree?.index.count) geo.push(make(tree.attr, tree.index, mat.wood, tree.index.count));
+      const geo = [make(kit.leafGeo, kit.leafIndex, tier ? mat.leaf : mat.round, most * 6)], tree = kit.wood[w]; if (tree?.index.count) geo.push(make(tree.attr, tree.index, mat.wood, tree.index.count));
       return { at, turn, geo, most };
     }) });
   }
