@@ -24,6 +24,15 @@ export const DOORS: Record<StageId, Door[]> = {
     { to: 'wicker', x: 7.9, z: 13.9, n: -90, w: 1, own: true },
     { to: 'paperbark', x: 7.9, z: 18.4, n: -90, w: 1.3, own: true },
     { to: 'festival', x: 0, z: -51.6, n: 0, w: 3.8, own: true },
+    { to: 'town', x: 0, z: 33.6, n: 180, w: 1.4, own: true },
+  ],
+  // The islands: the way back to the city on the jetty, indoor places behind the houses of the fair, open-air ones on the islands around it. Only places whose own way out leads to the city, so that you always come back here.
+  town: [
+    { to: 'street', x: 0, z: 31.4, n: 180, w: 1.2, look: 'arch' },
+    { to: 'club', x: -16.62, z: 10.39, n: 122, own: true }, { to: 'cafe', x: -19.36, z: 3.07, n: 99, own: true }, { to: 'loops', x: -19.41, z: -4.84, n: 76, own: true }, { to: 'monolith', x: -15.69, z: -11.4, n: 54, own: true },
+    { to: 'warehouse', x: -10.3, z: -17.14, n: 31, own: true }, { to: 'arena', x: -2.73, z: -19.41, n: 8, own: true }, { to: 'lattice', x: 4.84, z: -19.41, n: -14, own: true }, { to: 'helix', x: 11.82, z: -16.87, n: -35, own: true },
+    { to: 'eightball', x: -34.6, z: 48.2, n: 216, w: 1.2, look: 'arch' }, { to: 'paperbark', x: 44, z: 49.4, n: 165, w: 1.2, look: 'arch' },
+    { to: 'wicker', x: -66.4, z: -22.4, n: 18, w: 1.2, look: 'arch' }, { to: 'festival', x: 48.4, z: -73, n: -80, w: 1.4, look: 'arch' },
   ],
   cafe: [{ to: 'street', x: -1.6, z: 4.4, n: 180 }, { to: 'cellar', x: 2.4, z: -4.4, n: 0, own: true }],
   cellar: [{ to: 'cafe', x: 0, z: 20.8, n: 180 }, { to: 'well', x: -6.5, z: 3, n: 90, own: true }],

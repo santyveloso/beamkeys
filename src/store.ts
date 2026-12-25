@@ -1,3 +1,4 @@
+import type { Offer } from './explore/toys';
 import { create } from 'zustand';
 import { TapTempo, type Quantize } from './core/clock';
 import { DROP_KEY, PLAY_KEYS, defaultKeyMap } from './core/keymap';
@@ -30,7 +31,7 @@ export interface UiState {
   /** The light desk is close enough to sit down at. */
   nearDesk: boolean;
   /** Something else in reach while walking. */
-  near: 'pass' | 'rope' | null;
+  near: 'pass' | 'rope' | Offer | null;
   /** You carry the VIP pass. */
   pass: boolean;
   /** Shown once, after the first key press, until two keys have been held together. */

@@ -91,6 +91,20 @@ Click **Explore**. Doors, arches and trails lead from one place to the next; [Ve
 | `E` | Play the light desk you are standing at, or pick something up |
 | `M` | Open the map |
 
+In the **Festival Isles**, past the gate at the end of the street, there is more to do on foot:
+
+| Do this | And |
+|---|---|
+| `Space` | Jump, also off a pier and into the sea |
+| Walk into deep water | You swim. `Space` lifts you out onto a pier or a jetty |
+| `E` beside a boat | You take it. `W` and `S` drive, `A` and `D` steer, `E` gets off |
+| `E` under the big wheel | You ride it. `Space` jumps out, `E` gets off at the bottom |
+| Step on the carousel | It carries you round |
+| Walk into a water jet, or onto a trampoline | It throws you up. Steer in the air with the walking keys |
+| Touch a lantern | It lights and plays a note. There are twelve |
+| Climb the lighthouse to the top | It starts a show on every island, bigger with more lanterns lit |
+| Letters other than `W` `A` `S` `D` `E` `M` | Play the lights of all the islands |
+
 Stairs to the stages are closed at first. You need a VIP pass, and the rope tells you where to find one.
 
 ## The map

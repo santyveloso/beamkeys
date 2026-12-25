@@ -13,7 +13,7 @@ import { Show } from './show';
 import { Secrets } from './secrets';
 import { DayClock } from './core/daytime';
 import { pixelsFor, savePass, type Settings } from './settings';
-import { HOUSE, VENUES } from './stages';
+import { HOUSE, TRIAL, VENUES } from './stages';
 import type { StageId } from './core/types';
 import type { CameraId } from './stages';
 import { addTake, goVenue, isPlayable, redo, setUi, ui, undo, useUi, walkTo } from './store';
@@ -26,6 +26,8 @@ export class Controller {
   readonly editor: StageEditor;
   readonly walker: Walker;
   private from: StageId | undefined;
+  /** The town you came in from, so a door back to the city leads there again. */
+  private hub: StageId = 'street';
   private travelling = false;
   private strong = false;
   private atlas: Promise<Atlas> | null = null;
@@ -51,7 +53,7 @@ export class Controller {
     this.walker.onStep = () => this.sound.step(this.show.engine.venue.id);
     this.walker.onDoor = (to, door) => {
       if (door && !this.travelling) void this.sound.effect('door');
-      void this.travel(to);
+      void this.travel(to === 'street' && !TRIAL.includes(this.show.engine.venue.id) ? this.hub : to);
     };
     this.walker.onUnlocked = () => { if (!document.hidden) setUi({ menu: true }); };
     this.show.engine.particles.onSound = (k, x, z) => this.sound.play(k, x, z);
@@ -126,6 +128,25 @@ export class Controller {
   }
 
   // ---- Walking ----
+  /** Lets the toys of this place be heard and play the lights. */
+  private wire() {
+    const t = this.walker.toys; if (!t) return;
+    t.play = (code, down) => { if (down) this.show.down(code, false, 'town'); else this.show.up(code, 'town'); };
+    t.on = (what, i) => {
+      if (!this.sound.enabled) return;
+      // A scale without wrong notes: the lanterns sound good in any order.
+      const note = (k: number) => 220 * 2 ** ([0, 2, 4, 7, 9][k % 5] / 12 + Math.floor(k / 5));
+      void import('./secrets/kit').then(({ pluck }) => {
+        if (what === 'lantern') pluck(this.sound, note(i + 3), 0.22, 2.4);
+        else if (what === 'all') for (let k = 0; k < 6; k++) setTimeout(() => pluck(this.sound, note(k * 2 + 2), 0.16, 2), 150 + k * 90);
+        else if (what === 'bell') { pluck(this.sound, 146.8, 0.4, 7, 'sine'); pluck(this.sound, 349.2, 0.16, 5, 'sine'); pluck(this.sound, 881, 0.07, 3, 'sine'); }
+        else if (what === 'cloth') pluck(this.sound, 98, 0.35, 0.5, 'sine');
+        else if (what === 'land') pluck(this.sound, 62, 0.25, 0.25, 'sine');
+        else if (what === 'board' || what === 'leave') pluck(this.sound, what === 'board' ? 196 : 147, 0.2, 0.4, 'sine');
+      });
+      if (what === 'jet' || what === 'splash') void this.sound.effect('co2', what === 'jet' ? 0.7 : Math.min(0.8, i / 14));
+    };
+  }
   private setPass(on: boolean) { this.walker.vip = on; this.show.engine.world.setVip(on); }
   explore() { this.stopOpening(); setUi({ mode: 'walk' }); }
   /** Go to a place chosen from a list or the map: on foot if you are walking or there is nothing to play there. */
@@ -135,7 +156,7 @@ export class Controller {
     const a = await (this.atlas ??= import('./atlas/atlas').then(({ Atlas }) => Atlas.load(() => this.show.doc)).catch((e) => { this.atlas = null; throw e; }));
     if (!ui().map) return null;
     a.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    a.open(ui().doc.stage.id, this.show.ambience);
+    a.open(TRIAL.includes(ui().doc.stage.id) ? 'street' : ui().doc.stage.id, this.show.ambience);
     this.mapAmbience = this.show.ambience;
     this.show.atlas = a;
     this.show.engine.resetView();
@@ -165,6 +186,7 @@ export class Controller {
     this.show.secrets?.leave(to);
     this.show.allUp();
     walkTo(to);
+    if (to === 'street' || TRIAL.includes(to)) this.hub = to;
     await wait(120);
     setUi({ fade: false });
     this.travelling = false;
@@ -227,12 +249,16 @@ export class Controller {
     if (e.key.length === 1 && /^\p{L}$/u.test(e.key)) this.onLetter?.(e.code, e.key.toUpperCase());
     if (s.mode === 'walk') {
       if (e.code === 'KeyE' && s.near === 'pass') { e.preventDefault(); void this.sound.effect('pass'); savePass(); setUi({ pass: true, near: null, notice: 'gotPass' }); return; }
+      if (e.code === 'KeyE' && !e.repeat && !this.travelling && this.walker.use()) { e.preventDefault(); return; }
       if (e.code === 'KeyE' && s.nearDesk) { e.preventDefault(); this.sit(); return; }
       if (e.code === 'Escape') { e.preventDefault(); if (!e.repeat) setUi({ menu: true }); return; }
       if (e.code === 'KeyM') { e.preventDefault(); if (!e.repeat && !this.travelling) setUi({ map: true }); return; }
       if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat && !VENUES[s.doc.stage.id].place) this.sit(); return; }
-      if (!this.travelling && this.walker.key(e.code, true)) e.preventDefault();
+      const step = !this.travelling && this.walker.key(e.code, true);
+      if (step) e.preventDefault();
       if (AMBIENCE_KEYS.includes(e.code) && !e.repeat) this.show.down(e.code);
+      // Where there are toys, the letters you do not walk with play the lights.
+      else if (this.walker.toys && PLAY_KEYS.includes(e.code) && !step && !e.repeat && !this.travelling) this.show.down(e.code);
       return;
     }
     switch (e.code) {
@@ -315,7 +341,7 @@ export class Controller {
     // The show never jumps ahead more than a tenth of a second; the picture size is judged by the real time.
     const real = this.last ? (now - this.last) / 1000 : 1 / 60, dt = Math.min(0.1, real);
     this.last = now;
-    if (this.dirty === 'stage') { this.quality.pause(2.5); this.show.loadStage(); this.editor.reset(); void this.loadMedia(); this.walker.load(this.show.engine.venue, ui().doc.stage.items, this.from); if (ui().mode === 'walk') this.show.engine.rig.manual = true; }
+    if (this.dirty === 'stage') { this.quality.pause(2.5); this.show.loadStage(); this.editor.reset(); void this.loadMedia(); this.walker.load(this.show.engine.venue, ui().doc.stage.items, this.from); this.wire(); if (ui().mode === 'walk') this.show.engine.rig.manual = true; }
     else if (this.dirty === 'items') { this.show.refreshStage(); this.editor.refresh(); void this.loadMedia(); }
     this.dirty = 'none';
     this.runOpening(dt);

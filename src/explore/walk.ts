@@ -18,9 +18,9 @@ export function obstaclesOf(items: readonly Item[], box: (i: Item) => { size: [n
 /** Local coordinates of a point inside a turned box. */
 const local = (o: Obstacle, x: number, z: number): [number, number] => { const dx = x - o.x, dz = z - o.z; return [dx * o.cos - dz * o.sin, dx * o.sin + dz * o.cos]; };
 
-/** Highest floor you can stand on here without climbing more than one step. */
-export function floorAt(list: readonly Obstacle[], x: number, z: number, from: number): number {
-  let y = 0;
+/** Highest floor you can stand on here without climbing more than one step. `base` is the bare ground. */
+export function floorAt(list: readonly Obstacle[], x: number, z: number, from: number, base = 0): number {
+  let y = base;
   for (const o of list) if (o.top <= from + STEP && o.top > y) { const [u, v] = local(o, x, z); if (Math.abs(u) < o.hx && Math.abs(v) < o.hz) y = o.top; }
   return y;
 }

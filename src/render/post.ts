@@ -87,19 +87,19 @@ export class Post {
   readonly final = pass(/* glsl */ `
     ${AGX_GLSL}
     varying vec2 vUv; uniform float uFlip;
-    uniform sampler2D uScene, uBloom, uWide, uExposure; uniform vec2 uSize; uniform float uTime, uSelect, uDay;
+    uniform sampler2D uScene, uBloom, uWide, uExposure; uniform vec2 uSize; uniform float uTime, uSelect, uDay; uniform vec3 uGrade;
     float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
     void main() {
       vec2 at = vec2(uFlip > 0.5 ? 1.0 - vUv.x : vUv.x, vUv.y), c = at - 0.5; float r2 = dot(c * vec2(1.0, 0.75), c * vec2(1.0, 0.75));
       // A trace of lateral colour fringing towards the corners.
       vec2 ca = c * r2 * 0.0045;
       vec3 col = r2 > 0.04 ? vec3(texture2D(uScene, at + ca).r, texture2D(uScene, at).g, texture2D(uScene, at - ca).b) : texture2D(uScene, at).rgb;
-      col = min(col, vec3(80.0)) + texture2D(uBloom, at).rgb * 0.055 + texture2D(uWide, at).rgb * 0.05;
+      col = min(col, vec3(80.0)) + (texture2D(uBloom, at).rgb * 0.055 + texture2D(uWide, at).rgb * 0.05) * uGrade.x;
       col *= texture2D(uExposure, vec2(0.5)).r * (1.0 - (0.9 - 0.6 * uDay) * r2) * (1.0 + 0.8 * uDay); // Daylight is allowed to be bright.
-      col = agx(col); col = mix(col, col * col * (3.0 - 2.0 * col), 0.55 * uDay); { float g = dot(col, vec3(0.2126, 0.7152, 0.0722)); col = max(g + (col - g) * (1.0 + 0.22 * uDay), 0.0); }
+      col = agx(col); col = mix(col, col * col * (3.0 - 2.0 * col), 0.55 * uDay); { float g = dot(col, vec3(0.2126, 0.7152, 0.0722)); col = mix(col, col * col * (3.0 - 2.0 * col), uGrade.y); col = max(g + (col - g) * (1.0 + 0.22 * uDay) * mix(1.0, uGrade.z, min(uDay * 1.7, 1.0)), 0.0); }
       float l = dot(col, vec3(0.333)), g = h(gl_FragCoord.xy + fract(uTime * 7.13) * 511.0) - 0.5;
       gl_FragColor = vec4(col + g * (0.028 * (1.0 - l) + 0.008), 1.0);
-    }`, { uScene: { value: null }, uBloom: { value: null }, uWide: { value: null }, uExposure: { value: null }, uSize: { value: new THREE.Vector2() }, uTime: { value: 0 }, uSelect: { value: 0 }, uDay: { value: 0 }, uFlip: { value: 0 } });
+    }`, { uScene: { value: null }, uBloom: { value: null }, uWide: { value: null }, uExposure: { value: null }, uSize: { value: new THREE.Vector2() }, uTime: { value: 0 }, uSelect: { value: 0 }, uDay: { value: 0 }, uFlip: { value: 0 }, uGrade: { value: new THREE.Vector3(1, 0, 1) } });
 
   constructor(private r: THREE.WebGLRenderer) {
     // Single fullscreen triangle: avoids diagonal quad overdraw and skips per-pass matrix updates.

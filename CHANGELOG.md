@@ -6,11 +6,14 @@ The big changes in Beamkeys, newest first.
 
 **New**
 - **The Dam:** a stage at the foot of a working dam, 180 metres tall. Twelve falls of 150 metres come down behind five steel gates, the fireworks are built to match, and a tunnel leads there from the Festival.
+- **Festival Isles, on trial:** six islands in a warm sea, joined by one long pier full of lights. Swim, drive a boat, ride the big wheel and the carousel, and climb the lighthouse to start a show on every island at once. A gate at the end of the street leads there.
 - A player's manual, a guide to every venue with pictures, and this list of changes.
 - 25 things are hidden around the world. We are not saying where.
 
 **Better**
 - **Champagne Pool** looks like a real place: trees with every leaf, made from scanned ones, springs you can see into, a sea with proper waves and surf, and photographed rock and mineral crust.
+- **Festival Isles** look far less flat: weathered wood, worn plaster, cloth the sun shines through, real boulders, grass, new palms and carousel horses, clear water with sand banks, deep blue patches and shadows under the piers, sun glitter out to a clean horizon, and a night sky with stars and a moon.
+- **Festival Isles** again: the carousel, the big wheel and the boats throw moving shadows, the pier has handrails with gaps to jump from, the water is sharp up close, and at night the carousel glows with over a thousand warm bulbs.
 - Dragging things in the editor no longer rebuilds the whole place each time.
 - Moving between places is quicker. Arriving at Wicker used to freeze the picture for 463 ms; now it takes 123 ms.
 - The map opens about three times sooner the first time, and recovers if its download stalls.

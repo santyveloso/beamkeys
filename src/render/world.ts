@@ -6,13 +6,12 @@ import { hash, hexToLinear } from '../core/math';
 import type { Mixer } from '../core/mixer';
 import { AMBIENCES, paletteColor } from '../core/palettes';
 import type { Item, RGB } from '../core/types';
-import { VENUES, type Decor, type Venue } from '../stages';
+import { VENUES, type Decor, type MovingScene, type Venue } from '../stages';
 import { gate } from '../stages/grounds';
 import { WIDTH, accessOf, openBarriers, type Access } from '../stages/vip';
 import { DOORS } from '../stages/doors';
 import { alongTruss, quatOf } from '../stages/kit';
 import { FINISH, ModelBuilder } from './builder';
-import type { VenueScene } from './springs';
 import { createLitMaterial, type Uniforms } from './lit';
 import * as M from './models';
 import { character } from './character';
@@ -148,7 +147,7 @@ export class World {
   private water: THREE.ShaderMaterial | null = null;
   private glassy: THREE.ShaderMaterial | null = null;
   /** Landscape of the venue, if it draws its own. */
-  scene: VenueScene | null = null;
+  scene: MovingScene | null = null;
   /** The body that hangs from motors: what moves with it, how far it is from where it was built, and its cables. */
   hung: Hung | null = null;
   /** Metres from each motor to its hook, in the same order as the venue. */

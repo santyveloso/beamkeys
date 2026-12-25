@@ -13,6 +13,7 @@ export const PLACE_KEYS: Record<StageId, Rect> = {
   warehouse: [-28, -10, -12, 9], street: [-10, 10, -12, 22], lattice: [10, 35, -12, 11], wicker: [54, 96, -17, 11],
   lagoon: [-96, -67, 1, 30], eightball: [-67, -28, 1, 30], cafe: [-28, -10, 9, 22], monolith: [10, 66, 11, 22], wave: [66, 96, 11, 32],
   champagne: [-96, -46, 30, 66], well: [-46, -28, 30, 66], cellar: [-28, -14, 22, 66], salt: [-14, 24, 22, 66], dunes: [24, 66, 22, 66],
+  town: [-10, 10, -12, 22], // on trial in the same spot as the city, and not counted below
 };
 export const SPARE: Rect = [66, 96, 32, 66];
 const spread = (n: number, x0: number, x1: number, z0: number, z1: number): Rect[] => Array.from({ length: n }, (_, i) => [x0 + ((x1 - x0) * i) / n, x0 + ((x1 - x0) * (i + 1)) / n, z0, z1]);

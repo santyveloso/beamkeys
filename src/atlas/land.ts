@@ -14,7 +14,7 @@ export interface Spot {
   from: RGB;
 }
 const spot = (x: number, z: number, y: number, w: number, r: number, soil: RGB, light: RGB, from: RGB = [-0.74, 0.52, 0.42]): Spot => ({ x, z, y, w, r, soil, light, from });
-export const SPOTS: Record<StageId, Spot> = {
+const MAP: Record<Exclude<StageId, 'town'>, Spot> = {
   festival: spot(0, -52, 6, 31, 21, [0.07, 0.13, 0.055], [0.64, 0.91, 1.3]), helix: spot(-49, -46, 9, 21, 14, [0.05, 0.06, 0.075], [0.69, 0.96, 1.25]),
   shards: spot(-73, -14, 0.5, 17, 11, [0.03, 0.045, 0.075], [0.53, 0.75, 1.6]), eightball: spot(-50, 13, 3.6, 27, 18, [0.42, 0.27, 0.09], [1.5, 1.0, 0.68]),
   paperbark: spot(63, -38, 4.8, 28, 18, [0.42, 0.17, 0.07], [1.45, 0.85, 0.62]), wicker: spot(71, -2, 2.4, 22, 14, [0.44, 0.19, 0.09], [1.6, 0.79, 0.54]),
@@ -23,8 +23,10 @@ export const SPOTS: Record<StageId, Spot> = {
   cafe: spot(-18, 14, 6, 9, 7, [0.14, 0.09, 0.05], [1.5, 1.0, 0.68]), arena: spot(24, -23, 6, 21, 13, [0.06, 0.055, 0.075], [1.4, 0.57, 1.03]), loops: spot(41, -10, 6, 17, 10, [0.05, 0.065, 0.075], [0.44, 1.1, 1.15]),
   lattice: spot(18, 4, 6, 12, 8, [0.085, 0.07, 0.045], [1.45, 0.95, 0.58]), monolith: spot(32, 14.5, 6, 14, 9, [0.09, 0.09, 0.1], [1.05, 1.08, 1.2]), cellar: spot(-20, 28, 1.6, 11, 7, [0.1, 0.045, 0.035], [1.5, 0.5, 0.48]), well: spot(-36, 34, 1, 10, 7, [0.09, 0.06, 0.04], [1.5, 0.73, 0.49]),
 };
+/** The festival isles are on trial: until it is part of the world it stands where the city does. */
+export const SPOTS: Record<StageId, Spot> = { ...MAP, town: MAP.street };
 export const WORLD = { x0: -150, x1: 150, z0: -118, z1: 84 };
-const GROUNDS = Object.values(SPOTS);
+const GROUNDS = Object.values(MAP);
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 /** Corner values of the noise, kept once worked out: neighbours ask for the same ones again and again. 0 is "not yet". */
