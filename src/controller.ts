@@ -45,7 +45,7 @@ export class Controller {
   private off: (() => void)[] = [];
 
   constructor(canvas: HTMLCanvasElement) {
-    this.show = new Show(canvas, ui().doc);
+    this.show = new Show(canvas, ui().doc, ui().settings);
     this.editor = new StageEditor(this.show.engine, canvas);
     this.walker = new Walker(this.show.engine, canvas);
     this.walker.onStep = () => this.sound.step(this.show.engine.venue.id);
@@ -82,7 +82,7 @@ export class Controller {
     if (!p || p.graphics !== s.graphics) e.setGraphics(s.graphics);
     if (!p || p.crowd !== s.crowd) e.crowdDensity = s.crowd;
     if (!p || p.resolution !== s.resolution || p.graphics !== s.graphics) this.resize();
-    if (!p || p.graphics !== s.graphics || p.crowd !== s.crowd) { if (this.dirty === 'none') this.dirty = 'items'; this.quality.pause(1.5); }
+    if (!p || p.graphics !== s.graphics || p.crowd !== s.crowd) { if (p && this.dirty === 'none') this.dirty = 'items'; this.quality.pause(1.5); }
   }
   private resize() { this.show.engine.setSize(innerWidth, innerHeight, devicePixelRatio, this.quality.pixels); }
 
@@ -281,15 +281,19 @@ export class Controller {
   }
 
   // ---- Media ----
+  private fetching = new Set<string>();
   async loadMedia() {
     const { world } = this.show.engine;
     for (const i of ui().doc.stage.items) {
       const key = i.content;
-      if (!key?.startsWith('media:') || world.hasMedia(key)) continue;
-      const blob = await getMedia(key).catch(() => undefined);
-      if (!blob) continue;
-      const url = URL.createObjectURL(blob);
+      if (!key?.startsWith('media:') || world.hasMedia(key) || this.fetching.has(key)) continue;
+      // Every edit of the stage comes through here, also while a file is still opening.
+      this.fetching.add(key);
+      let url = '';
       try {
+        const blob = await getMedia(key).catch(() => undefined);
+        if (!blob) continue;
+        url = URL.createObjectURL(blob);
         if (blob.type.startsWith('video/')) {
           const v = Object.assign(document.createElement('video'), { src: url, muted: true, loop: true, playsInline: true });
           await v.play();
@@ -300,8 +304,8 @@ export class Controller {
           world.setMedia(key, t);
           URL.revokeObjectURL(url);
         }
-        this.dirty = 'items';
-      } catch { URL.revokeObjectURL(url); }
+        if (this.dirty === 'none') this.dirty = 'items';
+      } catch { URL.revokeObjectURL(url); } finally { this.fetching.delete(key); }
     }
   }
 

@@ -273,8 +273,9 @@ export class World {
     if (!a && !v.pass) return;
     const m = new THREE.Mesh(shut.build(), this.lit);
     m.frustumCulled = false; m.renderOrder = 5; m.visible = !this.vip;
+    m.userData.owned = true;
     this.closed = m;
-    this.root.add(m);
+    this.place.add(m);
   }
 
   private instanced(g: THREE.BufferGeometry, n: number, mat: THREE.Material, parent: THREE.Object3D = this.root) {
@@ -284,6 +285,7 @@ export class World {
       for (const k of Object.keys(g.attributes)) c.setAttribute(k, g.getAttribute(k));
       c.setIndex(g.index);
       c.setAttribute('iEmit', new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
+      c.userData.copy = true;
       g = c;
     }
     const m = new THREE.InstancedMesh(g, mat, n);
@@ -293,11 +295,51 @@ export class World {
     return m;
   }
 
+  /** One material of every kind stays when its owner goes: three.js throws a shader away with its last user, and the next visit would wait for it again. */
+  private spare = new Map<string, THREE.ShaderMaterial>();
+  private retire(m: THREE.ShaderMaterial, instanced: boolean) {
+    const key = [instanced, m.side, m.transparent, m.blending, JSON.stringify(m.defines), m.vertexShader, m.fragmentShader].join('|'), kept = this.spare.get(key);
+    if (!kept) this.spare.set(key, m); else if (kept !== m) m.dispose();
+  }
+  /** Empties a group and gives back the graphics memory of what was in it. Shared shapes and the materials of this class stay. */
+  private strike(g: THREE.Group) {
+    g.traverse((o) => {
+      if (!(o instanceof THREE.Mesh || o instanceof THREE.Line)) return;
+      const e = o.geometry as THREE.BufferGeometry, instanced = o instanceof THREE.InstancedMesh;
+      if (o instanceof THREE.InstancedMesh) o.dispose();
+      if (e.userData.copy) {
+        // Only the numbers of each instance are its own; the shape under them is still in use elsewhere.
+        for (const k of Object.keys(e.attributes)) if (!(e.getAttribute(k) instanceof THREE.InstancedBufferAttribute)) e.deleteAttribute(k);
+        e.setIndex(null); e.dispose();
+      } else if (o.userData.owned) e.dispose();
+      if (o.userData.skin) this.retire(o.material as THREE.ShaderMaterial, instanced);
+    });
+    g.clear();
+  }
+  /** Everything that belongs to the place and not to the show. It stays up while only the rig changes. */
+  private place = new THREE.Group();
+  private placed: { venue: Venue; stairs: string } | null = null;
+  /** The next build puts the place up again, even if it is the same one. */
+  leave() { this.placed = null; }
+  private clearVenue() {
+    const sc = this.scene;
+    sc?.dispose?.();
+    if (sc?.kept) this.place.remove(sc.root);
+    else sc?.root.traverse((o) => { o.userData.owned = o.userData.skin = true; });
+    // Pictures made for this place. The ones in the common uniforms belong to everybody.
+    const common = new Set(Object.values(this.shared)), seen = new Set<THREE.Material>();
+    this.place.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.ShaderMaterial | undefined;
+      if (!m || !o.userData.skin || seen.has(m)) return;
+      seen.add(m);
+      for (const u of Object.values(m.uniforms)) if (!common.has(u) && u.value instanceof THREE.Texture) { u.value.dispose(); u.value = null; }
+    });
+    this.strike(this.place);
+  }
+
   build(items: readonly Item[], venue: Venue, mixer: Mixer) {
-    for (const g of [this.root, this.casters]) {
-      g.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); else if (o instanceof THREE.Mesh && o.userData.owned) o.geometry.dispose(); });
-      g.clear();
-    }
+    this.root.remove(this.place);
+    this.strike(this.root); this.strike(this.casters);
     this.screens.length = 0;
     this.heads = [];
     this.panels = [];
@@ -348,6 +390,7 @@ export class World {
       const sd = new Float32Array(tape.length * 2);
       for (let i = 0; i < tape.length; i++) { sd[i * 2] = at[i]; sd[i * 2 + 1] = gain[i]; }
       g.setAttribute('iStrip', new THREE.InstancedBufferAttribute(sd, 2));
+      g.userData.copy = true;
       const m = new THREE.InstancedMesh(g, this.stripMat, tape.length);
       m.frustumCulled = false; m.matrixAutoUpdate = false;
       for (let i = 0; i < tape.length; i++) m.setMatrixAt(i, tape[i]);
@@ -377,6 +420,7 @@ export class World {
         const src = tex.image as { videoWidth?: number; videoHeight?: number; width: number; height: number }, a = (src.videoWidth || src.width) / (src.videoHeight || src.height) / (i.s[0] / i.s[1]);
         material.uniforms.uMediaFit.value.set(Math.min(1, 1 / a), Math.min(1, a));
         material.uniforms.uMedia.value = tex; material.uniforms.uUseMedia.value = 1; }
+      mesh.userData.skin = true;
       (hung && flies(i) ? hung.solid : this.root).add(mesh);
       this.screens.push({ item: i, mesh, material });
     }
@@ -424,7 +468,9 @@ export class World {
       this.dj.quaternion.copy(quat);
       this.casters.add(this.dj);
     }
-    this.buildVenue(venue);
+    const stairs = JSON.stringify(this.access?.flights);
+    if (this.placed?.venue !== venue || this.placed.stairs !== stairs) { this.placed = null; this.clearVenue(); this.buildVenue(venue); this.placed = { venue, stairs }; }
+    this.root.add(this.place);
     if (!this.asked) { this.asked = true; void this.dressUp(); }
   }
 
@@ -563,16 +609,15 @@ export class World {
       m.matrixAutoUpdate = false;
       m.userData.owned = true;
       m.renderOrder = 5; // big surfaces last: most of them is hidden behind people
-      this.root.add(m);
+      this.place.add(m);
     };
     const [x0, z0, x1, z1] = v.mirror.rect;
-    this.scene?.dispose?.();
     this.scene = v.scene?.(this.shared) ?? null;
-    if (this.scene) this.root.add(this.scene.root);
+    if (this.scene) this.place.add(this.scene.root);
     else if (v.lake) flat(x0, z0, x1, z1, v.mirror.y + 0.004, [0.5, 0.45, 0.47], 0.3, (this.water ??= createLitMaterial(this.shared, { mirror: true, lake: true })));
     else flat(x0, z0, x1, z1, v.mirror.y + 0.004, !v.aged && v.floorRough && v.floorRough > 5 ? 0.038 : 0.018, v.aged ? 2.62 : v.floorRough ?? 0.42, this.mirror);
     this.wall = null;
-    if (v.mirrorWall) { this.wall = new THREE.Mesh(v.mirrorWall.build(), (this.glassy ??= createWallMaterial(this.shared))); this.wall.frustumCulled = false; this.wall.renderOrder = 7; this.root.add(this.wall); }
+    if (v.mirrorWall) { this.wall = new THREE.Mesh(v.mirrorWall.build(), (this.glassy ??= createWallMaterial(this.shared))); this.wall.frustumCulled = false; this.wall.renderOrder = 7; this.wall.userData.owned = true; this.place.add(this.wall); }
     if (v.ground === 'field') flat(-420, -420, 420, 300, 0, v.soil ?? [0.028, 0.032, 0.017], 7.92, this.matte);
     else if (v.ground === 'street') flat(-60, -90, 60, 60, -0.02, 0.05, 8.78, this.matte);
     else if (v.mirror.y > 0 && !v.scene) flat(-60, -40, 60, 90, 0, 0.05, 0.55, this.lit);
@@ -639,14 +684,14 @@ export class World {
       b.add(new THREE.BoxGeometry(2 * r.half, r.height, 0.3), con, [0, r.height / 2, r.back]).add(new THREE.BoxGeometry(2 * r.half, r.height, 0.3), con, [0, r.height / 2, r.front]);
     }
     this.furnish(v, b);
-    if (v.sculpture) { const m = new THREE.Mesh(v.sculpture(), (this.clay ??= createLitMaterial(this.shared, { matte: true, glow: true }))); m.frustumCulled = false; m.renderOrder = 4; this.root.add(m); }
+    if (v.sculpture) { const m = new THREE.Mesh(v.sculpture(), (this.clay ??= createLitMaterial(this.shared, { matte: true, glow: true }))); m.frustumCulled = false; m.renderOrder = 4; this.place.add(m); }
     const shell = new THREE.Mesh(b.build(), v.ground === 'void' || ['club', 'plain', 'vault'].includes(v.room?.style ?? '') ? this.lit : this.matte);
     shell.frustumCulled = false;
     shell.matrixAutoUpdate = false;
     shell.userData.owned = true;
     shell.renderOrder = 6;
     this.shell = shell;
-    this.root.add(shell);
+    this.place.add(shell);
   }
 
   /** Doors, furniture, signs and lamps of the place. */
@@ -655,8 +700,8 @@ export class World {
     const shine: { m: THREE.Matrix4; c: [number, number, number] }[] = [], Y = Math.PI / 180;
     const glow = (p: RGB, size: RGB, ry: number, c: RGB, rx = 0) => { shine.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry * Y, 0, 'YXZ')), new THREE.Vector3(...size)), c }); };
     const line = (p: RGB, q: RGB, w: number, c: RGB) => { const A = new THREE.Vector3(...p), D = new THREE.Vector3(...q).sub(A), len = D.length(); shine.push({ m: new THREE.Matrix4().compose(A.addScaledVector(D, 0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), D.divideScalar(len)), new THREE.Vector3(len, w, w)), c }); };
-    const sign = (text: string, p: RGB, ry: number, w: number, h: number, color: string, gain: number) => { const m = neonSign(text, w, h, color, gain); m.position.set(...p); m.rotation.y = ry * Y; m.renderOrder = 7; this.root.add(m); };
-    const ball = (p: RGB, r: number, color: string, label: string, gain: number) => { const m = balloon(label, r, color, gain, this.shared); m.position.set(...p); this.root.add(m); };
+    const sign = (text: string, p: RGB, ry: number, w: number, h: number, color: string, gain: number) => { const m = neonSign(text, w, h, color, gain); m.position.set(...p); m.rotation.y = ry * Y; m.renderOrder = 7; m.userData.owned = m.userData.skin = true; this.place.add(m); };
+    const ball = (p: RGB, r: number, color: string, label: string, gain: number) => { const m = balloon(label, r, color, gain, this.shared); m.position.set(...p); m.userData.owned = m.userData.skin = true; this.place.add(m); };
     const baskets: THREE.Vector4[] = [], gains: number[] = [], lantern = (p: RGB, r: number, gain: number) => { baskets.push(new THREE.Vector4(...p, r)); gains.push(gain); };
     const lamp = (p: RGB, c: RGB, radius: number) => { this.lamps.push({ x: p[0], y: p[1], z: p[2], radius, r: c[0], g: c[1], b: c[2] }); };
     const loose = new Map<string, { b: ModelBuilder; shine: typeof shine }>();
@@ -675,17 +720,17 @@ export class World {
       sign('EXIT', at(0, 2.62, 0.1), d.n, 0.62, 0.24, '#5dffb0', 1.6);
       this.lamps.push({ x: d.x + nx * 0.5, y: 2.5, z: d.z + nz * 0.5, radius: 0.4, r: 0.12, g: 0.6, b: 0.32 });
     }
-    this.baskets = baskets.length ? lanterns(baskets, gains) : null; if (this.baskets) this.root.add(this.baskets);
+    this.baskets = baskets.length ? lanterns(baskets, gains) : null; if (this.baskets) { this.baskets.userData.owned = this.baskets.userData.skin = true; this.place.add(this.baskets); }
     const shining = (list: typeof shine) => {
       if (!list.length) return null;
-      const m = this.instanced(shape('tape', () => M.panel({ c: 0.02, rough: 0.5, metal: 0, emit: 1 })), list.length, this.emissiveOnly), e = m.geometry.getAttribute('iEmit') as THREE.InstancedBufferAttribute;
+      const m = this.instanced(shape('tape', () => M.panel({ c: 0.02, rough: 0.5, metal: 0, emit: 1 })), list.length, this.emissiveOnly, this.place), e = m.geometry.getAttribute('iEmit') as THREE.InstancedBufferAttribute;
       list.forEach((x, i) => { m.setMatrixAt(i, x.m); e.setXYZ(i, ...x.c); });
       return m;
     };
     shining(shine);
     for (const [name, p] of loose) {
       const solid = p.b.empty ? null : new THREE.Mesh(p.b.build(), this.lit);
-      if (solid) { solid.frustumCulled = false; solid.matrixAutoUpdate = false; solid.userData.owned = true; solid.renderOrder = 6; this.root.add(solid); }
+      if (solid) { solid.frustumCulled = false; solid.matrixAutoUpdate = false; solid.userData.owned = true; solid.renderOrder = 6; this.place.add(solid); }
       this.parts.set(name, { solid, lines: shining(p.shine) });
     }
   }

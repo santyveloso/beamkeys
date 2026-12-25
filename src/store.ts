@@ -70,7 +70,8 @@ let lastEdit = { label: '', at: 0 };
  */
 export function edit(label: string, change: (d: ShowDoc) => ShowDoc) {
   const s = ui(), doc = change(s.doc), now = performance.now(), merge = label === lastEdit.label && now - lastEdit.at < 1000 && s.past.length > 0;
-  if (doc === s.doc) return;
+  // Still the same gesture, even if this step of it moved nothing.
+  if (doc === s.doc) { if (label === lastEdit.label) lastEdit.at = now; return; }
   lastEdit = { label, at: now };
   setUi({ doc, past: merge ? s.past : [...s.past.slice(-79), s.doc], future: [] });
 }
@@ -79,7 +80,9 @@ const keep = (sel: string[], d: ShowDoc) => { const ids = new Set(d.stage.items.
 export function undo() { const s = ui(), doc = s.past.at(-1); if (doc) { endGesture(); setUi({ doc, past: s.past.slice(0, -1), future: [s.doc, ...s.future], selection: keep(s.selection, doc) }); } }
 export function redo() { const s = ui(), doc = s.future[0]; if (doc) { endGesture(); setUi({ doc, past: [...s.past, s.doc], future: s.future.slice(1), selection: keep(s.selection, doc) }); } }
 
-export const setItems = (label: string, f: (items: Item[]) => Item[]) => edit(label, (d) => ({ ...d, stage: { ...d.stage, items: f(d.stage.items) } }));
+/** With snapping on, most steps of a drag give the position the item already has: those are no change at all. */
+const same = (a: Item[], b: Item[]) => a.length === b.length && a.every((x, i) => x === b[i] || JSON.stringify(x) === JSON.stringify(b[i]));
+export const setItems = (label: string, f: (items: Item[]) => Item[]) => edit(label, (d) => { const items = f(d.stage.items); return same(items, d.stage.items) ? d : { ...d, stage: { ...d.stage, items } }; });
 export const setBinding = (label: string, code: string, f: (b: KeyBinding) => KeyBinding) => edit(label, (d) => ({ ...d, keys: { ...d.keys, [code]: f(d.keys[code] ?? { layers: [] }) } }));
 export const swapKeys = (a: string, b: string) => { if (a !== b && PLAY_KEYS.includes(a) && PLAY_KEYS.includes(b)) edit(`swap ${a}${b}`, (d) => ({ ...d, keys: { ...d.keys, [a]: d.keys[b], [b]: d.keys[a] } })); };
 export const resetKeys = () => edit('reset keys', (d) => ({ ...d, keys: defaultKeyMap() }));
