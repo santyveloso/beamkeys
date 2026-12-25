@@ -6,6 +6,8 @@
 const clamp = (x) => Math.min(1, Math.max(0, x)), TAU = Math.PI * 2, sin = Math.sin;
 export const smooth = (a, b, x) => { const u = clamp((x - a) / (b - a)); return u * u * (3 - 2 * u); };
 export const ICE = [0.55, 0.8, 1], BONE = [1, 0.93, 0.84], RED = [1, 0.015, 0.03], OFF = { arc: 0, level: 0 };
+/** The camera every film starts from. barrel: how much the corners cut the circles of light; rim: their bright edge; burn: strong light going to white; veil: light lying over the dark; grain; flow: how much of its speed a shot has at its cuts, 0 is standing still. */
+export const CAMERA = { barrel: 0.5, rim: 0.45, burn: 0.75, veil: 0.036, grain: 0.012, flow: 0.6 };
 export const GAP = (24 * 0.97) / 22;
 /** Lamp i of the front row, in the block's own frame, for the focus puller. */
 export const lamp = (i) => [((i + 0.5) / 22 * 2 - 1) * 0.97 * 12, -3.6, 2.2];

@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="pt-PT">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Beamkeys · Revisão</title>
+<style>
+:root { color-scheme:dark; --ink:#f2f2f2; --soft:#aaa; --line:#393939; --accent:#ffbe61 }
+* { box-sizing:border-box }
+body { margin:0; background:#101010; color:var(--ink); font:15px/1.45 system-ui,sans-serif; font-variant-numeric:tabular-nums }
+main { width:min(1250px,94%); margin:auto; padding-bottom:40px }
+header,.row,.actions,article { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+header { height:48px; font-size:13px; color:var(--soft) }
+strong { color:var(--ink); letter-spacing:.14em; font-size:11px }
+#count,.actions,#save { margin-left:auto }
+video { display:block; width:100%; height:min(40vw,56vh); background:black; object-fit:contain }
+button,textarea { font:inherit; background:#202020; color:inherit; border:1px solid var(--line); border-radius:5px }
+button { min-height:44px; cursor:pointer; padding:0 16px; font-weight:550; font-size:14px }
+button:hover { border-color:var(--soft) }
+button[aria-pressed=true],button[aria-current=true] { background:var(--accent); color:#101010; border-color:var(--accent) }
+:focus-visible { outline:2px solid var(--accent); outline-offset:3px }
+#track { display:flex; overflow-x:auto; padding:6px 0; margin:9px 0 14px; scrollbar-width:thin }
+#track button { min-width:28px; padding:0; border-radius:3px; border:1px solid #101010; font-size:12px; line-height:17px }
+#track button:focus-visible { outline-color:white; outline-offset:-3px }
+#track button:hover { border-color:white }
+#track b { display:block; height:15px; font-size:10px; text-transform:uppercase }
+#track [data-choice=fica] b::after { content:"F" }
+#track [data-choice=muda] b::after { content:"M" }
+#track [data-choice]:not([data-choice=""],[aria-current=true]) b,#changed,#error { color:var(--accent) }
+#info { flex:1 1 220px; min-width:0 }
+h1,h2 { font-size:19px; font-weight:600; margin:0; overflow-wrap:anywhere }
+#times,#save,footer,article small { color:var(--soft); font-size:13px }
+#changed { font-size:14px }
+label { font-size:14px; font-weight:550 }
+.note { margin:14px 0 6px }
+textarea { width:100%; resize:vertical; display:block; padding:12px; background:#181818; font-size:16px }
+footer { margin-top:14px; line-height:2; text-wrap:balance }
+kbd { font:600 12px system-ui; color:var(--ink); margin-right:4px }
+footer span { white-space:nowrap; margin-right:14px; display:inline-block }
+section { margin-top:26px }
+article { padding:12px 0; border-top:1px solid var(--line); margin-top:10px }
+article div { flex:1; min-width:0; white-space:pre-wrap; overflow-wrap:anywhere }
+article small { display:block }
+@media(max-width:600px) {
+  main { width:calc(100% - 24px) }
+  video { height:48vw }
+  .actions { width:100% }
+  .actions button { flex:1; padding:0 6px }
+  #track { margin-bottom:6px }
+  footer span { margin-right:9px }
+}
+</style>
+<main>
+<header><strong>BEAMKEYS</strong> / <span id="film">Revisão</span><span id="count"></span></header>
+<div id="error" role="alert"></div>
+<div id="desk" hidden>
+<video id="player" controls playsinline preload="auto" aria-label="Filme"></video>
+<nav id="track" aria-label="Planos"></nav>
+<div class="row">
+  <div id="info"><h1 id="title"></h1><div id="times"></div><div id="changed" hidden>Este plano mudou desde a nota</div></div>
+  <div class="actions">
+    <button id="repeat" aria-pressed="false">Repetir</button>
+    <button id="fica" aria-pressed="false">Fica</button>
+    <button id="muda" aria-pressed="false">Muda</button>
+  </div>
+</div>
+<div class="row note">
+  <label for="note">Nota</label>
+  <span id="save" role="status"></span>
+  <button id="retry" hidden>Voltar a tentar</button>
+</div>
+<textarea id="note" rows="3" placeholder="O que queres mudar neste plano?"></textarea>
+<footer>
+  <span><kbd>Espaço</kbd> Reproduzir / pausa</span>
+  <span><kbd>← →</kbd> Fotograma</span>
+  <span><kbd>↑ ↓</kbd> Plano</span>
+  <span><kbd>F</kbd> Fica</span>
+  <span><kbd>M</kbd> Muda</span>
+  <span><kbd>L</kbd> Repetir</span>
+  <span><kbd>N</kbd> Nota</span>
+  <span><kbd>Esc</kbd> Sair da nota</span>
+</footer>
+<section id="removed" hidden><h2>Notas de planos que saíram</h2><div id="list"></div></section>
+</div>
+</main>
+<script type="module">
+const el = id => document.getElementById(id);
+const player = el('player'), note = el('note'), track = el('track');
+const seconds = t => t.toFixed(2).replace('.', ',') + ' s';
+const number = shot => String(shot.i + 1).padStart(2, '0');
+const label = shot => 'Plano ' + number(shot) + (shot.name ? ' · ' + shot.name : '');
+async function read(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw Error(url);
+  return response.json();
+}
+
+async function start() {
+  const [film, notes] = await Promise.all([read('/shots.json'), read('/notes')]);
+  const { shots, fps, lead } = film;
+  if (!shots.length || !notes || Array.isArray(notes) || typeof notes !== 'object') throw Error();
+  el('film').textContent = film.name;
+  const time = frame => (lead + frame) / fps;
+  const frame = () => Math.floor(player.currentTime * fps + 0.01);
+  const position = () => Math.max(0, shots.findLastIndex(s => s.a <= frame() - lead));
+  let index = -1, looping = false;
+  let revision = 0, saved = 0, busy = false, timer;
+
+  function dirty() {
+    revision++;
+    el('save').textContent = 'Por guardar';
+    el('retry').hidden = true;
+    clearTimeout(timer);
+    timer = setTimeout(save, 500);
+  }
+
+  async function save() {
+    timer = undefined;
+    if (busy || saved === revision) return;
+    const sent = revision;
+    busy = true;
+    el('save').textContent = 'A guardar…';
+    try {
+      const response = await fetch('/notes', {
+        method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(notes)
+      });
+      if (!response.ok) throw Error();
+      saved = sent;
+      if (sent === revision) {
+        el('save').textContent = 'Guardado';
+        el('retry').hidden = true;
+      }
+    } catch {
+      el('save').textContent = 'Erro ao guardar';
+      el('retry').hidden = false;
+    } finally {
+      busy = false;
+      if (sent !== revision && !timer) save();
+    }
+  }
+  el('retry').onclick = save;
+  window.addEventListener('beforeunload', event => {
+    if (revision !== saved) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+  });
+
+  const shortest = Math.min(...shots.map(s => s.z - s.a));
+  const blocks = shots.map((shot, i) => {
+    const button = document.createElement('button');
+    const length = shot.z - shot.a;
+    button.style.flex = length + ' 0 ' + (28 * length / shortest) + 'px';
+    button.append(number(shot), document.createElement('b'));
+    button.onclick = () => jump(i);
+    track.append(button);
+    return button;
+  });
+
+  function mark(i) {
+    const shot = shots[i], entry = notes[shot.beat];
+    const verdict = entry?.verdict || '';
+    blocks[i].dataset.choice = verdict;
+    blocks[i].title = label(shot) + (verdict ? ' · ' + verdict : '');
+    blocks[i].setAttribute('aria-label', blocks[i].title);
+    if (i === index) {
+      for (const key of ['fica','muda']) el(key).setAttribute('aria-pressed', verdict === key);
+      el('changed').hidden = !entry || entry.id === (shot.id ?? '');
+    }
+    const done = shots.filter(s => notes[s.beat]?.verdict).length;
+    el('count').textContent = done + ' / ' + shots.length + ' revistos';
+  }
+
+  function show(i) {
+    if (index === i) return;
+    blocks[index]?.removeAttribute('aria-current');
+    index = i;
+    const shot = shots[i];
+    blocks[i].setAttribute('aria-current', 'true');
+    const box = blocks[i].getBoundingClientRect(), view = track.getBoundingClientRect();
+    if (box.left < view.left || box.right > view.right)
+      track.scrollLeft += box.left - view.left + (box.width - view.width) / 2;
+    el('title').textContent = label(shot);
+    el('times').textContent = seconds(time(shot.a)) + ' – ' + seconds(time(shot.z));
+    note.value = notes[shot.beat]?.note ?? '';
+    mark(i);
+  }
+
+  function edit(choice) {
+    const shot = shots[index], old = notes[shot.beat];
+    const text = note.value;
+    const verdict = choice === undefined ? old?.verdict ?? '' : choice === old?.verdict ? '' : choice;
+    const keepTime = text ? old?.note : choice === undefined && old;
+    if (!text && !verdict) delete notes[shot.beat];
+    else notes[shot.beat] = {
+      i:shot.i, id:shot.id ?? '', beat:shot.beat, verdict, note:text,
+      at: keepTime ? old.at : player.currentTime
+    };
+    mark(index);
+    dirty();
+  }
+
+  function orphans() {
+    const list = el('list');
+    list.replaceChildren();
+    for (const entry of Object.values(notes)) {
+      if (shots.some(s => s.beat === entry.beat)) continue;
+      const row = document.createElement('article'), body = document.createElement('div');
+      const meta = document.createElement('small'), remove = document.createElement('button');
+      meta.textContent = ['Plano ' + number(entry), seconds(entry.at), entry.verdict].filter(Boolean).join(' · ');
+      body.append(meta, entry.note);
+      remove.textContent = 'Remover';
+      remove.onclick = () => {
+        delete notes[entry.beat];
+        dirty();
+        orphans();
+      };
+      row.append(body, remove);
+      list.append(row);
+    }
+    el('removed').hidden = !list.childElementCount;
+  }
+
+  function repeat(on) {
+    looping = on;
+    el('repeat').setAttribute('aria-pressed', on);
+  }
+  function jump(i) {
+    if (!shots[i]) return;
+    note.blur();
+    player.currentTime = time(shots[i].a + 0.5); // The middle of a picture: browsers round the time down.
+    show(i);
+  }
+  function play() {
+    player.play().catch(err => {
+      if (err.name !== 'AbortError') el('error').textContent = 'Não foi possível reproduzir o vídeo.';
+    });
+  }
+  function toggleLoop() {
+    repeat(!looping);
+    if (looping) {
+      jump(index);
+      play();
+    }
+  }
+  function sync() {
+    if (document.activeElement === note) return;
+    const shot = shots[index];
+    if (looping && (frame() < lead + shot.a || frame() >= lead + shot.z)) jump(index);
+    else show(position());
+  }
+  let animation;
+  function tick() {
+    sync();
+    if (!player.paused) animation = requestAnimationFrame(tick);
+  }
+  player.onplay = () => {
+    note.blur();
+    cancelAnimationFrame(animation);
+    animation = requestAnimationFrame(tick);
+  };
+  player.ontimeupdate = player.onseeked = player.onpause = sync;
+  player.onended = () => {
+    if (looping && document.activeElement !== note) {
+      jump(index);
+      play();
+    }
+  };
+  player.onerror = () => el('error').textContent = 'Não foi possível abrir o vídeo.';
+  note.onfocus = () => player.pause();
+  note.oninput = () => edit();
+  el('fica').onclick = () => edit('fica');
+  el('muda').onclick = () => edit('muda');
+  el('repeat').onclick = toggleLoop;
+  document.addEventListener('keydown', event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+    if (event.target === note) {
+      if (event.key === 'Escape') note.blur();
+      return;
+    }
+    const key = event.key.toLowerCase();
+    if (![' ', 'arrowleft','arrowright','arrowup','arrowdown','f','m','l','n'].includes(key)) return;
+    event.preventDefault();
+    if (event.repeat && !key.startsWith('arrow')) return;
+    switch (key) {
+      case ' ': player.paused ? play() : player.pause(); break;
+      case 'arrowup': jump(index - 1); break;
+      case 'arrowdown': jump(index + 1); break;
+      case 'arrowleft':
+      case 'arrowright': {
+        player.pause();
+        repeat(false);
+        const last = Math.ceil(player.duration * fps) - 1;
+        const current = Math.min(frame(), last);
+        if (Number.isFinite(last)) {
+          player.currentTime = Math.max(0, Math.min(last, current + (key === 'arrowleft' ? -1 : 1)) + 0.5) / fps;
+          sync();
+        }
+        break;
+      }
+      case 'f': edit('fica'); break;
+      case 'm': edit('muda'); break;
+      case 'l': toggleLoop(); break;
+      case 'n': note.focus(); break;
+    }
+  }, true);
+
+  el('desk').hidden = false;
+  shots.forEach((_, i) => mark(i));
+  show(0);
+  orphans();
+  player.src = '/video';
+}
+start().catch(() => {
+  el('error').textContent = 'Não foi possível carregar os planos e as notas. Recarrega a página.';
+});
+</script>
+</html>

@@ -7,13 +7,13 @@
  *   node tools/film/film.mjs teaser --sheet        one picture of every shot, on one page
  *   node tools/film/film.mjs teaser --at 9,45      single pictures at those beats, full quality
  *
- * Options: --size 3840x1608  --n 96 (most exposures a picture may get)  --only 4,7 (shots, from 0)  --out folder/
+ * Options: --size 3840x1608  --n 256 (most exposures a picture may get)  --only 4,7 (shots, from 0)  --out folder/
  */
 import { spawn, spawnSync } from 'node:child_process'; import { createHash } from 'node:crypto'; import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs'; import { join, resolve } from 'node:path';
 import { check } from './check.mjs';
 const args = process.argv.slice(2), opt = {}; for (let i = args.length - 1; i >= 0; i--) if (args[i].startsWith('--')) { const v = args[i + 1]; if (v === undefined || v.startsWith('--')) { opt[args[i].slice(2)] = true; args.splice(i, 1); } else { opt[args[i].slice(2)] = v; args.splice(i, 2); } }
 const name = args[0], { default: take } = await import(`../takes/${name}.mjs`), full = opt.final || opt.at, fps = 24;
-const [W, H] = (opt.size ?? (full ? '1920x804' : '960x402')).split('x').map(Number), most = +(opt.n ?? (full ? 96 : 10)), shutter = take.shutter ?? 0.5, total = Math.round((take.beats * 60 * fps) / take.bpm);
+const [W, H] = (opt.size ?? (full ? '1920x804' : '960x402')).split('x').map(Number), most = +(opt.n ?? (full ? 256 : 10)), shutter = take.shutter ?? 0.5, total = Math.round((take.beats * 60 * fps) / take.bpm);
 const home = `.tmp/film/${name}/`, out = opt.out ?? home; mkdirSync(home, { recursive: true }); mkdirSync(out, { recursive: true });
 const frameOf = (b) => Math.ceil((b * 60 * fps) / take.bpm - 1e-6), beatOf = (f) => (f * take.bpm) / 60 / fps;
 const shots = take.shots.map((x, i) => ({ i, a: frameOf(x.from), z: i + 1 < take.shots.length ? frameOf(take.shots[i + 1].from) : total, beat: x.from, name: x.name ?? '' }));
@@ -57,7 +57,11 @@ if (todo.length || opt.at || opt.sheet) {
     if (opt.at || opt.sheet) {
       const at = opt.at ? String(opt.at).split(',').map((b) => frameOf(+b)) : shots.map((s) => Math.floor(s.a + (s.z - s.a) * 0.6)), files = [];
       for (const [k, f] of at.entries()) { const file = `${out}still-${String(k).padStart(2, '0')}.png`; const ff = spawn('ffmpeg', ['-v', 'error', '-y', ...raw, '-frames:v', '1', '-pix_fmt', 'rgb24', file], { stdio: ['pipe', 'inherit', 'inherit'] }); sink = ff.stdin; await settle(f); await draw(f, f + 1); ff.stdin.end(); await new Promise((r) => ff.on('close', r)); files.push(file); }
-      if (opt.sheet) { const rows = Math.ceil(files.length / 4); run([...files.flatMap((f) => ['-i', f]), '-filter_complex', files.map((_, i) => `[${i}]scale=640:-2[s${i}]`).join(';') + ';' + files.map((_, i) => `[s${i}]`).join('') + `xstack=inputs=${files.length}:fill=black:layout=` + files.map((_, i) => `${(i % 4) * 640}_${Math.floor(i / 4) * Math.round((640 * H) / W / 2) * 2}`).join('|'), '-frames:v', '1', '-q:v', '3', `${out}sheet.jpg`]); void rows; }
+      if (opt.sheet) {
+        const tab = await browser.newPage(); await tab.setViewport({ width: 1920, height: 1080 });
+        await tab.setContent(`<style>body{margin:0;background:#111;color:#ddd;font:500 22px system-ui;padding:16px;display:grid;grid-template-columns:repeat(4,1fr);gap:16px}img{width:100%;display:block}figcaption{padding:8px 2px}figure{margin:0}</style>` + files.map((p, k) => `<figure><img src="data:image/png;base64,${readFileSync(p).toString('base64')}"><figcaption>${shots[k].i} ${shots[k].name || 'beat ' + shots[k].beat}</figcaption></figure>`).join(''));
+        await tab.screenshot({ path: `${out}sheet.jpg`, type: 'jpeg', quality: 88, fullPage: true }); console.log(`${out}sheet.jpg`);
+      }
     } else for (const s of todo) {
       const part = s.file.replace('.mov', '.part.mov'), ff = spawn('ffmpeg', ['-v', 'error', '-y', ...raw, '-vf', matrix, '-c:v', 'prores_ks', '-profile:v', '4444', '-pix_fmt', 'yuv444p10le', ...bt709, part], { stdio: ['pipe', 'inherit', 'inherit'] }); sink = ff.stdin; await settle(s.a);
       exposures += await draw(s.a, s.z); done += s.z - s.a;
@@ -71,5 +75,5 @@ if (!opt.at && !opt.sheet && !only) {
   const look = [lead && `tpad=start=${lead}:start_mode=add:color=black`, o.fade && `fade=t=out:st=${o.fade[0]}:d=${o.fade[1]}`].filter(Boolean).join(',') || 'null', audio = o.sound && existsSync(o.sound) ? ['-i', o.sound] : [], light = (file, q) => run(['-i', joined, ...audio, '-vf', look, '-c:v', 'libx264', ...q, '-pix_fmt', 'yuv420p', ...bt709, ...(audio.length ? ['-c:a', 'aac', '-b:a', '256k', '-shortest'] : []), '-movflags', '+faststart', file]);
   const file = `${out}${full ? name : name + '-draft'}.mp4`; light(file, full ? ['-preset', 'fast', '-crf', '18', '-maxrate', '5200k', '-bufsize', '10400k'] : ['-preset', 'veryfast', '-crf', '23']);
   if (full) run(['-i', joined, ...audio, '-vf', look, '-c:v', 'prores_ks', '-profile:v', '3', '-pix_fmt', 'yuv422p10le', ...bt709, ...(audio.length ? ['-c:a', 'pcm_s16le', '-shortest'] : []), `${out}${name}-master.mov`]);
-  await check(file, { fps, lead, bpm: take.bpm, shots, near: near ?? JSON.parse(readFileSync(home + 'near.json')) }); writeFileSync(`${out}${name}-shots.json`, JSON.stringify({ name, file, fps, lead, bpm: take.bpm, shots: shots.map(({ i, a, z, beat, name }) => ({ i, a, z, beat, name })) })); console.log(file);
+  await check(file, { fps, lead, bpm: take.bpm, shots, near: near ?? JSON.parse(readFileSync(home + 'near.json')) }); writeFileSync(`${out}${name}-shots.json`, JSON.stringify({ name, file, fps, lead, bpm: take.bpm, shots: shots.map(({ i, a, z, beat, name, file }) => ({ i, a, z, beat, name, id: file.split('/').at(-1).split('-')[0] })) })); console.log(file);
 }

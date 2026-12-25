@@ -93,3 +93,6 @@ All test tools use an invisible, muted Chrome (`tools/browser.mjs`). Suites that
 ## Other documents
 
 `README.md` (public front page), `CHANGELOG.md` (what changed), `docs/MANUAL.md` (for players), `docs/VENUES.md`, `docs/ARCHITECTURE.md` (how it works), `CASE-STUDY.md` (technical story), `DESEMPENHO.md` (performance measurements), `MUNDO.md` (design rules of the world), `CREDITOS.md` (licences). `prototipos/`, `comparacoes/` and `referencias/` are history: nothing there is used by the app.
+
+## Films
+To make or change a film, read `tools/film/README.md`: a library of shots, one command that draws, checks and joins them, and a page where the director leaves notes.

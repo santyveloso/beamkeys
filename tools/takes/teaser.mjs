@@ -1,12 +1,13 @@
 /** The teaser: a machine that bends the room around one person who never moves. Every lean is answered by the opposite lean; the picture folds in half where the song turns. Cuts sit on the song, wide against close. Times are beats, 130 a minute. */
 import pendulum from './pendulum.mjs';
-import { BONE, GAP, ICE, OFF, RED, kit, rhythm, smooth } from '../film/shots.mjs';
+import { BONE, CAMERA, GAP, ICE, OFF, RED, kit, rhythm, smooth } from '../film/shots.mjs';
 /** The drums as measured in the song, two bars of sixteenths. For one bar they stop and only the chords are left. */
 const riff = rhythm({ from: 32, pattern: [1, 0, 0, 0.5, 1, 0, 0.5, 0, 0.8, 0.4, 0.3, 0, 1, 0.4, 0.4, 0, 1, 0, 0, 0.9, 1, 0, 0.9, 0, 0.6, 0.9, 0, 0, 1, 0, 0.9, 0], breaks: [{ from: 60, to: 64, hits: [[1.5, 0.6], [2, 0.7], [2.5, 0.5], [3, 0.5]] }] });
 const s = kit(riff);
 
 export default {
-  ...pendulum, bpm: 130, beats: 86, open: 2, glass: { streak: 0.45, barrel: 0, fall: 0.35, tint: [0.35, 0.5, 1] }, cues: [], hits: [[32, 0.8]],
+  ...pendulum, bpm: 130, beats: 86, open: 2, glass: { streak: 0.3375, barrel: 0, fall: 0.35, tint: [0.35, 0.5, 1] }, cues: [], hits: [[32, 0.8]],
+  film: CAMERA,
   out: { lead: 20, sound: '.tmp/teaser/mix-f.wav', fade: [39.88, 0.25] },
   palette: [[0, 0], [32, 7]], hang: [[0, 0, 0, 0, 0]],
   faders: {
