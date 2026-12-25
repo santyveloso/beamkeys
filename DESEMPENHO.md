@@ -156,6 +156,6 @@ Antisserrilhado com 2 amostras em vez de 4: as linhas finas das treliças ficam 
 
 Uma terceira ronda ficou de fora porque outros testes começaram a meio e mediram 22 a 67 ms dos dois lados.
 
-De pé no meio do público do Festival, de dia, com 3 teclas, a imagem passou de 6,4 a 7,3 ms para 8,5 a 11,8 ms: quem está a menos de 4,2 m tem agora 10 000 a 15 000 triângulos e esqueleto, em vez de cerca de 4 000. Este caso foi medido antes de juntar as sombras e o pó ao ramo das pessoas e falta repeti-lo.
+No meio do público do Festival, de dia, com 3 teclas, medido a 25 de dezembro com o Mac livre, três corridas de cada (`4c2dfed` contra `5f2fa04`): parado, a mediana passou de 5,2 para 6,5 ms; a andar, de 5,1 para 6,5 ms, e as imagens mais lentas (p95) de 5,6 para 11 ms. Quem está a menos de 4,2 m tem agora 10 000 a 15 000 triângulos e esqueleto, em vez de cerca de 4 000.
 
 Os modelos pesam 4,96 MB e são pedidos depois de o palco aparecer.
