@@ -65,8 +65,8 @@ export const WADER_VERT = /* glsl */ `
     }
     if (k > 3) {
       float s = k == 4 ? -1.0 : 1.0, x = abs(p.x) - 0.08, arm = min(x, 0.38), hand = max(x - 0.38, 0.0), a = 0.95 * sin(iM.y) + 0.12, b = a + 0.75 * sin(iM.y - 0.9), lift = p.y - 0.93; vec3 o = vec3(s * (0.08 + arm * cos(a) + hand * cos(b)), 0.93 + arm * sin(a) + hand * sin(b) + lift, p.z);
-      // Folded: the front edge low along the side, the quills up over the back, the black hand tucked underneath.
-      float c = clamp((0.165 - p.z) / 0.36, 0.0, 1.0), l = x / 0.82, z = 0.15 - 0.27 * c - 0.27 * l, tuck = smoothstep(0.36, 0.46, x), body = 0.3 + 0.7 * smoothstep(-0.46, -0.1, z) * (1.0 - 0.3 * smoothstep(0.05, 0.2, z)), th = -0.35 + 1.5 * c - 0.2 * l, r = 0.176 + lift * 0.9 - 0.012 * tuck - 0.008 * step(aC.r, 0.1); vec3 f = vec3(s * r * cos(th) * body, 0.862 + r * sin(th) * mix(1.0, body, 0.75) - 0.03 * l, z);
+      // Folded it lies on the body like a shell: the front edge low along the side, the quills up over the back, the hand closing to a point at the tail.
+      float c = clamp((0.165 - p.z) / 0.36, 0.0, 1.0), l = x / 0.82, z = 0.15 - 0.27 * c - 0.27 * l, wide = 0.15 * (z > 0.0 ? sqrt(max(0.0, 1.0 - z * z / 0.09)) : 1.0 - pow(min(1.0, -z / 0.43), 1.7)), mid = 0.857 + (z > 0.0 ? 0.85 * z * z : 0.08 * z), th = -0.35 + 1.5 * c - 0.25 * l, tuck = smoothstep(0.36, 0.46, x), off = 0.013 + lift * 0.9; vec3 f = vec3(s * (wide + off) * cos(th) + iM.z * 0.035, mid + (wide * 1.05 + off) * sin(th), z);
       vC = mix(mix(vC, vec3(0.9, 0.42, 0.42), max(tuck, step(aC.r, 0.1))), vC, smoothstep(0.0, 0.5, iM.w)); n = mix(vec3(s * cos(th), sin(th), -0.1), vec3(n.x * 0.5 - s * sin(x < 0.38 ? a : b), cos(x < 0.38 ? a : b), n.z), iM.w); p = mix(f, o, iM.w); vWing = iM.w;
     }
     vec4 w = instanceMatrix * vec4(p, 1.0); vW = w.xyz; vN = mat3(instanceMatrix) * n; gl_Position = projectionMatrix * viewMatrix * w;
