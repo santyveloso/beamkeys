@@ -19,6 +19,10 @@ function curve(keys, b) {
 const ramp = (keys, b) => { if (!keys) return 1; let i = 0; while (i < keys.length && keys[i][0] <= b) i++; if (!i) return keys[0][1]; if (i === keys.length) return keys[i - 1][1]; const [p, q] = [keys[i - 1], keys[i]]; return p[1] + (q[1] - p[1]) * ((b - p[0]) / (q[0] - p[0])); };
 
 export function setup(take) {
+  // Cuts fall between two frames, never inside one. A shot may bring its own pose of the block, its own lamps and its own fold of the picture.
+  const cut = (at) => (Math.ceil((at * 60 / take.bpm) * 24 - 1e-6) / 24 / 60) * take.bpm;
+  take.shots?.forEach((x) => { x.from = cut(x.from); });
+  const shot = (b) => take.shots?.filter((x) => x.from <= b + 1e-6 || x.from === 0).at(-1), pose = (b) => curve(shot(b)?.hang ?? take.hang, b);
   const { lab } = window, show = lab.show, e = show.engine, s = e.shared, r = e.renderer, cam = e.rig.camera, W = e.width, H = e.height, spb = 60 / take.bpm, venue = VENUES[take.stage];
   let beat = -99, fresh = true; const fader = (g) => ramp(take.faders[g], beat);
   e.detail = { smoke: 1 / 2, mirror: 1, samples: 4, shadows: 4, contact: true, bounce: true, ...take.detail };
@@ -28,7 +32,7 @@ export function setup(take) {
   for (const [name, layers] of Object.entries(take.voices)) show.doc.keys[name] = { layers: layers.map(([anim, o]) => ({ ...lab.layer(anim), ...o })) };
 
   // Faders: every group of lamps, the screen and the drawn edges, each on its own.
-  const mix = show.mixer.update.bind(show.mixer); show.mixer.update = (q) => { mix(q); const m = show.mixer; m.lights.forEach((l, i) => { m.level[i] *= fader(l.group); }); solo(m); play(m); };
+  const mix = show.mixer.update.bind(show.mixer); show.mixer.update = (q) => { mix(q); const m = show.mixer; m.lights.forEach((l, i) => { m.level[i] *= fader(l.group); }); play(m); solo(m); };
   /** One lamp of the block, alone, on the person. */
   let alone = -1; const solo = (m) => {
     const k = take.faders.solo ? fader('solo') : 0; if (k <= 0) return;
@@ -39,9 +43,9 @@ export function setup(take) {
   };
   /** Lamps played one by one. `take.lamps(row, u, beat)`: row is front, rear, topFront or topRear, u runs 0..1 along the block; angles are in the block's own frame. */
   const base = new THREE.Quaternion().setFromEuler(new THREE.Euler(...lab.left)), unbase = base.clone().invert(), at0 = new THREE.Vector3(...venue.hung.at), d0 = new THREE.Vector3();
-  const play = (m) => { if (!take.lamps) return; m.lights.forEach((l, i) => {
+  const play = (m) => { const lamps = shot(beat)?.lamps ?? take.lamps; if (!lamps) return; m.lights.forEach((l, i) => {
     if (l.group !== 'belly' && l.group !== 'back') return;
-    const q = d0.set(l.x, l.y, l.z).sub(at0).applyQuaternion(unbase), top = l.group === 'back', o = take.lamps((top ? 'top' : '') + (q.z > 0 ? (top ? 'Front' : 'front') : top ? 'Rear' : 'rear'), q.x / 24 + 0.5, beat);
+    const q = d0.set(l.x, l.y, l.z).sub(at0).applyQuaternion(unbase), top = l.group === 'back', o = lamps((top ? 'top' : '') + (q.z > 0 ? (top ? 'Front' : 'front') : top ? 'Rear' : 'rear'), q.x / 24 + 0.5, beat);
     const v = d0.set(Math.sin(o.lean ?? 0), (top ? 1 : -1) * Math.cos(o.arc) * Math.cos(o.lean ?? 0), Math.sin(o.arc) * Math.cos(o.lean ?? 0)).applyQuaternion(base);
     m.yaw[i] = Math.atan2(v.x, v.z); m.pitch[i] = Math.atan2(v.y, Math.hypot(v.x, v.z)); m.level[i] = o.level; if (o.color) m.color.set(o.color, i * 3);
   }); };
@@ -51,7 +55,7 @@ export function setup(take) {
 
   // The motors follow the score; the weight on its cables answers by itself, as in the game.
   const f = e.flying; let was = null, speed = null; const HZ = 240;
-  f.update = (dt) => { const now = curve(take.hang, beat); f.now = now; const v = was ? now.map((x, i) => (x - was[i]) / dt) : [0, 0, 0, 0], a = speed ? v.map((x, i) => (x - speed[i]) / dt) : [0, 0, 0, 0]; was = now; speed = v;
+  let on = null; f.update = (dt) => { if (shot(beat) !== on) { on = shot(beat); if (on?.hang) { was = speed = null; f.swing.fill?.(0); f.sway.fill?.(0); } } const now = pose(beat); f.now = now; const v = was ? now.map((x, i) => (x - was[i]) / dt) : [0, 0, 0, 0], a = speed ? v.map((x, i) => (x - speed[i]) / dt) : [0, 0, 0, 0]; was = now; speed = v;
     const n = Math.max(1, Math.ceil(dt * HZ)); for (let k = 0; k < n; k++) for (const [ax, i, reach] of [[0, 2, 12], [1, 0, 6]]) { const push = Math.max(-3, Math.min(3, a[i] * reach)) * 0.16; f.swing[ax] += (push - f.sway[ax] * 1.6 - f.swing[ax] * 0.5) * (dt / n); f.sway[ax] += f.swing[ax] * (dt / n); } };
 
   // Every exposure of a frame is added up as light, before the film curve: beams leave trails, not ghosts.
@@ -64,15 +68,15 @@ export function setup(take) {
   const pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: 'varying vec2 vUv; ' + fragmentShader, uniforms, depthTest: false, depthWrite: false });
   const bright = pass('uniform sampler2D uT; uniform vec2 uPx; void main() { vec3 c = vec3(0.0); for (int i = -1; i <= 1; i++) for (int j = -2; j <= 2; j++) c += texture2D(uT, vUv + vec2(float(i), float(j)) * uPx).rgb; c /= 15.0; float m = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * min(max(m - 2.2, 0.0), 14.0) / max(m, 1e-4), 1.0); }', { uT: { value: null }, uPx: { value: new THREE.Vector2(1 / W, 1 / H) } });
   const smear = pass('uniform sampler2D uT; uniform float uStep; void main() { vec3 c = vec3(0.0); float t = 0.0; for (int i = -4; i <= 4; i++) { float w = exp(-abs(float(i)) * 0.42); c += texture2D(uT, vUv + vec2(float(i) * uStep, 0.0)).rgb * w; t += w; } gl_FragColor = vec4(c / t, 1.0); }', { uT: { value: null }, uStep: { value: 0 } });
-  const glass = pass(`uniform sampler2D uT, uS, uB; uniform vec3 uTint; uniform float uGain, uStreak, uBarrel, uFall; void main() {
-    vec2 c = vUv - 0.5; float r2 = dot(c * vec2(1.0, 0.45), c * vec2(1.0, 0.45)); vec2 at = 0.5 + c * (1.0 - uBarrel * 0.25 + uBarrel * r2);
+  const glass = pass(`uniform sampler2D uT, uS, uB; uniform vec3 uTint; uniform vec2 uFold; uniform float uGain, uStreak, uBarrel, uFall; void main() {
+    vec2 c = vUv - 0.5; if (uFold.x != 0.0) c.x = -abs(c.x) * uFold.x; if (uFold.y != 0.0) c.y = abs(c.y) * uFold.y; float r2 = dot(c * vec2(1.0, 0.45), c * vec2(1.0, 0.45)); vec2 at = 0.5 + c * (1.0 - uBarrel * 0.25 + uBarrel * r2);
     vec3 col = texture2D(uT, at).rgb, s = texture2D(uS, at).rgb, b = texture2D(uB, at).rgb; float l = dot(s, vec3(0.3, 0.5, 0.2)), m = dot(b, vec3(0.3, 0.5, 0.2));
     col += (uTint * l * 0.75 + s * 0.25) * uStreak + vec3(1.0, 0.16, 0.05) * m * 0.02;
-    gl_FragColor = vec4(col * uGain * (1.0 - uFall * smoothstep(0.04, 0.34, r2)), 1.0); }`, { uT: { value: null }, uS: { value: null }, uB: { value: null }, uGain: { value: 1 }, uStreak: { value: 0 }, uBarrel: { value: 0 }, uFall: { value: 0 }, uTint: { value: new THREE.Vector3(...(take.glass?.tint ?? [0.1, 0.34, 1])) } });
+    gl_FragColor = vec4(col * uGain * (1.0 - uFall * smoothstep(0.04, 0.34, r2)), 1.0); }`, { uT: { value: null }, uS: { value: null }, uB: { value: null }, uGain: { value: 1 }, uStreak: { value: 0 }, uBarrel: { value: 0 }, uFall: { value: 0 }, uFold: { value: new THREE.Vector2() }, uTint: { value: new THREE.Vector3(...(take.glass?.tint ?? [0.1, 0.34, 1])) } });
   const throughGlass = (from, to) => {
     bright.uniforms.uT.value = from.texture; e.post.draw(bright, half[0]); let a = half[0], b = half[1];
     [0.0022, 0.0085, 0.032].forEach((k, i) => { b = half[1 + (i % 2)]; smear.uniforms.uT.value = a.texture; smear.uniforms.uStep.value = k; e.post.draw(smear, b); a = b; });
-    const u = glass.uniforms; u.uT.value = from.texture; u.uS.value = a.texture; u.uB.value = half[0].texture; u.uGain.value = state.gain; u.uStreak.value = take.glass.streak; u.uBarrel.value = take.glass.barrel; u.uFall.value = take.glass.fall; e.post.draw(glass, to);
+    const u = glass.uniforms; u.uT.value = from.texture; u.uS.value = a.texture; u.uB.value = half[0].texture; u.uGain.value = state.gain; u.uFold.value.set(...(state.fold ?? [0, 0])); u.uStreak.value = take.glass.streak; u.uBarrel.value = take.glass.barrel; u.uFall.value = take.glass.fall; e.post.draw(glass, to);
   };
   const state = { gain: 1 };
   const post = e.post, finish = post.finish.bind(post); let job = null;
@@ -87,18 +91,18 @@ export function setup(take) {
   const hand = (t, a, p) => Math.sin(t * a + p) + 0.5 * Math.sin(t * a * 2.3 + p * 3);
   /** Where the lens is. `spot` is a place on the glass, `sub` a place inside one pixel. */
   function lens(b, spot = [0, 0], sub = [0, 0]) {
-    const c = take.shots ? take.shots.filter((x) => x.from <= b + 1e-6 || x.from === 0).at(-1) : take.camera, t = b * spb, [px, py, pz] = curve(c.pos, b), [lx, ly, lz] = curve(c.look, b), roll = curve(c.roll, b)[0]; let fov, aperture, focus;
+    const c = shot(b) ?? take.camera, t = b * spb, [px, py, pz] = curve(c.pos, b), [lx, ly, lz] = curve(c.look, b), roll = curve(c.roll, b)[0]; let fov, aperture, focus; state.fold = c.fold;
     const h = ramp(c.hand, b), shake = take.hits.reduce((m, [at, g]) => (b >= at ? m + g * Math.exp(-(b - at) * spb * 5) : m), 0);
     eye.set(px + hand(t, 1.1, 1) * h, py + hand(t, 1.4, 2) * h * 0.7, pz); aim.set(lx, ly, lz); const L = eye.distanceTo(aim);
     aim.x += (hand(t, 0.9, 4) * h * 0.1 + Math.sin(t * 71) * shake * 0.012) * L; aim.y += (hand(t, 1.2, 5) * h * 0.1 + Math.sin(t * 83 + 1) * shake * 0.014) * L;
     cam.up.set(0, 1, 0);
     // Bolted to the block: x along it, y up from its middle, z towards the crowd.
-    if (c.ride) { const n = curve(take.hang, b), q = to2.setFromEuler(new THREE.Euler(n[0], n[1], n[2])); for (const v of [eye, aim]) v.applyQuaternion(q).add(at0).add(d0.set(f.sway[0], n[3], f.sway[1])); cam.up.applyQuaternion(q); }
+    if (c.ride) { const n = pose(b), q = to2.setFromEuler(new THREE.Euler(n[0], n[1], n[2])); for (const v of [eye, aim]) v.applyQuaternion(q).add(at0).add(d0.set(f.sway[0], n[3], f.sway[1])); cam.up.applyQuaternion(q); }
     cam.position.copy(eye);
     if (c.mm) {
       // A real lens: focal length in millimetres, a stop, and somebody pulling focus from one point to another.
       const mm = curve(c.mm, b)[0], stop = Math.exp(curve(c.stop.map(([at, n]) => [at, Math.log(n)]), b)[0]), k = c.pull.length - 1; let i = 0; while (i < k && c.pull[i + 1][0] <= b) i++;
-      const [p, q] = [c.pull[i], c.pull[Math.min(k, i + 1)]], u = q[0] > p[0] ? (b - p[0]) / (q[0] - p[0]) : 0, far = (v) => { const w = tmp.set(v[1], v[2], v[3]); if (c.ride) w.applyQuaternion(to2).add(at0).add(d0.set(f.sway[0], curve(take.hang, b)[3], f.sway[1])); return Math.max(0.5, w.sub(eye).dot(axis.copy(aim).sub(eye).normalize())); };
+      const [p, q] = [c.pull[i], c.pull[Math.min(k, i + 1)]], u = q[0] > p[0] ? (b - p[0]) / (q[0] - p[0]) : 0, far = (v) => { const w = tmp.set(v[1], v[2], v[3]); if (c.ride) w.applyQuaternion(to2).add(at0).add(d0.set(f.sway[0], pose(b)[3], f.sway[1])); return Math.max(0.5, w.sub(eye).dot(axis.copy(aim).sub(eye).normalize())); };
       // Focus moves evenly on the ring of the lens, that is in one over the distance.
       focus = 1 / (1 / far(p) + (1 / far(q) - 1 / far(p)) * smooth(u)); const image = (mm * focus * 1000) / (focus * 1000 - mm);
       fov = (2 * Math.atan(10.42 / 2 / image) * 180) / Math.PI; aperture = mm / stop / 2000; state.gain = Math.min(1, (take.open / stop) ** 1.6); state.blades = Math.min(1, Math.max(0, (stop - 1.6) / 3));
@@ -131,7 +135,7 @@ export function setup(take) {
   const skip = (from, to, fps) => { for (let i = from; i < to; i++) { e.unseen = i < to - 5 && (i - from) % 6 !== 0; frame(i, fps, 1); } e.unseen = false; };
   /** Metres between the lens and the nearest thing it must not touch. */
   function room(b) {
-    lens(b); const h = venue.hung, n = curve(take.hang, b), L = lab.left, turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(n[0], n[1], n[2])), mid = new THREE.Vector3(...h.at).add(new THREE.Vector3(0, n[3], 0)), p = eye.clone().sub(mid).applyQuaternion(turn.clone().invert());
+    lens(b); const h = venue.hung, n = pose(b), L = lab.left, turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(n[0], n[1], n[2])), mid = new THREE.Vector3(...h.at).add(new THREE.Vector3(0, n[3], 0)), p = eye.clone().sub(mid).applyQuaternion(turn.clone().invert());
     const d = new THREE.Vector3(Math.max(0, Math.abs(p.x) - 12.2), Math.max(0, Math.abs(p.y) - 2.95), Math.max(0, Math.abs(p.z) - 2.95)).length(), base = new THREE.Quaternion().setFromEuler(new THREE.Euler(...L)).invert();
     let cable = 99; for (const k of h.hooks) { const on = new THREE.Vector3(...k.on).sub(new THREE.Vector3(...h.at)).applyQuaternion(base).applyQuaternion(turn).add(mid), top = new THREE.Vector3(...k.top), at = new THREE.Vector3(); new THREE.Line3(on, top).closestPointToPoint(eye, true, at); cable = Math.min(cable, at.distanceTo(eye)); }
     const man = take.man ? Math.hypot(Math.max(0, Math.hypot(eye.x - take.man[0], eye.z - take.man[1]) - 0.35), Math.max(0, eye.y - 1.9)) : 99;
