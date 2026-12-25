@@ -2,7 +2,7 @@
 import { build, preview } from 'vite';
 import { launch } from './browser.mjs';
 await build({ logLevel: 'error', build: { outDir: '.tmp/dist-world' } });
-const server = await preview({ build: { outDir: '.tmp/dist-world' }, preview: { port: 5194, host: '127.0.0.1' } }), browser = await launch(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const server = await preview({ build: { outDir: '.tmp/dist-world' }, preview: { port: 5194, host: '127.0.0.1' } }), browser = await launch([], { light: true }), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0; const ok = (n, v, x = '') => { if (!v) failed++; console.log(v ? 'ok  ' : 'FAIL', n, x); };
 try {
   const page = await browser.newPage(), errors = [];

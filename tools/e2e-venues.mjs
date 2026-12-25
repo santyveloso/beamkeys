@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { preview, build } from 'vite';
 import { launch } from './browser.mjs';
 await build({ logLevel: 'error', build: { outDir: '.tmp/dist-venues' } });
-const server = await preview({ build: { outDir: '.tmp/dist-venues' }, preview: { port: 5196, host: '127.0.0.1' } }), browser = await launch(), wait = (ms) => new Promise((r) => setTimeout(r, ms)), URL = 'http://127.0.0.1:5196/?test';
+const server = await preview({ build: { outDir: '.tmp/dist-venues' }, preview: { port: 5196, host: '127.0.0.1' } }), browser = await launch([], { light: true }), wait = (ms) => new Promise((r) => setTimeout(r, ms)), URL = 'http://127.0.0.1:5196/?test';
 let failed = 0; const ok = (name, v, extra = '') => { if (!v) failed++; console.log(v ? 'ok  ' : 'FAIL', name, extra); };
 const errors = [], open = async () => {
   const page = await (await browser.createBrowserContext()).newPage(); await page.setViewport({ width: 1440, height: 860 });
