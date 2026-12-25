@@ -1,4 +1,4 @@
-/** The teaser: a machine that bends the room around one person who never moves. Every lean is answered by the opposite lean; the picture folds in half where the song turns. Cuts fall only where the song turns: every eight beats, and once at the lean and its answer. Times are beats, 128 a minute. */
+/** The teaser: a machine that bends the room around one person who never moves. Every lean is answered by the opposite lean; the picture folds in half where the song turns. Cuts fall only where the song turns: every eight beats, and once at the lean and its answer. Times are beats, 130 a minute. */
 import pendulum from './pendulum.mjs';
 const clamp = (x) => Math.min(1, Math.max(0, x)), smooth = (a, b, x) => { const u = clamp((x - a) / (b - a)); return u * u * (3 - 2 * u); }, TAU = Math.PI * 2, sin = Math.sin, kick = (b, k = 3) => Math.exp(-k * (((b % 1) + 1) % 1));
 const ICE = [0.55, 0.8, 1], BONE = [1, 0.93, 0.84], RED = [1, 0.015, 0.03], OFF = { arc: 0, level: 0 };
@@ -15,13 +15,15 @@ const fan = (u, k) => (u - 0.5) * k;
 
 const GAP = 24 * 0.97 / 22;
 /** The riff of the drop in sixteenths, two bars, as measured in the song. Each stab lights another third of the lamps, so the rhythm travels and the room does not flash. */
-const RIFF = [0.5, 0, 0, 0.6, 0.5, 0, 0.9, 0, 0.9, 0.9, 0, 0, 1, 0, 0, 0.9, 0.6, 0, 1, 0, 0.9, 0.7, 0, 0, 1, 0, 0, 0.7, 0.6, 0, 0.7, 0];
+const RIFF = [1, 0, 0, 0.5, 1, 0, 0.5, 0, 0.8, 0.4, 0.3, 0, 1, 0.4, 0.4, 0, 1, 0, 0, 0.9, 1, 0, 0.9, 0, 0.6, 0.9, 0, 0, 1, 0, 0.9, 0];
 const HITS = RIFF.flatMap((v, i) => (v ? [[i / 4, v]] : []));
-const riff = (u, b, from = 32) => { const t = (((b - from) % 8) + 8) % 8, third = Math.floor(u * 21.99) % 3; let e = 0; HITS.forEach(([at, v], i) => { if (i % 3 !== third) return; let d = t - at; if (d < 0) d += 8; e = Math.max(e, v * Math.exp(-4.5 * d)); }); return 0.1 + 1.15 * e; };
+/** For one bar the drums stop; only the chords are left. */
+const BREAK = [60, 64], CHORDS = [[1.5, 0.6], [2, 0.7], [2.5, 0.5], [3, 0.5]];
+const riff = (u, b, from = 32) => { const t = (((b - from) % 8) + 8) % 8, third = Math.floor(u * 21.99) % 3; let e = 0; const still = b >= BREAK[0] && b < BREAK[1]; (still ? CHORDS : HITS).forEach(([at, v], i) => { if (i % 3 !== third) return; let d = still ? b - BREAK[0] - at : t - at; if (d < 0) { if (still) return; d += 8; } e = Math.max(e, v * Math.exp(-6 * d)); }); return 0.05 + 1.35 * e; };
 
 /** Close work, on long glass wide open and bolted to the block. `iris` is how many beats the diaphragm takes to open. */
 const close = (from, pos, look, mm, pull, o = {}) => still(from, { ride: true, pos, look, mm, pull, hand: [[0, 0.002]], hang: one(0, [0.05, 0, 0.06, 0]), stop: o.iris ? [[from, 18], [from + o.iris, 1.2]] : [[0, 1.2]], ...o });
-const glow = (c, floor = 0.4) => (r, u, b) => { const w = sin(TAU * (b / 6 - u * 1.3)); return r === 'front' || (o2(r) && !top(r)) ? { arc: out(r) * (0.45 + 0.4 * w), lean: -0.95 + 0.2 * w, level: floor + 0.45 * riff(u, b), color: typeof c === 'function' ? c(u) : c } : OFF; }, o2 = (r) => r === 'rear';
+const glow = (c, floor = 0.28) => (r, u, b) => { const w = sin(TAU * (b / 6 - u * 1.3)); return r === 'front' || (o2(r) && !top(r)) ? { arc: out(r) * (0.45 + 0.4 * w), lean: -0.95 + 0.2 * w, level: floor + 0.55 * riff(u, b), color: typeof c === 'function' ? c(u) : c } : OFF; }, o2 = (r) => r === 'rear';
 /** Circles of light, and the hand finds a lamp in them. */
 const bokeh = (from, len, c, o = {}) => close(from, [[from, -15.6, -4.4, 3.9], [from + len, -14.9, -4.2, 3.6]], [[from, -9.8, -3.75, 2.1], [from + len, -9.4, -3.7, 2.1]], [[from, 62], [from + len, 72]], [[from, -14, -4.1, 3], [from + len * 0.45, -14, -4.1, 3], [from + len * 0.85, ...lamp(1)]], { iris: 1, lamps: glow(c), roll: [[from, -4], [from + len, 2]], ...o });
 /** Straight down the row: everything stacks, and focus runs from one end to the other. */
@@ -32,12 +34,12 @@ const eye = (from, len, c, o = {}) => close(from, [[from, 0.95, -4.05, 5.6], [fr
 const hands = (from, len, c, o = {}) => still(from, { mm: [[from, 48], [from + len, 54]], stop: [[0, 1.2]], hand: [[0, 0.004]], pos: [[from, 0.5, 1.75, 3.9], [from + len, 0.1, 1.75, 3.6]], look: one(0, [0, 2.02, -1.6]), pull: [[from, 0, 1.9, 1.4], [from + len * 0.15, 0, 1.9, 1.4], [from + len * 0.7, 0, 2.2, -4.2]], hang: one(0, [0, 0, 0, -9.3]), lamps: (r, u, b) => (r === 'rear' ? { arc: 1.05, lean: (u - 0.5) * 1.6, level: 0.12 + 0.3 * riff(u, b), color: c } : OFF), ...o });
 
 export default {
-  ...pendulum, beats: 86, open: 2, glass: { streak: 0.45, barrel: 0, fall: 0.35, tint: [0.35, 0.5, 1] }, cues: [], hits: [[32, 0.8]],
+  ...pendulum, bpm: 130, beats: 86, open: 2, glass: { streak: 0.45, barrel: 0, fall: 0.35, tint: [0.35, 0.5, 1] }, cues: [], hits: [[32, 0.8]],
   palette: [[0, 0], [32, 7]], hang: [[0, 0, 0, 0, 0]],
   faders: {
-    lines: [[0, 0], [0.5, 0], [2.5, 2.4], [3.97, 2.4], [4, 0.8], [8, 1], [16, 1.4], [23.7, 1.4], [24, 1.2], [28, 0.6], [31.9, 0.6], [32, 0.5], [39.97, 0.6], [40, 2.4], [47.9, 1.6], [48, 1.2], [64, 1.4], [71.97, 1.6], [72, 0.5], [73.97, 0.5], [74, 1.4], [78, 2.2], [79.97, 2.6], [80, 0.35], [83.9, 0.25], [84, 0]],
+    lines: [[0, 0], [1.4, 2.4], [3.97, 2.4], [4, 0.8], [8, 1], [16, 1.4], [23.7, 1.4], [24, 1.2], [28, 0.6], [31.9, 0.6], [32, 0.5], [39.97, 0.6], [40, 2.4], [47.9, 1.6], [48, 1.2], [64, 1.4], [71.97, 1.6], [72, 0.5], [73.97, 0.5], [74, 1.4], [78, 2.2], [79.97, 2.6], [80, 0.35], [83.9, 0.25], [84.5, 0]],
     screen: [[0, 0]], washes: [[0, 0]], side: [[0, 0]], belly: [[0, 1]], back: [[0, 1]],
-    solo: [[0, 0], [27.98, 0], [28, 0.7], [31.95, 0.9], [31.97, 0], [79.98, 0], [80, 0.8], [83.97, 0.8], [84, 0]],
+    solo: [[0, 0], [27.98, 0], [28, 0.7], [31.95, 0.9], [31.97, 0], [79.98, 0], [80, 0.8], [84.47, 0.8], [84.5, 0]],
   },
   lamps: dark,
   shots: [
@@ -62,13 +64,13 @@ export default {
     rack(46, 2, RED, { back: true }),
     // Whoever stands there.
     hands(48, 2, RED),
-    still(50, { mm: [[50, 18], [52, 20]], pos: [[50, 0.4, 1.75, 5.2], [52, -0.2, 1.75, 4.8]], look: one(0, [0, 3, -4]), pull: one(0, [0, 1.6, -1.6]), hang: [[50, 0, 0, 0.2, -7], [52, 0, 0, -0.2, -7]], lamps: (r, u, b) => (r === 'rear' ? { arc: -0.3, lean: 0.9 * Math.cos((TAU * (b - 50)) / 4), level: 1.5 * riff(u, b), color: RED } : OFF) }),
-    eye(52, 2, RED),
+    eye(50, 2, RED),
+    still(52, { mm: [[52, 18], [54, 20]], pos: [[52, 0.4, 1.75, 5.2], [54, -0.2, 1.75, 4.8]], look: one(0, [0, 3, -4]), pull: one(0, [0, 1.6, -1.6]), hang: [[52, 0, 0, 0.2, -7], [54, 0, 0, -0.2, -7]], lamps: (r, u, b) => (r === 'rear' ? { arc: -0.3, lean: 0.9 * Math.cos((TAU * (b - 52)) / 4), level: 1.5 * riff(u, b), color: RED } : OFF) }),
     bokeh(54, 2, (u) => (Math.floor(u * 22) % 2 ? ICE : RED), { fold: [1, 1], iris: 0.5 }),
     // It leans at us, and answers itself: one move from side to side, and the colour runs down the row on the bar.
     front(56, 0, { pos: [[56, -9, 1.1, 13], [60, 9, 1.1, 13]], look: [[56, 1, 10.5, -2], [60, -1, 10.5, -2]], mm: [[56, 15], [58, 14], [60, 16]], roll: [[56, 7], [60, -7]], hang: [[56, 0, 0, 0.42, -2.5], [56.4, 0, 0, 0.42, -2.5], [59.6, 0, 0, -0.44, -2.5], [60, 0, 0, -0.46, -2.5]], lamps: (r, u, b) => ({ arc: out(r) * (0.35 + 0.35 * sin((TAU * b) / 4)), lean: -0.35 * Math.cos((TAU * (b - 56)) / 8) + fan(u, 0.9), level: (top(r) ? 0.3 : 0.95) * riff(u, b), color: u < (b - 58) / 0.75 ? ICE : RED }) }),
     bokeh(60, 2, ICE, { iris: 0.6 }),
-    rack(62, 2, ICE, { fold: [1, 1] }),
+    rack(62, 2, ICE, { fold: [1, 1], stop: [[62, 1.2], [63, 1.2], [63.9, 22]], lamps: (r, u, b) => { const o = glow(ICE)(r, u, b); return { ...o, level: o.level * (1 - smooth(63, 63.8, b)) }; } }),
     // Now it hurries: four beats, four, two, two, one, one. Every cut sits on a stab of the riff and shows something already met.
     still(64, { fold: [1, 1], mm: [[64, 13], [68, 18]], pos: one(0, [0, 0.4, -1.99]), look: one(0, [0, 20, -2]), pull: one(0, [0, 9, -2]), roll: [[64, 24], [68, 66]], hang: [[64, 0, 0, 0, -1], [68, 0, 0, 0, -4]], lamps: (r, u, b) => (top(r) ? OFF : { arc: out(r) * (0.24 * sin(TAU * (b / 8 + Math.abs(u - 0.5) * 1.5)) - 0.42), lean: -fan(u, 1.5), level: 0.2 + 0.42 * riff(u, b), color: r === 'front' ? RED : ICE }) }),
     still(68, { mm: [[68, 13], [70, 14.5]], pos: [[68, 0, 0.9, 13], [70, 0, 0.9, 11.5]], look: one(0, [0, 6.4, -2]), pull: one(0, [0, 3, -1.6]), hang: [[68, 0, 0, -0.42, -4.4], [70, 0, 0, 0.42, -4.4]], lamps: (r, u, b) => ({ arc: out(r) * (top(r) ? 0.3 : 0.2), lean: fan(u, 2.4), level: (top(r) ? 0.5 : 1.3) * riff(top(r) ? 1 - u : u, b), color: r === 'rear' ? ICE : RED }) }),
