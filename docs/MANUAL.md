@@ -91,6 +91,17 @@ Click **Explore**. Doors, arches and trails lead from one place to the next; [Ve
 | `E` | Play the light desk you are standing at, or pick something up |
 | `M` | Open the map |
 
+In **Rooftops**, the white town past the gate at the end of the street, there is more to do on foot:
+
+| Do this | And |
+|---|---|
+| `Space` | Jump |
+| Walk into a water jet | It throws you over the roofs. Steer in the air with the walking keys |
+| Land on an awning or a stretched cloth | It bounces you higher |
+| Touch a lantern | It lights and plays a note. There are twelve |
+| Touch the bell in the tower | It starts a light show, bigger with more lanterns lit |
+| Letters other than `W` `A` `S` `D` `E` `M` | Play the lights |
+
 Stairs to the stages are closed at first. You need a VIP pass, and the rope tells you where to find one.
 
 ## The map

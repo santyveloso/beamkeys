@@ -538,7 +538,7 @@ export class Engine {
   }
 
   /** A street has more lamps than one frame can afford, so the closest ones win. */
-  private nearLamps(n: number) { const c = this.rig.camera.position; return [...this.world.lamps].sort((a, b) => (a.x - c.x) ** 2 + (a.z - c.z) ** 2 - (b.x - c.x) ** 2 - (b.z - c.z) ** 2).slice(0, n); }
+  private nearLamps(n: number) { const c = this.rig.camera.position; return this.world.lamps.filter((l) => l.r + l.g + l.b > 1e-4).sort((a, b) => (a.x - c.x) ** 2 + (a.z - c.z) ** 2 - (b.x - c.x) ** 2 - (b.z - c.z) ** 2).slice(0, n); }
 
   private updateLasers({ voices, mixer, ambience, intensity }: FrameInput, gate: number) {
     const L = this.lasers, V = this.veils, up = this._v0, right = this._v1, d = this._v2, prev = this._v3;

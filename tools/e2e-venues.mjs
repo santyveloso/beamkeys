@@ -22,7 +22,7 @@ const wake = (page) => page.evaluate(() => { const { ctl } = window.beamkeysTest
 const soon = async (f) => { for (const t = Date.now(); Date.now() - t < 5000; await wait(40)) if (await f()) return true; return false; };
 try {
   const page = await open(), other = await open(), doc = (p = page) => p.evaluate(() => window.beamkeysTest.store().doc), slowest = { ms: 0 };
-  const venues = await page.$$eval('.top select option', (o) => o.map((x) => x.value).filter((v) => v !== 'street' && v !== 'cafe')); // walk-only places have nothing to edit
+  const venues = await page.$$eval('.top select option', (o) => o.map((x) => x.value).filter((v) => v !== 'street' && v !== 'cafe' && v !== 'town')); // walk-only places have nothing to edit
   await rest(other);
   for (const id of venues) {
     await page.select('.top select', id); await arrived(page, id); const start = await doc();

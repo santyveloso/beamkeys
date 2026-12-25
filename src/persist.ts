@@ -2,7 +2,7 @@
 import { ANIM_BY_ID } from './core/animations';
 import { defaultKeyMap } from './core/keymap';
 import { FIXTURE_KINDS, SFX_KINDS, type Item, type KeyMap, type Layer, type ShowDoc, type Stage, type Take } from './core/types';
-import { STAGE_IDS, VENUES } from './stages';
+import { STAGE_IDS, TRIAL, VENUES } from './stages';
 import type { StageId } from './core/types';
 
 const KEY = 'beamkeys.show.v1';
@@ -54,7 +54,7 @@ function catchUp(id: StageId, items: Item[], rev: number): Stage {
 /** Accepts only what the app understands, so a damaged or edited file can never break it. */
 export function parseDoc(raw: unknown): ShowDoc | null {
   const o = obj(raw), st = obj(o?.stage);
-  if (!o || o.version !== 1 || !st || !STAGE_IDS.includes(st.id as StageId) || !Array.isArray(st.items)) return null;
+  if (!o || o.version !== 1 || !st || ![...STAGE_IDS, ...TRIAL].includes(st.id as StageId) || !Array.isArray(st.items)) return null;
   const used = new Set<string>(), items = st.items.slice(0, 1500).map((i) => readItem(i, used)).filter((i): i is Item => i !== null);
   const keys: KeyMap = defaultKeyMap(), ks = obj(o.keys);
   if (ks) for (const code of Object.keys(keys)) { const b = obj(ks[code]); if (b && Array.isArray(b.layers)) keys[code] = { layers: b.layers.slice(0, 8).map(readLayer).filter((l): l is Layer => l !== null) }; }

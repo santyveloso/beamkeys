@@ -3,6 +3,7 @@ import type { RigInfo } from '../core/animations';
 import type { Stage, StageId } from '../core/types';
 import type { CrowdZone } from '../render/crowd';
 import type { Obstacle } from '../explore/walk';
+import type { Toys } from '../explore/toys';
 import type { FabricPlan } from '../render/fabric';
 import type { ModelBuilder } from '../render/builder';
 import { arena } from './arena';
@@ -26,6 +27,7 @@ import { shards } from './shards';
 import type { Uniforms } from '../render/lit';
 import type { VenueScene } from '../render/springs';
 import { street } from './street';
+import { town } from './town';
 import { warehouse } from './warehouse';
 import { wave } from './wave';
 import { well } from './well';
@@ -109,6 +111,8 @@ export interface Venue {
   place?: boolean;
   /** Where people can walk, if not the whole room. */
   walk?: [number, number, number, number];
+  /** Things that throw you about. With them, Space jumps and the letters you do not walk with play the lights on foot. */
+  toys?: Toys;
   /** Where the VIP pass lies. */
   pass?: V3;
   /** Furniture that stops people but not light. */
@@ -121,9 +125,11 @@ export interface Venue {
   outside?(x: number, z: number): boolean;
   build(): Stage;
 }
-export const VENUES: Record<StageId, Venue> = { festival, arena, club, loops, lattice, street, cafe, cellar, warehouse, monolith, well, shards, eightball, paperbark, wicker, helix, dunes, salt, champagne, wave, lagoon, bando, dam };
+export const VENUES: Record<StageId, Venue> = { festival, arena, club, loops, lattice, street, cafe, cellar, warehouse, monolith, well, shards, eightball, paperbark, wicker, helix, dunes, salt, champagne, wave, lagoon, bando, dam, town };
 /** The colours each venue opens with, as numbers in AMBIENCES. The number keys still change them. */
-export const HOUSE: Record<StageId, number> = { festival: 0, arena: 2, club: 6, loops: 5, lattice: 3, cellar: 7, warehouse: 8, monolith: 9, well: 1, shards: 5, eightball: 4, paperbark: 1, wicker: 1, helix: 0, dunes: 1, salt: 3, champagne: 9, wave: 3, lagoon: 9, bando: 1, dam: 1, street: 2, cafe: 3 };
+export const HOUSE: Record<StageId, number> = { festival: 0, arena: 2, club: 6, loops: 5, lattice: 3, cellar: 7, warehouse: 8, monolith: 9, well: 1, shards: 5, eightball: 4, paperbark: 1, wicker: 1, helix: 0, dunes: 1, salt: 3, champagne: 9, wave: 3, lagoon: 9, bando: 1, dam: 1, street: 2, cafe: 3, town: 2 };
 export const STAGE_IDS: StageId[] = ['festival', 'arena', 'club', 'loops', 'lattice', 'cellar', 'warehouse', 'monolith', 'well', 'shards', 'eightball', 'paperbark', 'wicker', 'helix', 'dunes', 'salt', 'champagne', 'wave', 'lagoon', 'bando', 'dam', 'street', 'cafe'];
 /** Places with nothing hidden in them yet: the pass keeps no hole for these. */
 export const BARE: StageId[] = ['dam'];
+/** Built, but not yet part of the world: you can walk there, the map and the hidden things do not know it. */
+export const TRIAL: StageId[] = ['town'];

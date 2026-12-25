@@ -15,8 +15,8 @@ Guide for coding agents (Codex, Antigravity/Gemini, Claude). `CLAUDE.md` and `GE
 |---|---|
 | `npm run dev` | development server |
 | `npm run check` | types and unit tests, about 20 s. Run after every change |
-| `npm run e2e` | all six browser suites, two at a time, several minutes. Run before merging, in the background: each suite prints its line as it ends, so there is nothing to poll |
-| `npm run e2e -- menu world` | only some of them: `main`, `menu`, `more`, `walk`, `world`, `venues` |
+| `npm run e2e` | all seven browser suites, two at a time, several minutes. Run before merging, in the background: each suite prints its line as it ends, so there is nothing to poll |
+| `npm run e2e -- menu world` | only some of them: `main`, `menu`, `more`, `walk`, `world`, `venues`, `town` |
 | `node tools/shots.mjs .tmp/a- '[{"stage":"wicker","cam":"wide","keys":["KeyQ"],"t":2,"hour":18.4,"name":"dusk"}]' 1280 720` | screenshot to `.tmp/a-dusk.png` |
 | `node tools/perf.mjs wicker 1920 1080` | milliseconds per frame of a heavy scene |
 | `node tools/bake-map.mjs wicker` | rebuild that stage's miniature on the map |
@@ -49,6 +49,7 @@ All test tools use an invisible, muted Chrome (`tools/browser.mjs`). Suites that
 | Building the scene from the item list | `src/render/world.ts` |
 | Map on M | `src/atlas/`: `atlas.ts` draws, `land.ts` terrain and positions, `cuts.ts` which part of a stage is shown, `bake.ts` |
 | Walking | `src/explore/walker.ts`, `src/render/collide.ts` |
+| Rooftops, the town on trial: jumping, jets, lanterns, bell | `src/explore/toys.ts` (rules, pure), `src/stages/town.ts` (layout), `src/render/town.ts` (what moves). It is in `TRIAL`, not `STAGE_IDS`, so the map does not count it |
 | Keyboard input, modes, travelling, settings applied | `src/controller.ts` |
 | Interface | `src/ui/`; state in `src/store.ts`; words in `src/i18n.ts`, always `['English', 'Português']` |
 | Escape menu settings | `src/settings.ts` and `src/ui/Menu.tsx` |

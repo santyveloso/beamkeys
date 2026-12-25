@@ -24,6 +24,11 @@ export const DOORS: Record<StageId, Door[]> = {
     { to: 'wicker', x: 7.9, z: 13.9, n: -90, w: 1, own: true },
     { to: 'paperbark', x: 7.9, z: 18.4, n: -90, w: 1.3, own: true },
     { to: 'festival', x: 0, z: -51.6, n: 0, w: 3.8, own: true },
+    { to: 'town', x: 0, z: 33.6, n: 180, w: 1.4, own: true },
+  ],
+  town: [
+    { to: 'street', x: 0, z: 18.6, n: 180, w: 1.5, own: true }, { to: 'festival', x: 0, z: -15.5, n: 0, w: 1.6, own: true },
+    { to: 'cafe', x: -14.8, z: -3, n: 90, own: true }, { to: 'loops', x: -15.2, z: 8.1, n: 90, own: true }, { to: 'club', x: 14.9, z: -0.1, n: -90, own: true },
   ],
   cafe: [{ to: 'street', x: -1.6, z: 4.4, n: 180 }, { to: 'cellar', x: 2.4, z: -4.4, n: 0, own: true }],
   cellar: [{ to: 'cafe', x: 0, z: 20.8, n: 180 }, { to: 'well', x: -6.5, z: 3, n: 90, own: true }],

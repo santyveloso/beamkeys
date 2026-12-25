@@ -17,7 +17,7 @@ import { POSES } from '../core/flown';
 
 export function App() {
   const canvas = useRef<HTMLCanvasElement>(null), [ctl, setCtl] = useState<Controller | null>(null), [broken, setBroken] = useState(false);
-  const { mode, tab, lang, keyboard, notice, opening, mixHint, fade, nearDesk, near, menu, map, flown } = useUi(), place = useUi((s) => !!VENUES[s.doc.stage.id].place), hung = useUi((s) => !!VENUES[s.doc.stage.id].hung), t = tr(lang);
+  const { mode, tab, lang, keyboard, notice, opening, mixHint, fade, nearDesk, near, menu, map, flown } = useUi(), place = useUi((s) => !!VENUES[s.doc.stage.id].place), toys = useUi((s) => !!VENUES[s.doc.stage.id].toys), hung = useUi((s) => !!VENUES[s.doc.stage.id].hung), t = tr(lang);
   useEffect(() => {
     let c: Controller;
     try { c = new Controller(canvas.current!); } catch (e) { console.error(e); setBroken(true); return; }
@@ -46,7 +46,7 @@ export function App() {
             </div>
             {tab === 'keys' ? <KeyPanel /> : <StagePanel />}
           </aside>}
-          {mode === 'walk' && notice !== 'gotPass' && <><p className={`hint walk${nearDesk || near ? ' near' : ''}`}>{near === 'pass' ? <><kbd>E</kbd> {t('takePass')}</> : near === 'rope' ? <>{t('needPass')}{nearDesk && <> <kbd>E</kbd> {t('sitDown')}</>}</> : nearDesk ? <><kbd>E</kbd> {t('sitDown')}</> : t(place ? 'walkHint' : 'walkHintDesk')}</p><i className="aim" /></>}
+          {mode === 'walk' && notice !== 'gotPass' && <><p className={`hint walk${nearDesk || near ? ' near' : ''}`}>{near === 'pass' ? <><kbd>E</kbd> {t('takePass')}</> : near === 'rope' ? <>{t('needPass')}{nearDesk && <> <kbd>E</kbd> {t('sitDown')}</>}</> : nearDesk ? <><kbd>E</kbd> {t('sitDown')}</> : t(toys ? 'walkHintToys' : place ? 'walkHint' : 'walkHintDesk')}</p><i className="aim" /></>}
           {menu && <Menu />}
           {map && <WorldMap />}
           <div className={`fade${fade ? ' on' : ''}`} />

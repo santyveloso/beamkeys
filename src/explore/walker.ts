@@ -5,6 +5,7 @@ import type { Engine } from '../render/engine';
 import type { Venue } from '../stages';
 import { DOORS, arrival, inDoor, type Door } from '../stages/doors';
 import { accessOf, openBarriers, ropeOf, stepsOf, type Access } from '../stages/vip';
+import { body, type Toys } from './toys';
 import { EYES, floorAt, obstaclesOf, stride, type Bounds, type Obstacle } from './walk';
 
 const MOVE: Record<string, [number, number]> = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
@@ -34,6 +35,9 @@ export class Walker {
   private card: { x: number; z: number } | null = null;
   /** With the pass the rope is gone and the stairs are yours. */
   vip = false;
+  /** Things in this place that throw you about, and the body they throw. */
+  toys: Toys | null = null;
+  readonly body = body();
   private drag = false;
   private off: (() => void)[] = [];
 
@@ -57,6 +61,7 @@ export class Walker {
     this.pitch = Math.max(-1.35, Math.min(1.35, this.pitch - Math.max(-150, Math.min(150, dy)) * 0.0022 * this.look));
   }
   key(code: string, down: boolean): boolean {
+    if (code === 'Space' && this.toys) { if (down && !this.held.has(code)) this.toys.jump(); if (down) this.held.add(code); else this.held.delete(code); return true; }
     if (!(code in MOVE) && !code.startsWith('Shift')) return false;
     if (down) this.held.add(code); else this.held.delete(code);
     return code in MOVE;
@@ -77,6 +82,8 @@ export class Walker {
     // In a venue the first thing you see is the show.
     if (!venue.place) at.yaw = Math.atan2(at.x - venue.rig.cx, at.z - venue.rig.cz);
     Object.assign(this, { x: at.x, z: at.z, yaw: at.yaw, pitch: 0.04, y: 0, vx: 0, vz: 0 });
+    if (this.toys !== (venue.toys ?? null)) { this.toys?.hush(); this.toys = venue.toys ?? null; }
+    Object.assign(this.body, body(at.x, at.z));
   }
   pause(on: boolean) { this.paused = on; this.release(); if (on && this.locked) document.exitPointerLock(); }
   setActive(on: boolean) {
@@ -96,21 +103,29 @@ export class Walker {
     return this.rope && Math.hypot(this.x - this.rope.x, this.z - this.rope.z) < 2.6 ? 'rope' : null;
   }
   update(dt: number) {
+    this.toys?.update(this.active ? this.body : null, dt);
     if (!this.active) return;
     let mx = 0, mz = 0;
     for (const c of this.held) if (MOVE[c]) { mx += MOVE[c][0]; mz += MOVE[c][1]; }
     if (this.mirrored) mx = -mx;
     const n = Math.hypot(mx, mz) || 1, pace = (this.held.has('ShiftLeft') || this.held.has('ShiftRight') ? 6.6 : 3.5) * (Math.hypot(mx, mz) ? 1 : 0), s = Math.sin(this.yaw), c = Math.cos(this.yaw), k = 1 - Math.exp(-dt * 11);
-    this.vx += (((mx * c - mz * s) / n) * pace - this.vx) * k;
-    this.vz += (((-mx * s - mz * c) / n) * pace - this.vz) * k;
-    const ox = this.x, oz = this.z;
-    // Short steps, so a slow frame never carries you through a counter.
-    const solid = this.rope && !this.vip ? [...this.solid, this.rope] : this.solid, pads = this.access?.pads ?? [], n2 = Math.max(1, Math.ceil((Math.hypot(this.vx, this.vz) * dt) / 0.12)), h = dt / n2;
-    for (let i = 0; i < n2; i++) {
-      [this.x, this.z] = stride(solid, pads, this.bounds, this.y, this.x, this.z, this.x + this.vx * h, this.z + this.vz * h);
-      this.y += (floorAt(this.solid, this.x, this.z, this.y) - this.y) * (1 - Math.exp(-h * 14));
+    const ox = this.x, oz = this.z, wx = ((mx * c - mz * s) / n) * pace, wz = ((-mx * s - mz * c) / n) * pace, t = this.toys, q = this.body;
+    if (t) {
+      // Thrown high, you always steer at a run: nobody should miss a roof for want of a third key.
+      const k2 = q.thrown && pace ? 6.6 / pace : 1;
+      t.move(q, this.solid, this.bounds, wx * k2, wz * k2, dt);
+      Object.assign(this, { x: q.x, y: q.y + q.ease, z: q.z, vx: q.vx, vz: q.vz });
+    } else {
+      this.vx += (wx - this.vx) * k;
+      this.vz += (wz - this.vz) * k;
+      // Short steps, so a slow frame never carries you through a counter.
+      const solid = this.rope && !this.vip ? [...this.solid, this.rope] : this.solid, pads = this.access?.pads ?? [], n2 = Math.max(1, Math.ceil((Math.hypot(this.vx, this.vz) * dt) / 0.12)), h = dt / n2;
+      for (let i = 0; i < n2; i++) {
+        [this.x, this.z] = stride(solid, pads, this.bounds, this.y, this.x, this.z, this.x + this.vx * h, this.z + this.vz * h);
+        this.y += (floorAt(this.solid, this.x, this.z, this.y) - this.y) * (1 - Math.exp(-h * 14));
+      }
     }
-    const went = Math.hypot(this.x - ox, this.z - oz);
+    const went = t && !q.down ? 0 : Math.hypot(this.x - ox, this.z - oz);
     const previous = this.stride;
     this.stride += went * 2.1;
     if (Math.floor(previous / Math.PI) !== Math.floor(this.stride / Math.PI)) this.onStep?.();
@@ -123,6 +138,6 @@ export class Walker {
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     const door = this.doors.find((d) => inDoor(d, this.x, this.z));
-    if (door) this.onDoor?.(door.to, !door.look);
+    if (door && (!t || q.y < 1)) this.onDoor?.(door.to, !door.look);
   }
 }

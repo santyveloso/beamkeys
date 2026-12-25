@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { exportFile, importFile } from '../persist';
-import { STAGE_IDS, VENUES, type CameraId } from '../stages';
+import { STAGE_IDS, TRIAL, VENUES, type CameraId } from '../stages';
 import { edit, redo, resetKeys, resetStage, setBpm, setUi, tap, ui, undo, useUi } from '../store';
 import { useController, useWords } from './context';
 
@@ -78,7 +78,7 @@ export function TopBar() {
       <h1 className="brand"><i className="diamond" aria-hidden="true" />Beamkeys</h1>
       <Segmented label="Mode" value={mode} onChange={(m) => (m === 'walk' ? ctl.explore() : VENUES[stage].place ? undefined : setUi({ mode: m }))} options={[['walk', t('walk')], ['play', t('play')], ['edit', t('edit')]]} />
       <span className="venue-wrap">
-        <select aria-label={t('venue')} value={stage} onChange={(e) => { ctl.visit(e.target.value as typeof stage); e.target.blur(); }}>{STAGE_IDS.map((id) => <option key={id} value={id}>{VENUES[id][lang]}</option>)}</select>
+        <select aria-label={t('venue')} value={stage} onChange={(e) => { ctl.visit(e.target.value as typeof stage); e.target.blur(); }}>{[...STAGE_IDS, ...TRIAL].map((id) => <option key={id} value={id}>{VENUES[id][lang]}</option>)}</select>
       </span>
       <button className="top-act" onClick={() => setUi({ map: true })}>{t('map')}</button>
       {mode === 'edit' && <span className="pair"><button disabled={!past} onClick={undo}>{t('undo')}</button><button disabled={!future} onClick={redo}>{t('redo')}</button></span>}

@@ -89,7 +89,7 @@ Method, older results and what each optimisation gained: [`DESEMPENHO.md`](DESEM
 
 ```bash
 npm run check   # types and unit tests
-npm run e2e     # six suites in a real browser, muted and invisible
+npm run e2e     # seven suites in a real browser, muted and invisible
 ```
 
 The browser suites need Google Chrome and ffmpeg. They play, edit, save and import in the venues, walk through the doors, and check that nothing makes sound before you ask.
