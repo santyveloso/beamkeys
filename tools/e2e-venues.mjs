@@ -13,11 +13,19 @@ const errors = [], open = async () => {
 };
 // Same content, whatever the order of the fields.
 const plain = (v) => (Array.isArray(v) ? v.map(plain) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, plain(v[k])])) : v), same = (a, b) => JSON.stringify(plain(a)) === JSON.stringify(plain(b));
+// The place has changed, the fade is over and the new stage is loaded.
+const arrived = (page, id) => page.waitForFunction((id) => { const { ctl, store } = window.beamkeysTest; return store().doc.stage.id === id && ctl.show.engine.venue.id === id && !ctl.travelling && !store().fade; }, { timeout: 15000 }, id);
+// Only one of the two pages is looked at: the other stops drawing meanwhile. The rest of it goes on working.
+const rest = (page) => page.evaluate(() => cancelAnimationFrame(window.beamkeysTest.ctl.raf));
+const wake = (page) => page.evaluate(() => { const { ctl } = window.beamkeysTest; cancelAnimationFrame(ctl.raf); ctl.last = 0; ctl.frame(performance.now()); });
+// True as soon as it holds, false if it still does not after five seconds.
+const soon = async (f) => { for (const t = Date.now(); Date.now() - t < 5000; await wait(40)) if (await f()) return true; return false; };
 try {
   const page = await open(), other = await open(), doc = (p = page) => p.evaluate(() => window.beamkeysTest.store().doc), slowest = { ms: 0 };
   const venues = await page.$$eval('.top select option', (o) => o.map((x) => x.value).filter((v) => v !== 'street' && v !== 'cafe')); // walk-only places have nothing to edit
+  await rest(other);
   for (const id of venues) {
-    await page.select('.top select', id); await wait(900); const start = await doc();
+    await page.select('.top select', id); await arrived(page, id); const start = await doc();
     // A key: open the editor, pick the key, open the list, pick the animation.
     const t0 = Date.now(), want = venues.indexOf(id) % 2 ? 'Laser fan' : 'Spiral';
     await page.keyboard.press('Tab'); await wait(150); await page.evaluate(() => document.querySelectorAll('.tabs button')[0].click()); await wait(50); await page.click('.key[data-code=KeyP]'); await page.click('.layer .anim');
@@ -27,15 +35,19 @@ try {
     // A light: select it, nudge it, duplicate it.
     await page.evaluate(() => document.querySelectorAll('.tabs button')[1].click()); await wait(300);
     const light = await page.evaluate(() => { const { store, select } = window.beamkeysTest, l = store().doc.stage.items.find((i) => ['beam', 'spot', 'wash'].includes(i.kind)); select(l.id); return l; }); await wait(120);
-    await page.keyboard.press('ArrowRight'); await wait(120); const moved = (await doc()).stage.items.find((i) => i.id === light.id), n = (await doc()).stage.items.length;
-    await page.evaluate(() => [...document.querySelectorAll('.scroll button')].find((b) => b.textContent === 'Duplicate').click()); await wait(120);
+    await page.keyboard.press('ArrowRight'); const now = async () => (await doc()).stage.items.find((i) => i.id === light.id); await soon(async () => !same((await now()).p, light.p)); const moved = await now(), n = (await doc()).stage.items.length;
+    await page.evaluate(() => [...document.querySelectorAll('.scroll button')].find((b) => b.textContent === 'Duplicate').click()); await soon(async () => (await doc()).stage.items.length > n);
     const edited = await doc(), light2 = Math.abs(moved.p[0] - light.p[0]) + Math.abs(moved.p[2] - light.p[2]) > 0.2 && edited.stage.items.length > n;
-    await page.keyboard.press('Tab'); await wait(700); await page.reload(); await page.waitForSelector('.key'); await wait(500); const reloaded = same(await doc(), edited);
+    await page.keyboard.press('Tab');
+    // Saving happens by itself a moment after the last change.
+    await soon(async () => same(await page.evaluate(() => JSON.parse(localStorage.getItem('beamkeys.show.v1'))?.keys), edited.keys) && same(await page.evaluate(() => JSON.parse(localStorage.getItem('beamkeys.show.v1')).stage), edited.stage));
+    await page.reload(); await page.waitForFunction(() => window.beamkeysTest?.ctl && document.querySelector('.key')); const reloaded = await soon(async () => same(await doc(), edited));
+    await rest(page); await wake(other);
     writeFileSync('.tmp/venue.beamkeys.json', await page.evaluate(async () => (await window.beamkeysTest.exportFile(window.beamkeysTest.store().doc)).text()));
-    if (!(await other.$('.more'))) await other.click('.more-button'); await (await other.$('.more input[type=file]')).uploadFile('.tmp/venue.beamkeys.json'); await wait(900);
-    const imported = same(await doc(other), edited);
+    if (!(await other.$('.more'))) await other.click('.more-button'); await (await other.$('.more input[type=file]')).uploadFile('.tmp/venue.beamkeys.json');
+    const imported = await soon(async () => same(await doc(other), edited)); await arrived(other, id);
     // And the imported show still plays.
-    await other.evaluate(() => document.activeElement?.blur()); await other.keyboard.down('KeyP'); await wait(200); const plays = await other.evaluate(() => window.beamkeysTest.ctl.show.voices.voices.some((v) => v.code === 'KeyP')); await other.keyboard.up('KeyP');
+    await other.evaluate(() => document.activeElement?.blur()); await other.keyboard.down('KeyP'); const plays = await soon(() => other.evaluate(() => window.beamkeysTest.ctl.show.voices.voices.some((v) => v.code === 'KeyP'))); await other.keyboard.up('KeyP'); await rest(other); await wake(page);
     ok(id, start.stage.id === id && key && light2 && reloaded && imported && plays, JSON.stringify({ key, light: light2, reload: reloaded, import: imported, plays, ms }));
   }
   ok('all venues seen', venues.length === 20, String(venues.length)); console.log('slowest key change', JSON.stringify(slowest));
