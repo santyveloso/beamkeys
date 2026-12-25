@@ -17,7 +17,7 @@ import { POSES } from '../core/flown';
 
 export function App() {
   const canvas = useRef<HTMLCanvasElement>(null), [ctl, setCtl] = useState<Controller | null>(null), [broken, setBroken] = useState(false);
-  const { mode, tab, lang, keyboard, notice, opening, mixHint, fade, nearDesk, near, menu, map, flown } = useUi(), place = useUi((s) => !!VENUES[s.doc.stage.id].place), toys = useUi((s) => !!VENUES[s.doc.stage.id].toys), hung = useUi((s) => !!VENUES[s.doc.stage.id].hung), t = tr(lang);
+  const { mode, intro, tab, lang, keyboard, notice, opening, mixHint, fade, nearDesk, near, menu, map, flown } = useUi(), place = useUi((s) => !!VENUES[s.doc.stage.id].place), toys = useUi((s) => !!VENUES[s.doc.stage.id].toys), hung = useUi((s) => !!VENUES[s.doc.stage.id].hung), t = tr(lang);
   useEffect(() => {
     let c: Controller;
     try { c = new Controller(canvas.current!); } catch (e) { console.error(e); setBroken(true); return; }
@@ -33,11 +33,20 @@ export function App() {
   const unfocus = useCallback((e: React.PointerEvent) => { if (!(e.target instanceof Element) || e.target.closest('input[type=number],input[type=text],select')) return; requestAnimationFrame(() => { const a = document.activeElement; if (a instanceof HTMLElement && a.matches('button, input[type=range], input[type=checkbox]') && !a.closest('dialog')) a.blur(); }); }, []);
 
   return (
-    <div className={`app ${mode} tab-${tab}${map ? ' mapped' : ''}${menu ? ' menu-open' : ''}`} onPointerUp={unfocus}>
+    <div className={`app ${mode} tab-${tab}${map ? ' mapped' : ''}${menu ? ' menu-open' : ''}${intro !== 'done' ? ' intro-active' : ''}`} onPointerUp={unfocus}>
       <canvas ref={canvas} aria-label="Concert stage" />
       {broken && <p className="broken" role="alert">{t('noWebgl')}</p>}
       {ctl && (
         <AppContext.Provider value={ctl}>
+          {intro !== 'done' && (
+            <div className={`intro-overlay${intro === 'dive' ? ' fading' : ''}`}>
+              <p className="intro-kicker">{t('introPlace')}</p>
+              <h2 className="intro-title">BEAMKEYS</h2>
+              <button type="button" className="intro-btn main" onClick={() => ctl.enterWorld()}>
+                {t('enterWorld')} <kbd>ENTER</kbd>
+              </button>
+            </div>
+          )}
           <TopBar />
           {mode === 'play' && hung && <div className="flown"><span>{t('cables')}</span><Segmented label={t('cables')} value={flown} onChange={(f) => setUi({ flown: f })} options={POSES.map((p) => [p, t(`hang_${p}`)])} /></div>}
           {mode === 'edit' && <aside className="panel">

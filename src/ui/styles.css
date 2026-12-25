@@ -89,6 +89,67 @@ h3 {
   transition: opacity 180ms var(--ease);
 }
 
+/* Drone intro overlay — pure 3D world behind a minimal entry button */
+.app.intro-active > :not(canvas, .intro-overlay, .fade, .notice) {
+  opacity: 0;
+  pointer-events: none;
+}
+.intro-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: clamp(48px, 9vh, 96px);
+  gap: 10px;
+  pointer-events: none;
+  background: linear-gradient(to top, rgba(4, 7, 13, 0.52) 0%, rgba(4, 7, 13, 0.08) 38%, transparent 65%);
+  transition: opacity 420ms var(--ease);
+}
+.intro-overlay.fading { opacity: 0; }
+.intro-kicker {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: rgba(244, 247, 251, 0.86);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.75);
+}
+.intro-title {
+  font-size: clamp(32px, 5.2vw, 56px);
+  font-weight: 300;
+  font-stretch: 125%;
+  letter-spacing: 0.24em;
+  text-indent: 0.24em;
+  color: #fff;
+  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.65);
+}
+.intro-btn {
+  pointer-events: auto;
+  margin-top: 8px;
+  height: 40px;
+  padding: 0 24px;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+}
+.intro-btn kbd {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  padding: 2px 5px;
+  border: 1px solid rgba(5, 8, 15, 0.28);
+  border-radius: 1px;
+  opacity: 0.7;
+}
+
 /* Diamond indicator */
 .diamond {
   display: inline-block;

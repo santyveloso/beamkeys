@@ -12,6 +12,7 @@ import { HOUSE, VENUES, type CameraId } from './stages';
 export interface UiState {
   doc: ShowDoc;
   mode: 'walk' | 'play' | 'edit';
+  intro: 'orbit' | 'dive' | 'done';
   tab: 'keys' | 'stage';
   lang: Lang;
   camera: CameraId;
@@ -64,7 +65,7 @@ const initialDoc = loadInitial();
 const initialWalk = !testing && !!VENUES[initialDoc.stage.id].place;
 
 export const useUi = create<UiState>(() => ({
-  doc: initialDoc, settings: loadSettings(), menu: false, map: false, fade: false, nearDesk: false, near: null, pass: hasPass(), mode: initialWalk ? 'walk' : 'play', tab: 'keys', lang, camera: 'crowd', keyboard: true, sound: false, metronome: false, quantize: 'off', fullStrobe: false, recording: false, opening: !initialWalk, mixHint: false,
+  doc: initialDoc, settings: loadSettings(), menu: false, map: false, fade: false, nearDesk: false, near: null, pass: hasPass(), mode: initialWalk ? 'walk' : 'play', intro: initialWalk ? 'orbit' : 'done', tab: 'keys', lang, camera: 'crowd', keyboard: true, sound: false, metronome: false, quantize: 'off', fullStrobe: false, recording: false, opening: !initialWalk, mixHint: false,
   ambience: HOUSE[initialDoc.stage.id], speed: 1, intensity: 1, flown: 'auto', editKey: 'KeyQ', selection: [], symmetry: true, snap: true, gizmo: 'move', notice: null, past: [], future: [],
 }));
 export const ui = useUi.getState;

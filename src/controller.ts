@@ -8,6 +8,7 @@ import { AMBIENCES } from './core/palettes';
 import { StageEditor } from './editor/stageEditor';
 import { getMedia } from './persist';
 import { Walker } from './explore/walker';
+import { EYES } from './explore/walk';
 import type { Atlas } from './atlas/atlas';
 import { Show } from './show';
 import { Secrets } from './secrets';
@@ -42,6 +43,9 @@ export class Controller {
   private last = 0;
   private openingTime = 0;
   private cue = 0;
+  private introAngle = 0.55;
+  private diveT = 0;
+  private diveFrom = { pos: [0, 42, 82] as [number, number, number], look: [0, 3, -6] as [number, number, number], fov: 52 };
   private dirty: 'none' | 'items' | 'stage' = 'none';
   private quality = new Quality(pixelsFor('auto'));
   private off: (() => void)[] = [];
@@ -73,8 +77,9 @@ export class Controller {
       if (TRIAL.includes(ui().doc.stage.id)) this.hub = ui().doc.stage.id;
       this.walker.load(this.show.engine.venue, ui().doc.stage.items, undefined);
       this.wire();
-      this.walker.setActive(true);
       this.show.engine.rig.manual = true;
+      if (ui().intro === 'orbit') this.show.down('KeyQ', false, 'opening');
+      else this.walker.setActive(true);
     }
     void this.loadMedia();
     this.raf = requestAnimationFrame(this.frame);
@@ -220,6 +225,49 @@ export class Controller {
     if (this.openingTime > OPENING_LENGTH + 0.5) this.stopOpening();
   }
 
+  // ---- Drone intro ----
+  enterWorld() {
+    if (ui().intro !== 'orbit') return;
+    const c = this.show.engine.rig.camera;
+    this.diveFrom = { pos: [c.position.x, c.position.y, c.position.z], look: [0, 3, -6], fov: c.fov };
+    this.diveT = 0;
+    setUi({ intro: 'dive' });
+  }
+  private updateIntro(dt: number) {
+    const state = ui().intro;
+    if (state === 'done') return;
+    const cam = this.show.engine.rig.camera;
+    if (state === 'orbit') {
+      this.introAngle += dt * 0.14;
+      const r = 88;
+      cam.position.set(Math.sin(this.introAngle) * r, 42 + 4 * Math.sin(this.introAngle), -6 + Math.cos(this.introAngle) * r);
+      cam.fov = 52;
+      cam.up.set(0, 1, 0);
+      cam.lookAt(0, 3, -6);
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld();
+      return;
+    }
+    this.diveT = Math.min(1, this.diveT + dt / 2.2);
+    const t = this.diveT, s1 = t * t * (3 - 2 * t), e = s1 * s1 * (3 - 2 * s1);
+    const w = this.walker, tx = w.x, ty = w.y + EYES, tz = w.z;
+    const sw = Math.sin(w.yaw), cw = Math.cos(w.yaw), cp = Math.cos(w.pitch);
+    const lx = tx - sw * cp * 14, ly = ty + Math.sin(w.pitch) * 14, lz = tz - cw * cp * 14;
+    const f = this.diveFrom, arc = Math.sin(t * Math.PI) * 5;
+    cam.position.set(f.pos[0] + (tx - f.pos[0]) * e, f.pos[1] + (ty - f.pos[1]) * e + arc, f.pos[2] + (tz - f.pos[2]) * e);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(f.look[0] + (lx - f.look[0]) * e, f.look[1] + (ly - f.look[1]) * e, f.look[2] + (lz - f.look[2]) * e);
+    const targetFov = Math.min(95, 66 * Math.max(1, 1.45 / cam.aspect));
+    cam.fov = f.fov + (targetFov - f.fov) * e;
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    if (this.diveT >= 1) {
+      this.show.allUp('opening');
+      setUi({ intro: 'done' });
+      this.walker.setActive(true);
+    }
+  }
+
   // ---- Keys ----
   press(code: string, latch = false) {
     if (ui().opening) setUi({ mixHint: true });
@@ -232,6 +280,10 @@ export class Controller {
 
   private keyDown(e: KeyboardEvent) {
     const s = ui(), editStage = s.mode === 'edit' && s.tab === 'stage';
+    if (s.intro !== 'done') {
+      if (s.intro === 'orbit' && !e.repeat && (e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); this.enterWorld(); }
+      return;
+    }
     if (s.notice === 'gotPass') return;
     if (typing(e.target)) { if (e.code === 'Escape') (e.target as HTMLElement).blur(); return; }
     if (s.menu || s.map) {
@@ -354,6 +406,7 @@ export class Controller {
     this.runOpening(dt);
     this.editor.update();
     if (!this.travelling) this.walker.update(dt);
+    this.updateIntro(dt);
     if (this.walker.active && (this.walker.nearDesk !== ui().nearDesk || this.walker.near !== ui().near)) setUi({ nearDesk: this.walker.nearDesk, near: this.walker.near });
     // Before drawing: changing the size clears the picture.
     if (ui().settings.resolution === 'auto' && this.quality.update(real)) this.resize();
