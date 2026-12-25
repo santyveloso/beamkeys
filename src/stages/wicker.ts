@@ -66,23 +66,25 @@ function rough(x: number, y: number) { let s = 0, a = 0.55; for (let o = 0; o < 
 const FOOT = (s: number) => new THREE.CatmullRomCurve3([[52, 150], [40, 95], [33, 62], [28.5, 32], [27, 8], [25, -12], [17, -27], [10, -44], [9, -70], [16, -110], [40, -170]].map(([x, z], i) => new THREE.Vector3(s * (x + (s > 0 ? (i % 2) * 2.5 : (i % 3) * 1.6)), 0, z)));
 function canyon(b: ModelBuilder, s: number) {
   const path = FOOT(s), N = 230, B = 17, p = new THREE.Vector3(), t = new THREE.Vector3(), top = (u: number) => (27 + 15 * rough(u * 9 + s * 7, 3)) * (0.75 + 0.25 * Math.sin(u * Math.PI));
+  /** What does not depend on the height, worked out once per step along the path. */
+  const steps = Array.from({ length: N + 1 }, (_, i) => { const u = i / N, k = path.getLength() * u; path.getPointAt(u, p); path.getTangentAt(u, t); return { x: p.x, z: p.z, nx: -t.z * -s, nz: t.x * -s, k, high: top(u), bend: rough(k * 0.05, 9) * 2.4, foot: rough(k * 0.2, 4) }; });
   /** Rock face: deep vertical clefts, and layers that stick out by different amounts. */
-  const at = (u: number, h: number): V3 => {
-    path.getPointAt(u, p); path.getTangentAt(u, t); const nx = -t.z * -s, nz = t.x * -s, k = path.getLength() * u, y = h * top(u);
-    const cleft = Math.abs(rough(k * 0.075 + s * 31, y * 0.012) - 0.5) * 2, layer = Math.floor(y * 0.62 + rough(k * 0.05, 9) * 2.4), out = 5.2 * (1 - Math.min(1, cleft * 3.2)) - 2 * hash(layer, 5 + s) - 1.9 * rough(k * 0.33, y * 0.42 + s * 9) - h * h * 6 + (h < 0.12 ? -(0.12 - h) * 26 * rough(k * 0.2, 4) : 0);
-    return [p.x + nx * out * s * s, y, p.z + nz * out];
+  const at = (i: number, h: number): V3 => {
+    const { x, z, nx, nz, k, high, bend, foot } = steps[i], y = h * high;
+    const cleft = Math.abs(rough(k * 0.075 + s * 31, y * 0.012) - 0.5) * 2, layer = Math.floor(y * 0.62 + bend), out = 5.2 * (1 - Math.min(1, cleft * 3.2)) - 2 * hash(layer, 5 + s) - 1.9 * rough(k * 0.33, y * 0.42 + s * 9) - h * h * 6 + (h < 0.12 ? -(0.12 - h) * 26 * foot : 0);
+    return [x + nx * out * s * s, y, z + nz * out];
   };
   for (let j = 0; j < B; j++) {
     // One layer of stone, with its own shade of red.
     const g = new THREE.BufferGeometry(), pos: number[] = [], idx: number[] = [], M = 4;
-    for (let m = 0; m <= M; m++) for (let i = 0; i <= N; i++) pos.push(...at(i / N, (j + m / M) / B));
+    for (let m = 0; m <= M; m++) for (let i = 0; i <= N; i++) pos.push(...at(i, (j + m / M) / B));
     for (let m = 0; m < M; m++) for (let i = 0; i < N; i++) { const a = m * (N + 1) + i, d = a + N + 1; if (s > 0) idx.push(a, d, a + 1, a + 1, d, d + 1); else idx.push(a, a + 1, d, a + 1, d + 1, d); }
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); const flat = g.toNonIndexed(); flat.computeVertexNormals();
     const q = 0.75 + 0.5 * hash(j, 12); b.add(flat, { c: [0.33 * q, 0.175 * q + 0.02 * hash(j, 3), 0.125 * q], rough: 9.92, metal: 0 });
   }
   // Table land on top.
   const g = new THREE.BufferGeometry(), pos: number[] = [], idx: number[] = [];
-  for (let i = 0; i <= N; i++) { const e = at(i / N, 1); for (let m = 0; m <= 6; m++) pos.push(e[0] + s * m * m * 4, e[1] + (m ? 2.4 * rough(i * 0.12 + m * 3, m) * Math.min(1, m / 2) : 0), e[2]); }
+  for (let i = 0; i <= N; i++) { const e = at(i, 1); for (let m = 0; m <= 6; m++) pos.push(e[0] + s * m * m * 4, e[1] + (m ? 2.4 * rough(i * 0.12 + m * 3, m) * Math.min(1, m / 2) : 0), e[2]); }
   for (let i = 0; i < N; i++) for (let m = 0; m < 6; m++) { const a = i * 7 + m, d = a + 7; if (s > 0) idx.push(a, d, a + 1, a + 1, d, d + 1); else idx.push(a, a + 1, d, a + 1, d + 1, d); }
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); const flat = g.toNonIndexed(); flat.computeVertexNormals(); b.add(flat, { c: [0.33, 0.16, 0.09], rough: 9.95, metal: 0 });
 }
