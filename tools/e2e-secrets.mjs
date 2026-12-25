@@ -20,7 +20,7 @@ try {
       await page.goto(`http://127.0.0.1:${PORT}/?test`); await page.waitForFunction('window.beamkeysTest?.ctl', { timeout: 60000 });
       await page.evaluate(() => {
         const { ctl } = window.beamkeysTest; let now = performance.now(); ctl.stopOpening();
-        const step = (s, dt) => { cancelAnimationFrame(ctl.raf); for (let k = Math.round(s / dt); k > 0; k--) { ctl.frame((now += dt * 1000)); cancelAnimationFrame(ctl.raf); } };
+        const step = (s, dt) => { cancelAnimationFrame(ctl.raf); const e = ctl.show.engine; for (let n = Math.round(s / dt), k = n; k > 0; k--) { e.unseen = k > 4 && (n - k) % 8 !== 0; ctl.frame((now += dt * 1000)); cancelAnimationFrame(ctl.raf); } e.unseen = false; };
         window.T = { ctl, show: ctl.show, s: ctl.show.secrets, step, play: async (s, dt) => step(s, dt) };
         step(0.1, 1 / 60);
       });

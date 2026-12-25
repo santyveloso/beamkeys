@@ -15,15 +15,15 @@ Guide for coding agents (Codex, Antigravity/Gemini, Claude). `CLAUDE.md` and `GE
 |---|---|
 | `npm run dev` | development server |
 | `npm run check` | types and unit tests, about 20 s. Run after every change |
-| `npm run e2e` | all six browser suites, several minutes. Run before merging |
+| `npm run e2e` | all six browser suites, two at a time, several minutes. Run before merging, in the background: each suite prints its line as it ends, so there is nothing to poll |
 | `npm run e2e -- menu world` | only some of them: `main`, `menu`, `more`, `walk`, `world`, `venues` |
 | `node tools/shots.mjs .tmp/a- '[{"stage":"wicker","cam":"wide","keys":["KeyQ"],"t":2,"hour":18.4,"name":"dusk"}]' 1280 720` | screenshot to `.tmp/a-dusk.png` |
 | `node tools/perf.mjs wicker 1920 1080` | milliseconds per frame of a heavy scene |
 | `node tools/bake-map.mjs wicker` | rebuild that stage's miniature on the map |
 
-Screenshot options: `stage`, `cam` (`crowd`, `wide`, `drone`, `stage`), `keys`, `t` seconds, `hour` 0–24, `map: true`, or a free camera with `pos`, `look`, `fov`. **Look at the picture before saying that something visual works.**
+Screenshot options: `stage`, `cam` (`crowd`, `wide`, `drone`, `stage`), `keys`, `t` seconds, `hour` 0–24, `map: true`, or a free camera with `pos`, `look`, `fov`. **Look at the picture before saying that something visual works.** Time before a picture passes with `lab.skip`, which moves everything but draws one frame in eight; use `lab.run` when every frame matters, as in films and measurements.
 
-All test tools use an invisible, muted Chrome (`tools/browser.mjs`). Never open a visible window or play sound in a test.
+All test tools use an invisible, muted Chrome (`tools/browser.mjs`). Suites that only check behaviour start it with `{ light: true }`; their pictures in `.tmp/s` are small and plain, so judge looks with `shots.mjs`. Never open a visible window or play sound in a test.
 
 ## Where things are
 
@@ -66,8 +66,9 @@ All test tools use an invisible, muted Chrome (`tools/browser.mjs`). Never open 
 - Stages, textures and sounds are made by code. The people come from Blender scripts; never edit their `.bin` files by hand, and a new wardrobe piece needs a model on both bodies (`tests/people.test.ts` checks). Do not add assets or dependencies without asking. Licences go in `CREDITOS.md`.
 - Keep the strobe limit (`src/core/strobe.ts`) and silence by default: no audio context before the user turns sound on.
 - New behaviour in the app gets a check in the matching `tools/e2e-*.mjs`, or in `tests/` when it is pure logic.
+- In a browser suite, do not wait out seconds of the game: `skip(page, ms)` and `arrived(page, id)` in `tools/skip.mjs` pass over them. `wait` is for real time: sound, CSS and timers.
 - Work in a branch with its own worktree when someone else may be working: `git worktree add .worktrees/<name> -b <name>`, then `ln -s ../../node_modules .worktrees/<name>/node_modules`. Two agents never write in the same folder.
-- Run heavy tests with `nice -n 10`, one at a time.
+- Run heavy tests with `nice -n 10`. Every browser tool waits for its turn in one queue shared by all copies (`tools/turn.mjs`): two suites at a time, measurements alone. A long wait is normal, so run them in the background and never start a second one to get ahead. `BEAMKEYS_NOW=1` skips the queue.
 - Commit locally when a piece of work is finished and checked. **Never push, deploy or publish without the owner's explicit "go".** The repository is public: no personal data, keys or private notes in commits.
 
 ## Traps
@@ -77,7 +78,7 @@ All test tools use an invisible, muted Chrome (`tools/browser.mjs`). Never open 
 - If a stage changes shape, its miniature on the map is out of date until you bake it again.
 - On the desk, `M` is a light key: the map opens with the button. On foot, `M` opens it.
 - On the desk, Escape first clears a selection or stops the opening show; if there was one, only the next Escape opens the menu.
-- The e2e tests `main` and `more` share `dist`, so do not run them at the same time. Tools use ports 5190–5199 and 9337.
+- No suite writes to `dist`, so an open `npm run preview` keeps its build. Tools use ports 5190–5199 and 9337.
 - The film and pictures in `docs/` predate the map, the day and the newest stages.
 - macOS has no `timeout` command.
 
