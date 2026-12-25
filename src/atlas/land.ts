@@ -24,39 +24,63 @@ export const SPOTS: Record<StageId, Spot> = {
   lattice: spot(18, 4, 6, 12, 8, [0.085, 0.07, 0.045], [1.45, 0.95, 0.58]), monolith: spot(32, 14.5, 6, 14, 9, [0.09, 0.09, 0.1], [1.05, 1.08, 1.2]), cellar: spot(-20, 28, 1.6, 11, 7, [0.1, 0.045, 0.035], [1.5, 0.5, 0.48]), well: spot(-36, 34, 1, 10, 7, [0.09, 0.06, 0.04], [1.5, 0.73, 0.49]),
 };
 export const WORLD = { x0: -150, x1: 150, z0: -118, z1: 84 };
-const IDS = Object.keys(SPOTS) as StageId[];
+const GROUNDS = Object.values(SPOTS);
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+/** Corner values of the noise, kept once worked out: neighbours ask for the same ones again and again. 0 is "not yet". */
+const SIDE = 640, kept = new Float64Array(SIDE * SIDE);
+function corner(ix: number, iz: number) {
+  const a = ix + SIDE / 2, b = iz + SIDE / 2; if (!(a >= 0 && a < SIDE && b >= 0 && b < SIDE)) return hash(ix, iz);
+  const at = b * SIDE + a; return kept[at] || (kept[at] = hash(ix, iz));
+}
 function noise(x: number, z: number) {
   const ix = Math.floor(x), iz = Math.floor(z), u = x - ix, v = z - iz, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
-  return mix(mix(hash(ix, iz), hash(ix + 1, iz), a), mix(hash(ix, iz + 1), hash(ix + 1, iz + 1), a), b);
+  return mix(mix(corner(ix, iz), corner(ix + 1, iz), a), mix(corner(ix, iz + 1), corner(ix + 1, iz + 1), a), b);
 }
 export function fbm(x: number, z: number, n = 4) { let s = 0, k = 0.5; for (let i = 0; i < n; i++) { s += noise(x, z) * k; const t = x * 1.6 + z * 1.2; z = z * 1.6 - x * 1.2; x = t; k *= 0.5; } return s; }
-/** Depth into the sea: positive is land. The coast runs down the left side; Shards stands out in the water. */
+// The noise lies between 0 and 1. Below, where even its extremes could not change the result it is not worked out: the heights are the same to the last bit.
+/** The larger of `best` and the depth into a disc of land, r - distance. */
+const disc = (best: number, r: number, dx: number, dz: number) => { const k = r - best; return k > 0 && dx * dx + dz * dz < k * k * 1.000001 ? Math.max(best, r - Math.hypot(dx, dz)) : best; };
+let coastAt = NaN, coastX = 0;
+/** Where the coast crosses this line of the map; the terrain is made line by line. */
+function coast(z: number) { if (z !== coastAt) { coastAt = z; coastX = -66 + 7 * Math.sin(z * 0.06 + 1.2) + 12 * (fbm(z * 0.05 + 9, 3, 3) - 0.45) + (z < -28 ? 4 : 0); } return coastX; }
+/** Depth into the sea before its edge is roughened: positive is land. The coast runs down the left side; Shards stands out in the water. */
 function inland(x: number, z: number) {
-  const coast = -66 + 7 * Math.sin(z * 0.06 + 1.2) + 12 * (fbm(z * 0.05 + 9, 3, 3) - 0.45) + (z < -28 ? 4 : 0);
-  return Math.max(Math.min(x - coast, Math.hypot((x - SPOTS.shards.x) / 1.2, z - SPOTS.shards.z) - 17), 8.5 - Math.hypot(x - SPOTS.shards.x, z - SPOTS.shards.z), 13 - Math.hypot(x - SPOTS.helix.x, z - SPOTS.helix.z), 9 - Math.hypot(x - SPOTS.lagoon.x, z - SPOTS.lagoon.z), 14 - Math.hypot(x - SPOTS.bando.x, z - SPOTS.bando.z)) + 5 * (fbm(x * 0.12, z * 0.12) - 0.47);
+  const { shards, helix, lagoon, bando } = SPOTS; let d = x - coast(z);
+  if (d > -17) { const dx = (x - shards.x) / 1.2, dz = z - shards.z, k = d + 17; if (dx * dx + dz * dz < k * k * 1.000001) d = Math.min(d, Math.hypot(dx, dz) - 17); }
+  return disc(disc(disc(disc(d, 8.5, x - shards.x, z - shards.z), 13, x - helix.x, z - helix.z), 9, x - lagoon.x, z - lagoon.z), 14, x - bando.x, z - bando.z);
 }
 const STEP = 1.9;
 /** The land before it is cut into slabs. */
 function raw(x: number, z: number): number {
-  const d = inland(x, z), land = smooth(-1.5, 3, d);
-  const far = Math.max(smooth(-66, -104, z), smooth(84, 124, x), smooth(-92, -130, x) * smooth(0, 10, d)), ridge = 1 - Math.abs(2 * fbm(x * 0.026 + 3, z * 0.026, 3) - 1);
-  let h = mix(-3.4, 2.4 + 7.5 * (fbm(x * 0.026 + 2, z * 0.026, 3) - 0.3), land) + far * land * (4 + 15 * ridge * ridge);
-  // The city stands on one plateau that breaks off towards you.
-  const edge = Math.max(Math.abs(x - 7) - 45, -35 - z, z - (21.5 + 1.6 * (fbm(x * 0.12, 4) - 0.5))) + 3 * (fbm(x * 0.1 + 7, z * 0.1) - 0.47);
-  const city = smooth(2.2, 0, edge) * land;
+  let d = inland(x, z); const west = smooth(-92, -130, x);
+  // Open sea or solid land, whatever the roughness adds (-2.35 to 2.65).
+  if (d < -4.2) return -3.4;
+  if (d < 5.4 || west > 0) d += 5 * (fbm(x * 0.12, z * 0.12) - 0.47);
+  const land = smooth(-1.5, 3, d); if (land === 0) return -3.4;
+  const far = Math.max(smooth(-66, -104, z), smooth(84, 124, x), west * smooth(0, 10, d));
+  let h = mix(-3.4, 2.4 + 7.5 * (fbm(x * 0.026 + 2, z * 0.026, 3) - 0.3), land);
+  if (far > 0) { const ridge = 1 - Math.abs(2 * fbm(x * 0.026 + 3, z * 0.026, 3) - 1); h += far * land * (4 + 15 * ridge * ridge); }
   // Wicker burns at the bottom of a canyon.
-  const c = Math.hypot(x - SPOTS.wicker.x, (z - SPOTS.wicker.z) * 1.1) + 5 * (fbm(x * 0.13, z * 0.13) - 0.47); h += 9 * smooth(12.5, 15.5, c) * smooth(29, 19, c) * smooth(-0.1, 0.55, (z < 6 ? 1 : 0) + Math.abs(x - 63) / 26 - 0.4);
-  return mix(h, 6, city);
+  const rim = smooth(-0.1, 0.55, (z < 6 ? 1 : 0) + Math.abs(x - 63) / 26 - 0.4), wx = x - SPOTS.wicker.x, wz = (z - SPOTS.wicker.z) * 1.1;
+  if (rim > 0 && wx * wx + wz * wz < 31.4 * 31.4) { const c = Math.hypot(wx, wz) + 5 * (fbm(x * 0.13, z * 0.13) - 0.47); h += 9 * smooth(12.5, 15.5, c) * smooth(29, 19, c) * rim; }
+  // The city stands on one plateau that breaks off towards you.
+  const side = Math.max(Math.abs(x - 7) - 45, -35 - z); if (side > 3.7 || z > 26.1) return h;
+  const edge = Math.max(side, z - (21.5 + 1.6 * (fbm(x * 0.12, 4) - 0.5))) + 3 * (fbm(x * 0.1 + 7, z * 0.1) - 0.47);
+  return mix(h, 6, smooth(2.2, 0, edge) * land);
 }
 /** Slabs of stone, one on top of the other, like the contour model an architect would cut. Where it is too steep for slabs it stays a plain slope. */
 export function height(x: number, z: number): number {
   let h = raw(x, z);
   const k = h / STEP, f = Math.floor(k), steep = h > 6.5 ? Math.hypot(raw(x + 0.7, z) - h, raw(x, z + 0.7) - h) : 0;
   if (h > -1) h = mix((f + smooth(0.8, 1, k - f)) * STEP, h, smooth(0.35, 0.7, steep));
-  // Every place gets level ground, cut into the slabs.
-  for (const id of IDS) { const s = SPOTS[id], q = Math.hypot(x - s.x, z - s.z) + 2.4 * (fbm(x * 0.16 + 11, z * 0.16) - 0.47); h = mix(h, s.y, smooth(s.r * 1.12, s.r * 1.02, q)); }
+  // Every place gets level ground, cut into the slabs. Its rim wanders by up to 1.13 inwards.
+  let bend = NaN;
+  for (const s of GROUNDS) {
+    const dx = x - s.x, dz = z - s.z, reach = s.r * 1.12 + 1.2; if (dx * dx + dz * dz > reach * reach) continue;
+    if (bend !== bend) bend = 2.4 * (fbm(x * 0.16 + 11, z * 0.16) - 0.47);
+    h = mix(h, s.y, smooth(s.r * 1.12, s.r * 1.02, Math.hypot(dx, dz) + bend));
+  }
   return h;
 }
 

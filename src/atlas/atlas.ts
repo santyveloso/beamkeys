@@ -18,6 +18,8 @@ interface Head { id: StageId; min: RGB; size: number; verts: number; tris: numbe
 interface Place { id: StageId; mesh: THREE.Mesh; mixer: Mixer; lamps: Item[]; k: number; origin: THREE.Vector3; u: Record<string, THREE.IUniform>; delay: number; warm: number }
 export interface AtlasFrame { dt: number; time: number; beat: number; bpm: number; voices: readonly Voice[]; ambience: number; speed: number; intensity: number; blackout: boolean; safeStrobe: boolean; hour: number | null }
 const N = STAGE_IDS.length, COLS = 5, ROWS = 5, TILE = 720;
+/** Milliseconds without a single byte before the download of the map counts as dead. */
+const PATIENCE = 15000;
 const ADD = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor } as const;
 
 /** Pieces of the world that can sink on their own: which piece a vertex belongs to (-1: none) and how far it is from the cut. Off, it costs one comparison. */
@@ -139,6 +141,7 @@ export class Atlas {
   private shade = new THREE.WebGLRenderTarget(COLS * TILE, ROWS * TILE, { depthTexture: new THREE.DepthTexture(COLS * TILE, ROWS * TILE, THREE.UnsignedIntType), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   private shaded = false;
   land!: THREE.Mesh;
+  private grid!: { widthSegments: number; heightSegments: number };
   beams: Instances;
   flares: Instances;
   roads: { road: (typeof ROADS)[number]; u: THREE.IUniform<number>; want: number }[] = [];
@@ -153,7 +156,11 @@ export class Atlas {
   private zoom = 1;
 
   static async load(doc: () => ShowDoc): Promise<Atlas> {
-    const packed = (await fetch(file)).body!.pipeThrough(new DecompressionStream('gzip')), buffer = await new Response(packed).arrayBuffer(), n = new DataView(buffer).getUint32(0, true);
+    // Slow is fine, silent is not: when nothing arrives for a while it gives up, and opening the map again starts afresh.
+    const stop = new AbortController(); let quiet = 0; const heard = () => { clearTimeout(quiet); quiet = window.setTimeout(() => stop.abort(), PATIENCE); };
+    let buffer: ArrayBuffer; heard();
+    try { buffer = await new Response((await fetch(file, { signal: stop.signal })).body!.pipeThrough(new TransformStream<BufferSource, BufferSource>({ transform(part, out) { heard(); out.enqueue(part); } })).pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); } finally { clearTimeout(quiet); }
+    const n = new DataView(buffer).getUint32(0, true);
     return new Atlas(JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, n))) as Head[], buffer, 4 + n, doc);
   }
 
@@ -185,11 +192,11 @@ export class Atlas {
 
   private addPlace(h: Head, buffer: ArrayBuffer, base: number) {
     const s = SPOTS[h.id], src = new Uint16Array(buffer, base + h.pos, h.verts * 3), look = new Uint8Array(buffer, base + h.look, h.verts * 5), pos = new Uint16Array(h.verts * 4), col = new Uint8Array(h.verts * 4);
-    for (let i = 0; i < h.verts; i++) { pos.set([src[i * 3], src[i * 3 + 1], src[i * 3 + 2], look[i * 5 + 4]], i * 4); col.set(look.subarray(i * 5, i * 5 + 4), i * 4); }
+    let zMax = 0, xMax = 0;
+    for (let i = 0, a = 0, b = 0, o = 0; i < h.verts; i++, a += 3, b += 5, o += 4) { const x = src[a], z = src[a + 2]; if (x > xMax) xMax = x; if (z > zMax) zMax = z; pos[o] = x; pos[o + 1] = src[a + 1]; pos[o + 2] = z; pos[o + 3] = look[b + 4]; col[o] = look[b]; col[o + 1] = look[b + 1]; col[o + 2] = look[b + 2]; col[o + 3] = look[b + 3]; }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 4)); g.setAttribute('aCol', new THREE.BufferAttribute(col, 4)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(buffer, base + h.index, h.tris * 3), 1));
     // The model sits with the middle of its footprint on the spot.
-    let zMax = 0, xMax = 0; for (let i = 0; i < h.verts; i++) { xMax = Math.max(xMax, src[i * 3]); zMax = Math.max(zMax, src[i * 3 + 2]); }
     const q = h.size / 65535, k = s.w / (xMax * q), origin = new THREE.Vector3(s.x - (h.min[0] + (xMax * q) / 2) * k, s.y + 0.04, s.z - (h.min[2] + (zMax * q) / 2) * k);
     const u = { uMin: { value: new THREE.Vector3(...h.min).multiplyScalar(k).add(origin) }, uK: { value: q * k }, uPal: { value: this.tones(HOUSE[h.id]) }, uEnergy: { value: 0 }, uGate: { value: 1 }, uTotal: { value: 0 }, uLift: { value: 1 }, uDrop: { value: 0 } };
     const mesh = new THREE.Mesh(g, this.solid(u, /* glsl */ `
@@ -208,7 +215,7 @@ export class Atlas {
     const near = new Map<number, [number, number]>();
     for (const { line, y } of this.ways) line.forEach(([x, z], k) => { const cx = Math.round((x - WORLD.x0) / step), cz = Math.round((z - WORLD.z0) / step); for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const at = (cz + j) * (nx + 1) + cx + i, d = Math.hypot(p.getX(at) - x, p.getZ(at) - z), b = near.get(at); if (!b || d < b[0]) near.set(at, [d, y[k]]); } });
     for (const [at, [d, y]] of near) if (p.getY(at) > 0.2) p.setY(at, lerp(y - 0.1, p.getY(at), smooth(0.9, 2.7, d)));
-    g.deleteAttribute('normal'); g.deleteAttribute('uv');
+    g.deleteAttribute('normal'); g.deleteAttribute('uv'); this.grid = g.parameters;
     this.land = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.shared, vertexShader: PLAIN_VERT, fragmentShader: LAND_FRAG }));
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 700).rotateX(-Math.PI / 2).translate(-200, 0, -120), new THREE.ShaderMaterial({ uniforms: this.shared, vertexShader: PLAIN_VERT, fragmentShader: SEA_FRAG }));
     this.land.frustumCulled = sea.frustumCulled = false; this.sea = sea;
@@ -218,11 +225,11 @@ export class Atlas {
 
   /** Blank concrete blocks between the city's venues. */
   private buildCity() {
-    const v: number[] = [], box = new THREE.BoxGeometry(1, 1, 1).toNonIndexed().getAttribute('position'), S = STAGE_IDS.map((id) => SPOTS[id]);
+    const v: number[] = [], box = new THREE.BoxGeometry(1, 1, 1).toNonIndexed().getAttribute('position'), S = STAGE_IDS.map((id) => SPOTS[id]), lines = ROADS.map(roadLine);
     let n = 0;
     for (let x = -36; x < 52; x += 3.4) for (let z = -33; z < 20; z += 3.4) {
       n++; const w = 1.6 + 1.5 * hash(n, 1), d = 1.6 + 1.5 * hash(n, 2), px = x + hash(n, 3), pz = z + hash(n, 4);
-      if (hash(n, 5) < 0.2 || S.some((s) => Math.hypot(px - s.x, pz - s.z) < s.r * 0.98 + 1.6) || ROADS.some((r) => roadLine(r).some((q) => Math.hypot(q[0] - px, q[1] - pz) < 2)) || Math.abs(height(px, pz) - 5.75) > 0.6 || (Math.abs(px) < 8.5 && pz > -20 && pz < 12)) continue;
+      if (hash(n, 5) < 0.2 || S.some((s) => Math.hypot(px - s.x, pz - s.z) < s.r * 0.98 + 1.6) || lines.some((l) => l.some((q) => Math.hypot(q[0] - px, q[1] - pz) < 2)) || Math.abs(height(px, pz) - 5.75) > 0.6 || (Math.abs(px) < 8.5 && pz > -20 && pz < 12)) continue;
       const h = 0.7 + 4.6 * hash(n, 6) ** 2.4; for (let i = 0; i < box.count; i++) v.push(px + box.getX(i) * w, 5.7 + (box.getY(i) + 0.5) * h, pz + box.getZ(i) * d);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
@@ -250,21 +257,32 @@ export class Atlas {
     }
   }
 
+  /** Leaves out of a shadow picture what cannot be in it: models outside its frame, and the rows of land before and behind it. */
+  private frame(cam: THREE.OrthographicCamera, low: number, high: number) {
+    const seen = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)), size = new THREE.Vector3(), box = new THREE.Box3();
+    for (const p of this.places) { const k = p.u.uK.value * 65535 + 0.1; box.min.copy(p.u.uMin.value).addScalar(-0.1); box.max.copy(p.u.uMin.value).add(size.set(k, k, k)); p.mesh.visible = seen.intersectsBox(box); }
+    // The four edges of the frame, followed along the light from the lowest ground to the highest.
+    const [, ry, rz, , , uy, uz, , , dy, dz] = cam.matrixWorld.elements, c = cam.position; let z0 = Infinity, z1 = -Infinity;
+    for (const a of [cam.left, cam.right]) for (const b of [cam.bottom, cam.top]) for (const y of [low, high]) { const z = c.z + a * rz + b * uz + ((y - c.y - a * ry - b * uy) / dy) * dz; z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    const { heightSegments: nz, widthSegments: nx } = this.grid, row = (z: number) => clamp(((z - WORLD.z0) / (WORLD.z1 - WORLD.z0)) * nz, 0, nz), from = Math.max(0, Math.floor(row(z0)) - 1), to = Math.min(nz, Math.ceil(row(z1)) + 1);
+    this.land.geometry.setDrawRange(from * nx * 6, (to - from) * nx * 6);
+  }
   /** The shadows never move, so they are drawn once: one square of the sheet per place. */
   private renderShade(r: THREE.WebGLRenderer) {
     const cam = new THREE.OrthographicCamera(), mat = (m: THREE.Mesh) => m.material as THREE.ShaderMaterial, all = [this.land, this.city, ...this.places.map((p) => p.mesh)];
     const hidden = this.scene.children.filter((c) => !all.includes(c as THREE.Mesh) && c.visible); hidden.forEach((c) => (c.visible = false));
     r.setRenderTarget(this.shade); r.setClearColor(0, 1); this.shade.scissorTest = false; this.shade.viewport.set(0, 0, COLS * TILE, ROWS * TILE); r.clear(true, true, false);
     const real = all.map(mat), flat = all.map((m) => { const q = mat(m).clone(); q.uniforms = mat(m).uniforms; q.fragmentShader = 'void main() { gl_FragColor = vec4(1.0); }'; q.colorWrite = false; q.side = THREE.DoubleSide; return q; });
-    all.forEach((m, i) => (m.material = flat[i]));
+    all.forEach((m, i) => (m.material = flat[i])); this.land.geometry.computeBoundingBox(); const { min, max } = this.land.geometry.boundingBox!;
     STAGE_IDS.forEach((id, i) => {
       const s = SPOTS[id], R = s.r * 1.12, d = new THREE.Vector3(...s.from).normalize(); cam.left = cam.bottom = -R; cam.right = cam.top = R; cam.near = 1; cam.far = 130;
       cam.position.set(s.x, s.y + 3, s.z).addScaledVector(d, 60); cam.lookAt(s.x, s.y + 3, s.z); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
       this.shade.viewport.set((i % COLS) * TILE, Math.floor(i / COLS) * TILE, TILE, TILE); this.shade.scissor.copy(this.shade.viewport); this.shade.scissorTest = true;
-      r.setRenderTarget(this.shade); r.render(this.scene, cam);
+      this.frame(cam, min.y, max.y); r.setRenderTarget(this.shade); r.render(this.scene, cam);
       (this.shared.uCast.value[i] as THREE.Matrix4).copy(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
     });
     // The moon takes the last square, for the whole world.
+    for (const p of this.places) p.mesh.visible = true; this.land.geometry.setDrawRange(0, Infinity);
     cam.left = -152; cam.right = 152; cam.top = 82; cam.bottom = -82; cam.near = 1; cam.far = 420; cam.position.set(0, 0, -14).addScaledVector(MOON, 210); cam.lookAt(0, 0, -14); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     this.shade.viewport.set((COLS - 1) * TILE, (ROWS - 1) * TILE, TILE, TILE); this.shade.scissor.copy(this.shade.viewport); r.setRenderTarget(this.shade); r.render(this.scene, cam); (this.shared.uMoon.value as THREE.Matrix4).copy(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
     all.forEach((m, i) => (m.material = real[i])); flat.forEach((q) => q.dispose()); hidden.forEach((c) => (c.visible = true));

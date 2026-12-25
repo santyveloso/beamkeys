@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { ANIMATIONS, ANIM_BY_ID } from '../src/core/animations';
-import { route } from '../src/atlas/land';
+import { height, route } from '../src/atlas/land';
 import { AMBIENCE_KEYS, DROP_KEY, PLAY_KEYS, defaultKeyMap, defaultLayer } from '../src/core/keymap';
 import { Mixer } from '../src/core/mixer';
 import { OPENING, OPENING_LENGTH } from '../src/core/opening';
@@ -255,4 +255,6 @@ describe('the map', () => {
     for (const h of heads) { expect(h.tris).toBeGreaterThan(500); let top = 0; for (let i = 0; i < h.tris * 3; i++) top = Math.max(top, b.readUInt32LE(base + h.index + i * 4)); expect(top).toBeLessThan(h.verts); }
   });
   it('leads from every place to every other', () => { for (const a of STAGE_IDS) for (const b of STAGE_IDS) if (a !== b) expect(route(a, b).size).toBeGreaterThan(0); });
+  // Shortcuts in the sums must not move a stone: this number comes from the long way round. Change it only when the land itself is meant to change.
+  it('keeps the lie of the land', () => { let sum = 0; for (let x = -160; x <= 160; x += 1.7) for (let z = -130; z <= 100; z += 1.7) sum = (sum * 31 + Math.round(height(x, z) * 1e6)) | 0; expect(sum).toBe(-314388112); });
 });

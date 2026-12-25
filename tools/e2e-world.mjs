@@ -14,6 +14,10 @@ try {
   // Stand somewhere, look somewhere, then walk with the real keys. The seconds of walking pass at once; tools/e2e-walk.mjs also walks in real time.
   const stand = (x, z, yaw) => page.evaluate((x, z, yaw) => Object.assign(window.beamkeysTest.ctl.walker, { x, z, yaw, pitch: 0, vx: 0, vz: 0 }), x, z, yaw), walk = async (ms) => { await page.keyboard.down('KeyW'); await skip(page, ms); await page.keyboard.up('KeyW'); await skip(page, 300); };
 
+  // A download that goes silent is given up (after 15 s, shortened here), and the next try works.
+  const net = await page.createCDPSession(); await net.send('Fetch.enable', { patterns: [{ urlPattern: '*/map-*.bin' }] }); const held = new Promise((r) => net.once('Fetch.requestPaused', () => r(true)));
+  await page.evaluate(() => { const later = window.setTimeout; window.setTimeout = (f, ms, ...a) => later(f, ms === 15000 ? 600 : ms, ...a); });
+  await top('Map'); const silent = await Promise.race([held, wait(5000)]); await wait(1500); const gone = await page.evaluate(() => { const s = window.beamkeysTest.store(); return [s.map, s.notice].join(); }); ok('a map that never arrives says so', silent && gone === 'false,mapFail', gone); await net.send('Fetch.disable');
   await top('Map'); await page.waitForSelector('.map.ready'); await wait(500); let p = await st(); ok('the button opens the map', p.map); await shot('map');
   const spots = await page.evaluate(() => { const r = [...document.querySelectorAll('.map .spot')].map((b) => b.getBoundingClientRect()); const names = [...document.querySelectorAll('.map .spot')].map((b) => b.ariaLabel); let hit = 0; const on = []; r.forEach((a, i) => r.forEach((b, j) => { if (i < j && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 12 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 12) { hit++; on.push(`${names[i]}/${names[j]}`); } })); return { n: r.length, hit, on }; });
   ok('every place is on it, none on top of another', spots.n === 23 && spots.hit === 0, JSON.stringify(spots));
