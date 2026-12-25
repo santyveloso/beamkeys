@@ -7,7 +7,7 @@ import type { Item, KeyBinding, ShowDoc, StageId, Take } from './core/types';
 import type { Lang } from './i18n';
 import { loadLocal, newDoc, saveLocal } from './persist';
 import { hasPass, loadSettings, saveSettings, type Settings } from './settings';
-import { VENUES, type CameraId } from './stages';
+import { HOUSE, VENUES, type CameraId } from './stages';
 
 export interface UiState {
   doc: ShowDoc;
@@ -53,12 +53,19 @@ export interface UiState {
 }
 const lang = ((): Lang => { try { return localStorage.getItem('beamkeys.lang') === 'pt' ? 'pt' : 'en'; } catch { return 'en'; } })();
 
-/** The opening needs a light desk, so a session that ended on the street starts at the festival. */
-function loadPlayable(): ShowDoc { const d = loadLocal(); return !d ? newDoc() : VENUES[d.stage.id].place ? { ...d, stage: VENUES.festival.build() } : d; }
+const testing = typeof location !== 'undefined' && new URLSearchParams(location.search).has('test');
+/** Fresh visitors land in the Festival Isles on foot; test runs start at the festival light desk. */
+function loadInitial(): ShowDoc {
+  if (testing) return newDoc('festival');
+  const d = loadLocal();
+  return !d ? newDoc('town') : d;
+}
+const initialDoc = loadInitial();
+const initialWalk = !testing && !!VENUES[initialDoc.stage.id].place;
 
 export const useUi = create<UiState>(() => ({
-  doc: loadPlayable(), settings: loadSettings(), menu: false, map: false, fade: false, nearDesk: false, near: null, pass: hasPass(), mode: 'play', tab: 'keys', lang, camera: 'crowd', keyboard: true, sound: false, metronome: false, quantize: 'off', fullStrobe: false, recording: false, opening: true, mixHint: false,
-  ambience: 0, speed: 1, intensity: 1, flown: 'auto', editKey: 'KeyQ', selection: [], symmetry: true, snap: true, gizmo: 'move', notice: null, past: [], future: [],
+  doc: initialDoc, settings: loadSettings(), menu: false, map: false, fade: false, nearDesk: false, near: null, pass: hasPass(), mode: initialWalk ? 'walk' : 'play', tab: 'keys', lang, camera: 'crowd', keyboard: true, sound: false, metronome: false, quantize: 'off', fullStrobe: false, recording: false, opening: !initialWalk, mixHint: false,
+  ambience: HOUSE[initialDoc.stage.id], speed: 1, intensity: 1, flown: 'auto', editKey: 'KeyQ', selection: [], symmetry: true, snap: true, gizmo: 'move', notice: null, past: [], future: [],
 }));
 export const ui = useUi.getState;
 export const setUi = useUi.setState;

@@ -12,8 +12,8 @@ const paceAt = (h: number) => { for (const [a, b, s] of PACE) { const q = h < a 
 
 export class DayClock {
   mode: TimeOfDay = 'auto';
-  /** Starts at the end of dusk: the first thing you see is the night coming down. */
-  constructor(public hour = 19.2) {}
+  /** Starts at midday so the islands and open-air stages open in full daylight. */
+  constructor(public hour = 12.5) {}
   advance(dt: number) {
     if (this.mode === 'auto') this.hour += paceAt(this.hour) * dt;
     else {

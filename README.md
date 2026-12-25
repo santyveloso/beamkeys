@@ -17,7 +17,7 @@
 - **Watch the day go by.** Twelve minutes from one sunset to the next, or stop the clock at the hour you like.
 - **Play safely and quietly.** A limiter keeps flashes to three per second. Every place has its own ambience, crowd reactions and effect sounds, all silent until you turn sound on.
 
-![Festival Isles at dusk: six islands, a lit pier, boats, carousel, big wheel and lighthouse](docs/images/isles.jpg)
+![Festival Isles by day: drone orbit over six islands, a lit pier, boats, carousel, big wheel and lighthouse](docs/images/isles.gif)
 
 ![The map: every stage in miniature](docs/images/map.jpg)
 

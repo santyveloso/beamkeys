@@ -69,6 +69,13 @@ export class Controller {
     this.off.push(() => document.removeEventListener('visibilitychange', vis));
     this.show.secrets = new Secrets(this.show, this.walker, this.sound, (to) => { void this.travel(to); });
     this.applySettings();
+    if (ui().mode === 'walk') {
+      if (TRIAL.includes(ui().doc.stage.id)) this.hub = ui().doc.stage.id;
+      this.walker.load(this.show.engine.venue, ui().doc.stage.items, undefined);
+      this.wire();
+      this.walker.setActive(true);
+      this.show.engine.rig.manual = true;
+    }
     void this.loadMedia();
     this.raf = requestAnimationFrame(this.frame);
   }
