@@ -25,6 +25,7 @@ import { salt } from './salt';
 import { champagne } from './champagne';
 import { shards } from './shards';
 import type { Uniforms } from '../render/lit';
+import type { Mesh } from 'three';
 import type { VenueScene } from '../render/springs';
 import { street } from './street';
 import { town } from './town';
@@ -56,6 +57,8 @@ export interface Decor {
   lamp(p: V3, color: V3, radius: number): void;
 }
 
+/** A landscape, and what in it moves and throws a shadow in the sun. */
+export type MovingScene = VenueScene & { movers?: Mesh[] };
 /** Everything about a venue that the user does not edit. */
 export interface Venue {
   id: StageId;
@@ -85,7 +88,7 @@ export interface Venue {
   /** Where the stairs to the stage must end, when they are a bridge. */
   foot?: number;
   /** Landscape that draws itself instead of the standard floor. */
-  scene?(shared: Uniforms): VenueScene;
+  scene?(shared: Uniforms): MovingScene;
   /** Colour of the field. */
   soil?: V3;
   /** LED tubes between two points; `t` is the place in the running light. */
@@ -102,6 +105,8 @@ export interface Venue {
   bounce?: number;
   /** Contact shadows alone, for places under the open sky: how dark they get, 0 to 1. */
   contact?: number;
+  /** How high the sun climbs here, 1 as everywhere. A lower one throws longer shadows while the light is still that of full day. */
+  sunHigh?: number;
   /** How the camera sees the place: glare in the lens (1 = usual), extra contrast 0 to 1, and strength of the colours. */
   grade?: V3;
   /** A clear night: the moon, and all the stars. */

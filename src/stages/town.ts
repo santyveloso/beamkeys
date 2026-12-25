@@ -156,8 +156,8 @@ const GANG = (() => { const p = PIER.filter((q) => q.run === 5).reduce((a, q) =>
 SOLID.push(turned((GANG.x0 + GANG.x1) / 2, GANG.z, 0, (GANG.x1 - GANG.x0) / 2, 0.8, -0.2, max(0.2, GANG.y)));
 
 // ---------- Drawing ----------
-const paintOf = (c: RGB, rough = 0.72): Finish => ({ c, rough, metal: 0 }), lime = (c: RGB): Finish => ({ c, rough: 16.86, metal: 0 }), canvas = (c: RGB): Finish => ({ c, rough: 15.82, metal: 0 }), TILE: Finish = { c: [0.44, 0.17, 0.085], rough: 13.8, metal: 0 }, STONE: Finish = { c: [0.5, 0.44, 0.35], rough: 13.86, metal: 0 }, BOARD: Finish = { c: [0.33, 0.24, 0.155], rough: 14.82, metal: 0 }, BEAM: Finish = { c: [0.23, 0.165, 0.112], rough: 14.88, metal: 0 }, PLANKS: Finish = { c: [0.3, 0.2, 0.13], rough: 3.7, metal: 0 };
-const NAIL: Finish = { c: [0.05, 0.035, 0.028], rough: 0.6, metal: 0.4 };
+const paintOf = (c: RGB, rough = 0.72): Finish => ({ c, rough, metal: 0 }), lime = (c: RGB): Finish => ({ c, rough: 16.86, metal: 0 }), canvas = (c: RGB): Finish => ({ c, rough: 15.82, metal: 0 }), TILE: Finish = { c: [0.44, 0.17, 0.085], rough: 13.8, metal: 0 }, STONE: Finish = { c: [0.5, 0.44, 0.35], rough: 13.86, metal: 0 }, BOARD: Finish = { c: [0.33, 0.24, 0.155], rough: 14.82, metal: 0 }, BEAM: Finish = { c: [0.165, 0.118, 0.082], rough: 14.88, metal: 0 }, PLANKS: Finish = { c: [0.3, 0.2, 0.13], rough: 3.7, metal: 0 };
+const STRAP: Finish = { c: [0.073, 0.067, 0.061], rough: 0.52, metal: 0.75 };
 /** Tells wood which way its grain runs: along the longest side of each piece. */
 function grained(raw: ModelBuilder): ModelBuilder {
   const v = new THREE.Vector3(), e = new THREE.Euler(), b = Object.create(raw) as ModelBuilder, way = (f: Finish, x: number, y: number, z: number, rot?: Vec3): Finish => { if (f.rough < 14 || f.rough >= 15) return f; v.set(x, y, z); if (rot) v.applyEuler(e.set(...rot)); v.normalize(); return { ...f, metal: abs(v.y) > 0.75 ? 2 : ((atan2(v.z, v.x) / PI) % 1 + 1) % 1 }; }, most = (w: number, h: number, d: number): Vec3 => (w >= h && w >= d ? [1, 0, 0] : h >= d ? [0, 1, 0] : [0, 0, 1]);
@@ -167,9 +167,9 @@ function grained(raw: ModelBuilder): ModelBuilder {
   return b;
 }
 const PANES: Pane[] = [], BULBS: Vec3[] = [];
-/** A curved sheet, seen from both sides. */
-export function sheet(b: ModelBuilder, at: (u: number, v: number) => Vec3, nu: number, nv: number, f: Finish | ((u: number) => Finish)) {
-  const make = (u0: number, u1: number, n: number, fin: Finish) => { for (const flip of [0, 1]) { const g = new THREE.BufferGeometry(), p: number[] = [], idx: number[] = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= nv; j++) p.push(...at(lerp(u0, u1, i / n), j / nv)); for (let i = 0; i < n; i++) for (let j = 0; j < nv; j++) { const a = i * (nv + 1) + j, c = a + nv + 1; if (flip) idx.push(a, c, a + 1, a + 1, c, c + 1); else idx.push(a, a + 1, c, a + 1, c + 1, c); } g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(idx); g.computeVertexNormals(); b.add(g, fin); } };
+/** A curved sheet, seen from both sides. `under` is another finish for the back. */
+export function sheet(b: ModelBuilder, at: (u: number, v: number) => Vec3, nu: number, nv: number, f: Finish | ((u: number) => Finish), under?: Finish) {
+  const make = (u0: number, u1: number, n: number, fin: Finish) => { for (const flip of [0, 1]) { const g = new THREE.BufferGeometry(), p: number[] = [], idx: number[] = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= nv; j++) p.push(...at(lerp(u0, u1, i / n), j / nv)); for (let i = 0; i < n; i++) for (let j = 0; j < nv; j++) { const a = i * (nv + 1) + j, c = a + nv + 1; if (flip) idx.push(a, c, a + 1, a + 1, c, c + 1); else idx.push(a, a + 1, c, a + 1, c + 1, c); } g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(idx); g.computeVertexNormals(); b.add(g, flip && under ? under : fin); } };
   if (typeof f !== 'function') make(0, 1, nu, f); else for (let i = 0; i < nu; i++) make(i / nu, (i + 1) / nu, 1, f((i + 0.5) / nu));
 }
 /** A string of bulbs that hangs between two points. */
@@ -180,18 +180,86 @@ function wire(b: ModelBuilder, p: Vec3, q: Vec3, n: number, sag: number) {
 }
 function parasol(b: ModelBuilder, x: number, z: number, c: RGB, y = 0) { b.tube([x, y, z], [x, y + 2.3, z], 0.035, BOARD, 5); for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU, e = ((i + 1) / 10) * TAU; sheet(b, (u, v) => { const t = lerp(a, e, u); return [x + cos(t) * 1.45 * v, y + 2.35 - 0.42 * v ** 1.6, z + sin(t) * 1.45 * v]; }, 1, 2, canvas(i % 2 ? c : [0.7, 0.66, 0.58])); sheet(b, (u, v) => { const t = lerp(a, e, u); return [x + cos(t) * 1.45, y + 1.93 - v * (0.17 + 0.05 * sin(u * PI)), z + sin(t) * 1.45]; }, 3, 1, canvas(i % 2 ? c : [0.7, 0.66, 0.58])); } }
 
-function pier({ b }: Decor) {
+function timber(b: ModelBuilder, p: Vec3, q: Vec3, size: number) {
+  const x = q[0] - p[0], y = q[1] - p[1], z = q[2] - p[2], rot = new THREE.Euler(0, atan2(-z, x), atan2(y, hypot(x, z)), 'YXZ');
+  rot.reorder('XYZ');
+  b.box(hypot(x, y, z), size, size, BEAM, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2], [rot.x, rot.y, rot.z], 0);
+}
+function handrails(b: ModelBuilder) {
+  for (const run of RUNS.keys()) for (const side of [-1, 1]) {
+    const path = PIER.filter((p) => p.run === run), w = side * (WIDE - 0.1);
+    const edge = (i: number, h: number): Vec3 => { const p = path[i]; return [p.x - p.dz * w, p.y + h, p.z + p.dx * w]; };
+    // Reserve three bays at each landing on its side of the pier.
+    const gaps: number[] = [];
+    for (const { x, z } of [...BERTHS, { x: GANG.x0, z: GANG.z }]) {
+      const distances = path.slice(1).map((_, i) => { const [u,, v] = edge(i, 0), [r,, t] = edge(i + 1, 0); return hypot((u + r) / 2 - x, (v + t) / 2 - z); }), d = min(...distances);
+      if (d < 5) { const i = distances.indexOf(d), p = path[i]; if (((z - p.z) * p.dx - (x - p.x) * p.dz) * side > 0) gaps.push(i); }
+    }
+    // Six spans fenced, three open. Use the lamp posts where they coincide.
+    const fenced = (i: number) => i >= 3 && i < path.length - 4 && (i - 3) % 9 < 6 && gaps.every((j) => abs(i - j) > 1) && soil(path[i].x, path[i].z) < SEA;
+    const upright = (i: number) => {
+      const p = path[i];
+      if (Math.round(p.s / 1.1) % 6 !== 2) b.box(0.091, 0.94, 0.091, BEAM, edge(i, 0.56), [0, atan2(-p.dz, p.dx), 0], 0);
+    };
+    for (let i = 3; i < path.length - 4; i++) {
+      if (!fenced(i)) continue;
+      upright(i);
+      while (fenced(i)) {
+        const next = i + (fenced(i + 1) ? 2 : 1);
+        for (const h of [0.5, 0.95]) timber(b, edge(i, h), edge(next, h), h > 0.5 ? 0.073 : 0.056);
+        upright(next); i = next;
+      }
+    }
+  }
+}
+
+function pier({ b }: Decor, raw: ModelBuilder) {
   let last = -1, post: { p: Vec3[] } | null = null;
-  for (const p of PIER) {
+  handrails(b);
+  for (const [j, p] of PIER.entries()) {
     if (p.run !== last) { last = p.run; post = null; }
     const a = atan2(-p.dz, p.dx), i = Math.round(p.s / 1.1), side = (s: number, y: number): Vec3 => [p.x - p.dz * s, p.y + y, p.z + p.dx * s], wet = land(p.x, p.z) < SEA, turn = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, a, p.tilt, 'YXZ'))).toArray().slice(0, 3) as Vec3;
-    for (let k = 0; k < 5; k++) { const t = ((k + 0.5) / 5 - 0.5) * p.len, tone = 0.68 + 0.6 * hash(i * 5 + k, p.run), more = 0.05 * hash(i * 5 + k, 7); b.add(new THREE.BoxGeometry(p.len / 5 - 0.012 - 0.012 * hash(i * 5 + k, 8), 0.07, WIDE * 2 + more), { ...BOARD, c: [0.29 * tone, 0.215 * tone, 0.148 * tone] }, [p.x + p.dx * t, p.y - 0.035 + Math.tan(p.tilt) * t, p.z + p.dz * t], turn);
-      // Iron nails, two at each end of the board.
-      for (const e of [-1, 1]) for (const o of [-1, 1]) { const f = t + o * p.len * 0.05, w = e * (WIDE - 0.3 - 0.03 * hash(i * 5 + k, o + 3)); b.add(new THREE.CircleGeometry(0.011, 6).rotateX(-PI / 2), NAIL, [p.x + p.dx * f - p.dz * w, p.y + 0.0025 + Math.tan(p.tilt) * f, p.z + p.dz * f + p.dx * w]); }
+    // Share the edge of each fan of five boards with the next one.
+    const joint = (sign: number, w: number): Vec3 => {
+      const q = PIER[j + sign], other = q?.run === p.run ? q : p;
+      return [p.x + sign * p.dx * p.len / 2 - w * (p.dz + other.dz) / 2, (p.y + other.y) / 2, p.z + sign * p.dz * p.len / 2 + w * (p.dx + other.dx) / 2];
+    };
+    const left = joint(-1, -WIDE), right = joint(-1, WIDE), endL = joint(1, -WIDE), endR = joint(1, WIDE);
+    for (let k = 0; k < 5; k++) {
+      const seed = j * 5 + k, tone = 0.78 + 0.44 * hash(seed, 8), grey = hash(seed, 9), t = (k + 0.5) / 5;
+      const g = new THREE.BoxGeometry(0.22, 0.07, 3.5), pos = g.attributes.position;
+      for (let n = 0; n < pos.count; n++) {
+        const r = pos.getZ(n) > 0, u = t + Math.sign(pos.getX(n)) * 0.1, from = r ? right : left, to = r ? endR : endL;
+        pos.setXYZ(n, lerp(from[0], to[0], u), lerp(from[1], to[1], u) + pos.getY(n) - 0.035, lerp(from[2], to[2], u));
+      }
+      g.computeVertexNormals();
+      const x = lerp(left[0], endL[0], t), z = lerp(left[2], endL[2], t), dx = lerp(right[0], endR[0], t) - x, dz = lerp(right[2], endR[2], t) - z;
+      const angle = (atan2(dz, dx) + PI) % PI, centre = (x + dx / 2) * cos(angle) + (z + dz / 2) * sin(angle);
+      // The wood shader needs the board centre along the grain and signed width across it.
+      raw.add(g, { ...BOARD, metal: angle / PI, rough: 14.3 + centre / 512, c: [0.3 * tone, (0.222 + 0.035 * grey) * tone, (0.158 + 0.055 * grey) * tone], course: (u, _, v) => Math.sign((u - x) * dz - (v - z) * dx) });
     }
     for (const s of [-1, 1]) b.add(new THREE.BoxGeometry(p.len + 0.06, 0.26, 0.14), BEAM, side(s * (WIDE - 0.2), -0.22), turn).add(new THREE.BoxGeometry(p.len + 0.06, 0.12, 0.14), BEAM, side(s * (WIDE - 0.07), 0.06), turn);
     if (i % 4 === 1 && wet) { for (const s of [-1, 1]) b.tube(side(s * (WIDE - 0.3), -0.1), [p.x - p.dz * s * (WIDE - 0.15), SEA - 3, p.z + p.dx * s * (WIDE - 0.15)], 0.14, BEAM, 7); b.add(new THREE.BoxGeometry(0.2, 0.22, WIDE * 2 - 0.4), BEAM, side(0, -0.42), [0, a, 0]); }
-    if (i % 6 === 2) { const now = [-1, 1].map((s) => side(s * (WIDE - 0.1), 2.95)); [-1, 1].forEach((s, k) => { b.tube(side(s * (WIDE - 0.1), 0), now[k], 0.05, BEAM, 6); if (post) wire(b, post.p[k], now[k], 5, 0.42); }); post = { p: now }; }
+    if (i % 6 === 2) {
+      const now = [-1, 1].map((s) => side(s * (WIDE - 0.1), 2.95));
+      [-1, 1].forEach((s, k) => {
+        const w = s * (WIDE - 0.1), foot = side(w, 0.12);
+        b.box(0.128, 3.04, 0.128, BEAM, side(w, 1.52), [0, a, 0], 0).box(0.15, 0.115, 0.15, STRAP, side(w, 0.64), [0, a, 0], 0);
+        timber(b, side(w, 0.64), [foot[0] + p.dx * 0.48, foot[1] + 0.48 * Math.tan(p.tilt), foot[2] + p.dz * 0.48], 0.076);
+        if (post) wire(b, post.p[k], now[k], 5, 0.42);
+      });
+      post = { p: now };
+    }
+  }
+  for (const l of PLAY.lanterns) if (l.y < 5) {
+    const n = PIER.reduce((a, q) => (hypot(q.x - l.x, q.z - l.z) < hypot(a.x - l.x, a.z - l.z) ? q : a));
+    if (hypot(n.x - l.x, n.z - l.z) > 4) continue;
+    const at = (w: number, y: number): Vec3 => [l.x - n.dz * w, y, l.z + n.dx * w], h = l.y + 0.62, rot: Vec3 = [0, atan2(-n.dz, n.dx), 0];
+    for (const s of [-1, 1]) {
+      b.box(0.15, h - n.y, 0.15, BEAM, at(s * 1.6, (h + n.y) / 2), rot, 0).box(0.17, 0.15, 0.17, STRAP, at(s * 1.6, h - 0.48), rot, 0);
+      timber(b, at(s * 1.6, h - 0.48), at(s * 1.12, h), 0.09);
+    }
+    timber(b, at(-1.78, h), at(1.78, h), 0.16);
   }
 }
 function houses({ b, sign, lamp }: Decor) {
@@ -253,7 +321,7 @@ function roofs({ b, lamp }: Decor) {
     for (let i = 0; i < 3; i++) { const q = at(W + 0.45, 0, -D + 0.8 + i * 0.0); b.box(1, s.h * (1 - i * 0.33), 0.5, BOARD, [q[0], (s.h * (1 - i * 0.33)) / 2, q[2]], [0, a, 0]); }
     if (s.id === 'sail') { // White cloth between two tall masts.
       const cloth = canvas([0.8, 0.77, 0.7]); for (const k of [-1, 1]) { b.tube(at(k * (W + 1.6), -0.5, D - 0.4), at(k * (W + 0.4), 10.2, D - 1.2), 0.13, FINISH.alu, 8).tube(at(k * (W + 4.6), 0, D + 1.6), at(k * (W + 0.4), 10.2, D - 1.2), 0.02, FINISH.darkAlu, 4); }
-      sheet(b, (u, v) => { const t = u * 2 - 1, up = abs(t) ** 2.2; return at(t * (W + 0.4 + 1.8 * v * up), lerp(6.1 + 4.1 * up, 1 + 2.4 * (1 - abs(t)), v ** 1.25), lerp(D - 1.2 + 2 * (1 - up), -D - 1.4, v)); }, 28, 12, cloth);
+      sheet(b, (u, v) => { const t = u * 2 - 1, up = abs(t) ** 2.2; return at(t * (W + 0.4 + 1.8 * v * up), lerp(6.1 + 4.1 * up, 1 + 2.4 * (1 - abs(t)), v ** 1.25), lerp(D - 1.2 + 2 * (1 - up), -D - 1.4, v)); }, 28, 12, canvas([0.2, 0.175, 0.15]), cloth);
     } else if (s.id === 'tent') { // Sharp orange points.
       const cloth = canvas([0.8, 0.24, 0.04]), tips: [number, number, number][] = [[-W - 2.4, 8.4, D + 1.2], [0, 6.2, D + 2.6], [W + 2.4, 9.2, D + 0.6], [W + 1.6, 3.4, -D - 1], [0, 9.4, -D - 0.4], [-W - 1.6, 3.4, -D - 1]], mid: Vec3 = [0, 5.6, 0];
       tips.forEach((p, i) => { const q = tips[(i + 1) % tips.length]; sheet(b, (u, v) => { const e = (k: number) => lerp(p[k], q[k], u) * 1, sag = 4 * u * (1 - u); return at(lerp(mid[0], e(0) * (1 - 0.13 * sag), v), lerp(mid[1], e(1) - 0.9 * sag, v ** 1.5), lerp(mid[2], e(2) * (1 - 0.13 * sag), v)); }, 10, 8, cloth); if (p[1] > 5) b.tube(at(p[0] * 1.04, 0, p[2]), at(...p), 0.11, FINISH.alu, 8); });
@@ -274,7 +342,7 @@ function decor(given: Decor) {
   for (const [r, c] of [[6.2, [0.24, 0.14, 0.1]], [12.4, [0.3, 0.26, 0.21]], [17.6, [0.24, 0.14, 0.1]]] as [number, RGB][]) b.add(new THREE.RingGeometry(r, r + 0.34, 96).rotateX(-PI / 2), { ...STONE, c }, [0, 0.036, 0]);
   for (let z = QUAY.z1 + 0.1; z < JETTY.z1; z += 0.24) b.add(new THREE.BoxGeometry(JETTY.x * 2, 0.07, 0.222), { ...BOARD, c: [0.36 * (0.8 + 0.4 * hash(z, 1)), 0.25, 0.16] }, [0, -0.035, z + 0.1]); for (const s of [-1, 1]) { b.box(0.14, 0.26, JETTY.z1 - QUAY.z1, BEAM, [s * 1.5, -0.2, (QUAY.z1 + JETTY.z1) / 2]); for (let z = QUAY.z1 + 1; z < JETTY.z1 + 1; z += 2.6) b.tube([s * 1.6, -4, z], [s * 1.6, 0.5, z], 0.13, BEAM, 7); }
   for (let x = -8.5; x < 9; x += 3.4) b.add(new THREE.CylinderGeometry(0.16, 0.2, 0.42, 12), FINISH.darkAlu, [x, 0.21, QUAY.z1 - 0.5]).add(new THREE.SphereGeometry(0.22, 12, 8), FINISH.darkAlu, [x, 0.44, QUAY.z1 - 0.5], [0, 0, 0], [1, 0.6, 1]);
-  pier(d); houses(d); lighthouse(d); ship(d); roofs(d);
+  pier(d, given.b); houses(d); lighthouse(d); ship(d); roofs(d);
   // Basin of the fountain, with a hole for each jet.
   for (let i = 0; i < 22; i++) { const a = (i / 22) * TAU, e = ((i + 1) / 22) * TAU - 0.006, tone = 0.88 + 0.24 * hash(i, 77), f: Finish = { c: [0.62 * tone, 0.55 * tone, 0.45 * tone], rough: 16.8, metal: 0 }, ring: [number, number][] = [[4.3, 0.04], [4.3, 0.2], [4.34, 0.24], [4.66, 0.24], [4.71, 0.2], [4.71, 0.04]]; for (let k = 0; k < ring.length - 1; k++) { const g = new THREE.BufferGeometry(), p: number[] = [], ix: number[] = [], N = 5; for (let j = 0; j <= N; j++) for (const [r, y] of [ring[k], ring[k + 1]]) { const t = lerp(a, e, j / N); p.push(sin(t) * r, y, 9 + cos(t) * r); } for (let j = 0; j < N; j++) ix.push(j * 2, j * 2 + 1, j * 2 + 2, j * 2 + 1, j * 2 + 3, j * 2 + 2); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); b.add(g, f).add(g.clone().setIndex(ix.slice().reverse()), f); } }
   for (const j of PLAY.jets) b.add(new THREE.CylinderGeometry(0.2, 0.3, 0.16, 20), FINISH.steel, [j.x, 0.1, j.z]);
@@ -294,11 +362,13 @@ function decor(given: Decor) {
   // Bunting and bulbs over the square, from the carousel out to the houses.
   for (let i = 0; i < 9; i++) { const a = (62 + i * 34) * DEG, p: Vec3 = [CAROUSEL.x, 6.4, CAROUSEL.z], q: Vec3 = [sin(a) * 17.8, 4.4, cos(a) * 17.8]; if (q[0] > 9 && q[2] < 6 && q[2] > -12) continue; b.tube([q[0], 0, q[2]], q, 0.05, BEAM, 6); wire(b, p, q, 16, 0.9); for (let k = 1; k < 26; k++) { const t = k / 26, c: Vec3 = [lerp(p[0], q[0], t), lerp(p[1], q[1], t) - 3.6 * t * (1 - t) - 0.02, lerp(p[2], q[2], t)], hue = ([[0.7, 0.08, 0.1], [0.75, 0.5, 0.05], [0.05, 0.35, 0.45], [0.75, 0.72, 0.66]] as RGB[])[k % 4]; sheet(b, (u, v) => [c[0] + (u - 0.5) * 0.3 * (1 - v) * cos(a + 1.57), c[1] - v * 0.36, c[2] - (u - 0.5) * 0.3 * (1 - v) * sin(a + 1.57)], 1, 1, canvas(hue)); } }
   for (const c of PLAY.cloths) { for (const s of [-1, 1]) for (const t of [-1, 1]) b.tube([c.x + s * c.hx, 0, c.z + t * c.hz], [c.x + s * c.hx, c.y, c.z + t * c.hz], 0.05, FINISH.alu, 6); for (const s of [-1, 1]) b.tube([c.x - c.hx, c.y - 0.02, c.z + s * c.hz], [c.x + c.hx, c.y - 0.02, c.z + s * c.hz], 0.06, paintOf([0.05, 0.3, 0.5]), 6).tube([c.x + s * c.hx, c.y - 0.02, c.z - c.hz], [c.x + s * c.hx, c.y - 0.02, c.z + c.hz], 0.06, paintOf([0.05, 0.3, 0.5]), 6); }
-  for (const l of PLAY.lanterns) if (l.y < 5) { const n = PIER.reduce((a, q) => (hypot(q.x - l.x, q.z - l.z) < hypot(a.x - l.x, a.z - l.z) ? q : a)); if (hypot(n.x - l.x, n.z - l.z) > 4) continue; for (const s of [-1, 1]) b.tube([l.x - n.dz * s * 1.6, n.y, l.z + n.dx * s * 1.6], [l.x - n.dz * s * 1.6, l.y + 0.7, l.z + n.dx * s * 1.6], 0.05, BEAM, 6); b.tube([l.x - n.dz * 1.6, l.y + 0.62, l.z + n.dx * 1.6], [l.x + n.dz * 1.6, l.y + 0.62, l.z - n.dx * 1.6], 0.04, BEAM, 6); }
   for (const [n, p] of PALMS.entries()) {
     const y0 = min(0.1, land(p.x, p.z)), top: Vec3 = [p.x + cos(p.lean) * 1.3, y0 + p.h, p.z + sin(p.lean) * 1.3], at = (t: number): Vec3 => [lerp(p.x, top[0], t * t), lerp(y0 - 0.3, top[1], t), lerp(p.z, top[2], t * t)];
-    // Trunk: a stack of old leaf scars, thick at the foot, shaggy under the crown.
-    const N = Math.round(p.h * 7); for (let i = 0; i < N; i++) { const t = i / N, a = at(t), r = (0.15 + 0.13 * (1 - t) ** 5 + 0.035 * smooth(0.82, 1, t)) * (0.95 + 0.12 * hash(i, n)), tone = 0.75 + 0.5 * hash(i, n + 5); b.add(new THREE.CylinderGeometry(r * 1.13, r * 0.93, (p.h / N) * 1.12, 10, 1, true), { c: [0.2 * tone, 0.155 * tone, 0.115 * tone], rough: 14.92, metal: 0 }, a, [0.1 * (hash(i, n + 1) - 0.5), i, 0.1 * (hash(i, n + 2) - 0.5)]); }
+    // Trunk: one skin with a low ridge for every old leaf, thick at the foot, shaggy under the crown.
+    const N = Math.round(p.h * 7), S = 9, ring: number[] = [], ix0: number[] = [];
+    for (let i = 0; i <= N * 2; i++) { const t = i / (N * 2), a = at(t), k = i >> 1, r = (0.15 + 0.13 * (1 - t) ** 5 + 0.035 * smooth(0.82, 1, t)) * (0.98 + 0.05 * hash(k, n)) * [0.95, 1.065][i % 2]; for (let j = 0; j < S; j++) { const e = (j / S) * TAU, q = r * (1 + 0.03 * sin(e * 3 + k * 1.9)); ring.push(a[0] + cos(e) * q, a[1] + 0.012 * sin(e * 2 + k), a[2] + sin(e) * q); if (i < N * 2) { const o = i * S + j, o2 = i * S + ((j + 1) % S); ix0.push(o, o + S, o2, o2, o + S, o2 + S); } } }
+    const bark = new THREE.BufferGeometry(); bark.setAttribute('position', new THREE.Float32BufferAttribute(ring, 3)); bark.setIndex(ix0); bark.computeVertexNormals();
+    for (let i = 0; i < N; i++) { const g = new THREE.BufferGeometry().setAttribute('position', bark.attributes.position).setAttribute('normal', bark.attributes.normal), tone = 0.55 + 0.65 * hash(i, n + 5); g.setIndex(ix0.slice(i * S * 12, (i + 1) * S * 12)); b.add(g.toNonIndexed(), { c: [0.235 * tone, 0.2 * tone, 0.165 * tone], rough: 14.92, metal: 2 }); }
     for (let i = 0; i < 26; i++) { const a = i * 2.4, k = at(0.9 + 0.1 * hash(i, 3)); b.tube([k[0] + cos(a) * 0.12, k[1] - 0.06, k[2] + sin(a) * 0.12], [k[0] + cos(a) * 0.34, k[1] + 0.2, k[2] + sin(a) * 0.34], 0.035, BEAM, 5); }
     for (let i = 0; i < 7; i++) { const a = i * 2.2; b.add(new THREE.SphereGeometry(0.11, 10, 8), paintOf([0.14, 0.11, 0.04], 0.5), [top[0] + cos(a) * 0.24, top[1] - 0.16 - 0.08 * (i % 2), top[2] + sin(a) * 0.24]); }
     // Crown: young leaves stand, old ones hang and dry.
@@ -333,7 +403,7 @@ export const town: Venue = {
   },
   cameras: { crowd: { pos: [2.4, 1.9, 30], look: [-0.6, 5.4, 0], fov: 66 }, wide: { pos: [-14, 40, 92], look: [2, 0, -4], fov: 58 }, drone: { pos: [22, 74, 112], look: [2, 0, -8], fov: 52 }, stage: { pos: [TOWER.x + 3.2, TOWER.top + 2, TOWER.z + 2.6], look: [12, 1, 4], fov: 66 } },
   mirror: { y: SEA, rect: [-110, -110, 110, 110], wet: 1 }, far: 9000,
-  ground: 'void', sky: 'dusk', room: null, haze: 0.0042, fog: 0.00022, air: 0.2, contact: 0.85, stars: true, grade: [0.3, 0.26, 0.74], nightLight: [0.044, 0.054, 0.085], bounds: [-98, -104, 98, 84], walk: [-98, -104, 98, 84],
+  ground: 'void', sky: 'dusk', room: null, haze: 0.0042, fog: 0.00022, air: 0.2, contact: 0.85, sunHigh: 0.62, stars: true, grade: [0.3, 0.26, 0.74], nightLight: [0.044, 0.054, 0.085], bounds: [-98, -104, 98, 84], walk: [-98, -104, 98, 84],
   solid: SOLID, decor,
   scene: (shared) => townScene(shared, toys, { sea: SEA, land: soil, paint, shore, glow, roof: (x, z) => smooth(3.4, 0.9, nearPier(x, z)), rocks: ROCKS, grass: GRASSES, ponds: [{ x: 0, z: 9, r: 4.35, y: 0.13, jets: PLAY.jets }], box: [-90, -98, 82, 64], cell: 0.8, plants: PLANTS }, { panes: PANES, bulbs: BULBS, stages: STAGES.map((s) => ({ ...s })), tower: TOWER, cabin: CABIN }),
   build() {

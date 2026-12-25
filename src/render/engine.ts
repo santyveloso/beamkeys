@@ -46,7 +46,7 @@ const GRAPHICS = { low: { smoke: 1 / 3, mirror: 1 / 6, samples: 0, shadows: 0, c
 
 const EVENING: Partial<Record<string, number>> = { dusk: 1, late: 2, rose: 3, coast: 4, desert: 5, day: 6, storm: 7 };
 /** Shadow map of the sun: pixels a side, and metres from its middle to its edge. */
-const SUN_SIZE = 2048, SUN_REACH = 62;
+const SUN_LAYER = 3, SUN_SIZE = 2048, SUN_REACH = 62;
 const EVENING_LIGHT: RGB = [0.62, 0.37, 0.3], CITY_LIGHT: RGB = [0.3, 0.2, 0.25], DAY = new THREE.Vector3(0.42, 0.54, 0.74), LOW_SUN = new THREE.Vector3(-0.42, 0.6, 0.68).normalize();
 /** What is left of the sky at night. */
 const LAGOON = new THREE.Vector3(0.1, 0.075, 0.13);
@@ -160,7 +160,7 @@ export class Engine {
       uLights: u(this.field.texture), uGrid: u(this.field.grid), uGridBounds: u(this.field.bounds), uSlabHeight: u(SLAB_HEIGHT),
       uPoint: u(this.pointPos), uPointColor: u(this.pointCol), uPointCount: u(0),
       uScreenPos: u(vec4s(MAX_SCREENS)), uScreenDir: u(vec4s(MAX_SCREENS)), uScreenUv: u(vec4s(MAX_SCREENS)), uScreenCount: u(0), uScreenLevel: u(1),
-      uVisual: u(null), uNoise: u(noise), uTime: u(0), uSkyLight: u(new THREE.Vector3()), uDusk: u(0), uNight: u(0), uSunDir: u(new THREE.Vector3(-0.42, 0.6, 0.68).normalize()), uSunCol: u(new THREE.Vector3()), uGround: u(new THREE.Vector3()), uDayMix: u(0), uDawn: u(0), uStars: u(0), uSunMap: u(this.sunMap.depthTexture), uSunEdge: u(this.sunEdge.depthTexture), uSunMatrix: u(new THREE.Matrix4()), uBeat: u(0), uEnergy: u(0), uAmbient: u(new THREE.Vector3()), uStageBox: u(new THREE.Vector4(0, 0, 30, 0)),
+      uVisual: u(null), uNoise: u(noise), uTime: u(0), uSkyLight: u(new THREE.Vector3()), uDusk: u(0), uNight: u(0), uSunDir: u(new THREE.Vector3(-0.42, 0.6, 0.68).normalize()), uSunCol: u(new THREE.Vector3()), uGround: u(new THREE.Vector3()), uSunBias: u(new THREE.Vector2(0.09, 0.0007)), uDayMix: u(0), uDawn: u(0), uStars: u(0), uSunMap: u(this.sunMap.depthTexture), uSunEdge: u(this.sunEdge.depthTexture), uSunMatrix: u(new THREE.Matrix4()), uBeat: u(0), uEnergy: u(0), uAmbient: u(new THREE.Vector3()), uStageBox: u(new THREE.Vector4(0, 0, 30, 0)),
       uGlowA: u(new THREE.Vector3()), uGlowB: u(new THREE.Vector3()), uGlowSky: u(new THREE.Vector3(1, 0.86, 0.76)), uWall: u(null), uWallMatrix: u(new THREE.Matrix4()), uPlain: u(0), uClipY: u(-100), uReflection: u(null), uReflectMatrix: u(new THREE.Matrix4()), uWet: u(1), uShadow: u(this.shadow.depthTexture), uShadowMatrix: u([0, 1, 2, 3].map(() => new THREE.Matrix4())),
       uBounceTex: u(this.bounce.texture), uBounceMin: u(this.bounce.min), uBounceSize: u(this.bounce.size), uBounce: u(0), uBounceFade: u(0),
       uRelief: u(relief.array), uMacroTex: u(relief.macro),
@@ -267,6 +267,7 @@ export class Engine {
       }
     }
     this.sky.visible = !v.room;
+    (this.shared.uSunBias.value as THREE.Vector2).set(v.contact ? 0.045 : 0.09, v.contact ? 0.00025 : 0.0007);
     this.shared.uStars.value = v.stars ? 1 : 0; (this.post.final.uniforms.uGrade.value as THREE.Vector3).set(...(v.grade ?? [1, 0, 1]));
     this.shared.uDusk.value = EVENING[v.sky ?? 'night'] ?? (id === 'street' ? 2 : id === 'shards' ? 3 : 1);
     this.crowd.all = !!v.mirrorWall;
@@ -330,6 +331,7 @@ export class Engine {
     }
     this.daylight(f.dt);
     this.world.scene?.update({ eye: this.rig.camera, dt: f.dt, time: f.time, beat: f.beat, energy: mixer.energy, level: mixer.gate * f.intensity * (1 - 0.3 * (s.uNight.value as number)), voices: f.voices, ambience: f.ambience, own: f.ambience === HOUSE[this.venue.id] });
+    const movers = this.world.scene?.movers; if (movers && (s.uSunCol.value as THREE.Vector3).x > 0.01 && (this.sunFresh || this.shadeTurn++ % 2 === 0)) this.renderMovers(movers);
     this.lastBeat = f.beat;
     this.onPose?.();
     const gate = mixer.gate, fire = (kind: string, i: number) => {
@@ -628,18 +630,29 @@ export class Engine {
         if (p) {
           if (p.morning) light.multiply(this._v0.set(0.88, 0.95, 1.2));
           light.lerp(DAY, p.day).lerp(own === 'desert' ? this._v0.set(...l) : v.nightLight ? this._v0.set(...v.nightLight) : NIGHT, n);
-          s.uDayMix.value = day.value = p.day; s.uDawn.value = p.morning ? 1 : 0; sun.set(...p.light); dir.set(...p.sun);
+          s.uDayMix.value = day.value = p.day; s.uDawn.value = p.morning ? 1 : 0; sun.set(...p.light); dir.set(...p.sun); if (v.sunHigh) { dir.y *= v.sunHigh; dir.normalize(); light.multiplyScalar(1 - 0.2 * p.day); }
         } else if (own === 'coast') light.lerp(NIGHT, n); else if (own === 'night') light.set(0, 0, 0);
       }
     }
     // Pale ground in the sun lights whatever hangs over it from below.
     if (v.contact) (s.uGround.value as THREE.Vector3).copy(sun).multiplyScalar(Math.max(dir.y, 0)).multiply(this._v0.set(0.25, 0.225, 0.185)); else (s.uGround.value as THREE.Vector3).set(0, 0, 0);
     if (this.crowd.shadeMesh) this.crowd.shadeMesh.visible = sun.x > 0.05;
-    if (sun.x > 0.01) this.renderSun(dir);
+    this.sunFresh = sun.x > 0.01 && this.renderSun(dir);
   }
-  /** Nothing in the way of the sun moves but the sun itself, so its shadows are only drawn again when it has. */
-  private renderSun(dir: THREE.Vector3) {
-    if (this.sunDrawn.distanceToSquared(dir) < 0.00004) return;
+  private shadeTurn = 0;
+  private sunFresh = false;
+  /** What moves is drawn over a fresh copy of the shadows that stand still. Only the sharp map gets it; the soft edges are looked for in the other. */
+  private renderMovers(movers: THREE.Mesh[]) {
+    const r = this.renderer, solids = this.world.solids, cam = this.sunCam, clear = r.autoClear;
+    for (const o of movers) o.layers.enable(SUN_LAYER);
+    if (!this.sunFresh) this.post.draw(this.sunCopy, this.sunEdge);
+    r.setRenderTarget(this.sunEdge); r.autoClear = false; cam.layers.set(SUN_LAYER); solids.overrideMaterial = this.shadowMat;
+    r.render(solids, cam);
+    solids.overrideMaterial = null; cam.layers.set(0); r.autoClear = clear;
+  }
+  /** These do not move, so they are only drawn again when the sun has. True when they were. */
+  private renderSun(dir: THREE.Vector3): boolean {
+    if (this.sunDrawn.distanceToSquared(dir) < 0.00004) return false;
     this.sunDrawn.copy(dir);
     const r = this.renderer, w = this.world, cam = this.sunCam, bare = this.venue.sky === 'day' || this.venue.sky === 'coast', solids = w.solids, hidden = [...solids.children.filter((c) => c !== w.casters && c !== w.root), ...(w.scene ? [w.scene.root] : [])].filter((c) => c.visible), z = this.venue.rig.cz + 18;
     r.setRenderTarget(this.sunMap); r.clear(true, true, false);
@@ -651,6 +664,7 @@ export class Engine {
       solids.overrideMaterial = null; hidden.forEach((c) => (c.visible = true));
     }
     this.post.draw(this.sunCopy, this.sunEdge);
+    return true;
   }
 
   private renderShadows(mixer: Mixer) {

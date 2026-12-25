@@ -59,11 +59,11 @@ uniform float uPlain;
 uniform vec3 uSunDir;
 #endif
 uniform vec3 uSunCol, uGround;
-uniform sampler2D uSunMap; uniform highp sampler2DShadow uSunEdge; uniform mat4 uSunMatrix;
+uniform vec2 uSunBias; uniform sampler2D uSunMap; uniform highp sampler2DShadow uSunEdge; uniform mat4 uSunMatrix;
 /** Sun that is not stopped by the stage. Sharp where a thing touches the ground, softer the further its shadow falls. Beyond the map everything is in the open. */
 float sunAt(vec3 P, vec3 N) {
-  vec3 c = (uSunMatrix * vec4(P + N * 0.09, 1.0)).xyz * 0.5 + 0.5; if (min(c.x, c.y) < 0.004 || max(c.x, c.y) > 0.996 || c.z > 1.0) return 1.0;
-  c.z -= 0.0007;
+  vec3 c = (uSunMatrix * vec4(P + N * uSunBias.x, 1.0)).xyz * 0.5 + 0.5; if (min(c.x, c.y) < 0.004 || max(c.x, c.y) > 0.996 || c.z > 1.0) return 1.0;
+  c.z -= uSunBias.y;
   // What stands in the way, looked for over the widest edge there can be, and how far off it is.
   float n = 0.0, z = 0.0, d;
   for (int k = 0; k < 6; k++) { float a = float(k) * 2.4; d = texture2D(uSunMap, c.xy + vec2(cos(a), sin(a)) * sqrt((float(k) + 0.3) / 6.0) * 0.0034).r; if (d < c.z) { n += 1.0; z += d; } }
@@ -274,20 +274,52 @@ void main() {
         albedo *= 1.0 - 0.34 * smoothstep(0.52, 0.72, run) * (top ? 0.0 : 1.0); albedo = mix(albedo, albedo * vec3(0.5, 0.5, 0.42), low * 0.75);
         mediump float peel = m2 * 0.72 + m * 0.28 + 0.16 * (fine - 0.5) + 0.07 * low, off = smoothstep(0.655, 0.67, peel); albedo = mix(albedo, vec3(0.3, 0.255, 0.2) * (0.6 + 0.8 * fine), off * near * (top ? 0.0 : 1.0)); crease = 1.0 - 0.3 * smoothstep(0.63, 0.66, peel) * (1.0 - off) * near;
       } else if (vSurface.x > 15.0) {
-        // Thin cloth: threads, soft creases, and whatever lights one side glows on the other.
+        // Thin cloth, below 15.6 as thin as a sail: threads, soft creases, and whatever lights one side glows on the other.
         T = top ? T : normalize(vec3(N.z, 0.0, -N.x)); p = top ? vW.xz : vec2(dot(vW, T), vW.y); mediump vec4 wv = texture(uRelief, vec3(p * 6.0, 9.0)); mediump float fold = texture(uNoise, vec3(p * vec2(0.5, 0.16), 0.3)).r, soil = texture(uNoise, vec3(p * 0.3, 0.7)).r;
-        N = normalize(N - T * ((wv.r - 0.5) * 0.7 * (1.0 - smoothstep(2.0, 7.0, dist)) + (fold - 0.5) * 0.9 * near) - B * (wv.g - 0.5) * 0.7 * (1.0 - smoothstep(2.0, 7.0, dist))); albedo *= 0.82 + 0.3 * soil; thin = 0.62;
+        N = normalize(N - T * ((wv.r - 0.5) * 0.7 * (1.0 - smoothstep(2.0, 7.0, dist)) + (fold - 0.5) * 0.9 * near) - B * (wv.g - 0.5) * 0.7 * (1.0 - smoothstep(2.0, 7.0, dist))); albedo *= 0.82 + 0.3 * soil; thin = vSurface.x < 15.6 ? 0.62 : 0.17;
       } else {
         // Sea-worn wood. The grain runs along the piece: The metal channel holds its direction, half turns from +x, or 2 when it stands up.
         T = vSurface.y > 1.5 ? vec3(0, 1, 0) : vec3(cos(vSurface.y * 3.14159), 0.0, sin(vSurface.y * 3.14159)); mediump float end = smoothstep(0.75, 0.95, abs(dot(N, T))); B = normalize(cross(N, T) + 1e-4);
-        float own = fract(vAlbedo.r * 91.7) * 7.0, along = dot(vW, T), across = vSurface.y > 1.5 ? vW.x * 0.8 + vW.z * 0.6 : dot(vW.xz, vec2(-T.z, T.x)) + vW.y * 0.9, knot = 0.0; mediump float fine = 1.0 - smoothstep(3.0, 14.0, dist), close = 1.0 - smoothstep(1.5, 6.0, dist);
+        float px = max(length(fwidth(vW)), 0.00001), along = dot(vW, T), across = vSurface.y > 1.5 ? vW.x * 0.8 + vW.z * 0.6 : dot(vW.xz, vec2(-T.z, T.x)) + vW.y * 0.9;
+        float own = fract(vAlbedo.r * 91.7) * 7.0, knot = 0.0, fine = 1.0 - smoothstep(0.004, 0.024, px), close = 1.0 - smoothstep(0.0008, 0.004, px);
+        bool deck = vSurface.x < 14.55;
+        if (deck) { rough = 0.81; albedo = mix(albedo, vec3(0.34, 0.27, 0.21), smoothstep(0.045, 0.2, px)); }
         // Knots push the grain aside.
-        if (fine > 0.0) { vec2 k = vec2(along * 0.8 + own, across * 3.6 + own * 3.0), id = floor(k); float h0 = fract(sin(dot(id, vec2(127.1, 311.7))) * 43758.5453); vec2 f = fract(k) - 0.5 - 0.22 * vec2(sin(h0 * 40.0), cos(fract(h0 * 57.3) * 40.0)); f.x *= 3.6; float r = length(f); if (fract(h0 * 131.7) > 0.7) { knot = smoothstep(0.17, 0.1, r) * fine; across += sign(f.y) * 0.035 * exp(-r * r * 20.0) * (1.0 - knot); } }
-        vec3 g1 = vec3(along * 0.2 + own, across * 3.4 + own, own), g2 = vec3(along * 0.34 + own, across * 13.0, own * 1.7);
-        mediump float a1 = texture(uNoise, g1).r, a2n = texture(uNoise, g2).g, a3 = fine > 0.0 ? textureLod(uNoise, vec3(along * 0.8, across * 31.0, own), 0.0).r : 0.5, a4 = fine > 0.0 ? textureLod(uNoise, vec3(along * 0.11 + own, across * 6.0, own * 2.3), 0.0).r : 0.0, fibre = close > 0.0 ? (textureLod(uNoise, vec3(along * 2.1 + own, across * 74.0, own), 0.0).g - 0.5) * close : 0.0, grain = mix(0.5, a1 * 0.4 + a2n * 0.3 + a3 * 0.3, 0.4 + 0.6 * fine) + fibre * 0.55, worn = texture(uNoise, vW * 0.21).r;
-        float px = length(fwidth(vW)), gap = abs(a4 - 0.5) * px / max(fwidth(a4), 0.0006); mediump float split = smoothstep(0.004, 0.0015, gap) * min(1.0, 0.004 / px) * smoothstep(0.5, 0.62, a1) * fine * (1.0 - end), silver = smoothstep(0.38, 0.66, worn * 0.6 + a1 * 0.4) * step(0.12, vAlbedo.r);
-        albedo = mix(albedo, vec3(dot(albedo, vec3(0.35, 0.45, 0.2))) * vec3(1.16, 1.08, 0.98), silver * 0.65) * (0.3 + 1.4 * grain) * (1.0 - 0.6 * split) * (1.0 - 0.55 * knot); albedo = mix(albedo, albedo * 0.6, end);
-        N = normalize(N + B * ((a3 - 0.5) * 0.7 + (a2n - 0.5) * 0.5 + fibre * 1.3) * fine); crease = 1.0 - 0.45 * split; rough = clamp(rough + 0.1 * silver, 0.3, 0.97);
+        if (fine > 0.0) { vec2 k = vec2(along * 0.8 + own, across * 3.6 + own * 3.0), id = floor(k); float h0 = fract(sin(dot(id, vec2(127.1, 311.7))) * 43758.5453); vec2 f = fract(k) - 0.5 - 0.22 * vec2(sin(h0 * 40.0), cos(fract(h0 * 57.3) * 40.0)); f.x *= 3.6; float r = length(f); if (fract(h0 * 131.7) > 0.7) { knot = (1.0 - smoothstep(0.1, 0.17, r)) * fine; across += sign(f.y) * 0.035 * exp(-r * r * 20.0) * (1.0 - knot); } }
+        float wash = texture(uNoise, vW * 0.21).r, band = texture(uNoise, vec3(along * 0.24, across * 2.3, own)).r - 0.5;
+        across += 0.023 * band + 0.012 * (wash - 0.5);
+        float rings = 0.0, fibre = 0.0, split = 0.0;
+        if (fine > 0.0) {
+          vec3 uv = vec3(along * 0.43 + own, across * 5.7, own * 1.7);
+          vec2 g = textureLod(uNoise, uv, 0.0).rg - 0.5;
+          rings = (g.x + g.y * 0.52) * fine;
+          if (close > 0.0) fibre = (textureLod(uNoise, vec3(along * 1.4, across * 16.0, own), 0.0).g - 0.5) * close;
+          // Short tapered checks follow the fibres.
+          vec2 cell = vec2(along * 1.45 + own, across * 12.0 + own);
+          float seed = fract(dot(floor(cell), vec2(0.38197, 0.72361)) + own);
+          vec2 d = fract(cell) - 0.5;
+          float width = max(0.0, 0.0042 * (1.0 - abs(d.x) * 2.2)) * smoothstep(0.48, 0.87, seed);
+          float gap = abs(d.y - 0.5 * (seed - 0.5) + 0.14 * g.x) / 12.0;
+          split = (1.0 - smoothstep(width, width + px, gap)) * min(1.0, width * 2.0 / px) * fine * (1.0 - end);
+        }
+        float silver = smoothstep(0.34, 0.68, wash + band * 0.52) * step(0.12, vAlbedo.r);
+        float grain = band * (1.0 - smoothstep(0.018, 0.08, px)) + 1.25 * rings + 1.5 * fibre;
+        albedo = mix(albedo, vec3(dot(albedo, vec3(0.35, 0.45, 0.2))) * vec3(1.15, 1.08, 1.01), silver * 0.72) * clamp(1.0 + grain, 0.38, 1.65) * (1.0 - 0.8 * split) * (1.0 - 0.55 * knot) * (1.0 - 0.4 * end);
+        N = normalize(N + B * (0.9 * rings + 1.6 * fibre)); crease = 1.0 - 0.45 * split; rough = clamp(rough + 0.1 * silver, 0.3, 0.97);
+        if (deck && top) {
+          // Signed board width in z, centre along the grain in x.
+          float u = abs(vSurface.z) * 0.11, seam = 1.0 - smoothstep(0.099 - px * 0.5, 0.105 + px * 0.5, u);
+          albedo *= mix(1.0, 0.1 + 0.9 * seam, 1.0 - smoothstep(0.009, 0.055, px));
+          if (fine > 0.0 && u < 0.09) {
+            float v = along - (vSurface.x - 14.3) * 512.0;
+            vec2 nail = vec2(abs(v) - 1.44 - 0.003 * own, u - 0.053);
+            float r = length(nail), head = (1.0 - smoothstep(0.006, 0.009 + px, r)) * fine;
+            float rim = (1.0 - smoothstep(0.009, 0.013 + px, r)) * fine;
+            albedo = mix(albedo * (1.0 - 0.62 * rim), vec3(0.23, 0.19, 0.15), head);
+            N = normalize(N + (T * nail.x * sign(v) + B * nail.y * sign(vSurface.z)) * (62.0 * head));
+            metal = 0.68 * head; rough = mix(rough, 0.43, head);
+          }
+        }
       }
     } else if (vSurface.x > 13.0) {
       // Cut ashlar stone blocks with recessed joints & chiseled grain (The Well).

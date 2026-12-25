@@ -110,7 +110,7 @@ export function isles(shared: Uniforms, w: Isles) {
           // Sand: fine grain, low ridges left by the wind, and the dents of many feet.
           vec2 p = vW.xz; float r1 = texture(uNoise, vec3(p * 0.09, 0.4)).r, a = (p.x * 0.55 + p.y * 0.83 + (r1 - 0.5) * 5.0) * 9.0, ridge = cos(a) * smoothstep(0.42, 0.6, texture(uNoise, vec3(p * 0.05, 0.7)).r);
           vec2 cell = p * 1.9, id = floor(cell), f = fract(cell) - 0.5 - 0.3 * vec2(sin(skyHash(id) * 40.0), cos(skyHash(id + 7.0) * 40.0)); float dent = smoothstep(0.34, 0.08, length(f * vec2(1.0, 1.5))) * step(0.4, skyHash(id + 3.0)); vec2 g = vec2(texture(uNoise, vec3(p * 5.3, 0.1)).r, texture(uNoise, vec3(p * 5.3, 0.6)).r) - 0.5; vec3 Ng = Ns, G = close > 0.01 ? scan(0, vW, Ng, 1.7, 0.8) : vec3(1.0); Ns = normalize(mix(Ns, Ng, close)); float gl = mix(1.0, clamp(dot(G, vec3(0.333)), 0.4, 1.6), 0.4 * close); vec2 g2 = vec2(texture(uNoise, vec3(p * 0.6, 0.3)).r, texture(uNoise, vec3(p * 0.6, 0.8)).r) - 0.5;
-          Ns = normalize(N + close * vec3(vec2(0.55, 0.83) * ridge * 0.13 + f * dent * 1.5 + g * 0.9 + g2 * 1.1, 0.0).xzy); C = vec3((0.86 + 0.45 * g.x * close + 0.4 * g2.x + 0.25 * r1 - 0.1 * dent * close) * gl);
+          Ns = normalize(N + close * vec3(vec2(0.55, 0.83) * ridge * 0.07 + f * dent * 1.5 + g * 0.9 + g2 * 1.1, 0.0).xzy); C = vec3((0.86 + 0.45 * g.x * close + 0.4 * g2.x + 0.25 * r1 - 0.1 * dent * close) * gl);
         }
         N = normalize(mix(Nr, Ns, soft)); float lum = dot(mix(K, C, soft), vec3(0.3, 0.55, 0.15)), pit = mix(smoothstep(0.1, 0.75, lum), 1.0, soft);
         // A dark wet band, and weed, where the sea reaches.
@@ -119,7 +119,7 @@ export function isles(shared: Uniforms, w: Isles) {
         diff += ambientAt(vW) * (0.8 + 0.3 * N.y) + uGround * (0.4 - 0.4 * N.y) + sunLight() * max(dot(N, SUN), 0.0) * sunny(vW + N * 0.12) + vec3(1.0, 0.56, 0.24) * uWarm * vG * (0.55 + 0.45 * N.y);
         diff *= mix(0.45, 1.0, pit); vec3 o = c * diff * 0.3183 + spec * wet * 0.2;
         // Wet sand and stone mirror the sky.
-        if (wet > 0.03) { vec3 Nw = normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.5 * soft)); float fr = 0.02 + 0.98 * pow(1.0 - max(dot(Nw, V), 0.0), 5.0); o += (skyAt(reflect(-V, Nw)) * fr + sunLight() * glitter(Nw, V, SUN, 0.03) * 0.4) * wet * mix(0.35, 0.8, soft); }
+        if (wet > 0.03) { vec3 Nw = normalize(mix(N, vec3(0.0, 1.0, 0.0), 0.5 * soft)); float fr = 0.02 + 0.98 * pow(1.0 - max(dot(Nw, V), 0.0), 5.0); o += (skyAt(reflect(-V, Nw)) * fr + sunLight() * glitter(Nw, V, SUN, 0.03) * 0.4) * wet * mix(0.35, 0.3, soft); }
         gl_FragColor = vec4(o, 1.0);
       }` }), 6);
 
@@ -147,15 +147,17 @@ export function isles(shared: Uniforms, w: Isles) {
         for (int i = 0; i < 3; i++) { vec4 k = uWake[i]; if (k.w < 0.4) continue; vec2 q = vW.xz - k.xy; float s = sin(k.z), c = cos(k.z), back = q.x * s + q.y * c, side = abs(q.x * c - q.y * s), age = back / (k.w * 1.6);
           if (back > -2.6 && age < 5.0) { float open = 0.7 + max(back, 0.0) * 0.3, fade = exp(-max(age, 0.0) * 1.1) * min(1.0, k.w / 5.0); foam += fade * (smoothstep(0.55 + 0.05 * back, 0.0, abs(side - open)) * 0.9 + smoothstep(0.9, 0.1, side) * smoothstep(0.5, 2.5, back) * 0.8); w.slope += vec2(c, -s) * sin((side - open) * 5.0) * fade * 0.14 * smoothstep(2.0, 0.0, abs(side - open)); } }
         for (int i = 0; i < 6; i++) { vec4 k = uSplash[i]; if (k.z < 0.0) continue; vec2 q = vW.xz - k.xy; float r = length(q) + 1e-3, front = k.w * sqrt(k.z) * 1.3, on = (1.0 - k.z) * smoothstep(0.9, 0.0, abs(r - front)); foam += on * 0.9 + (1.0 - k.z) * (1.0 - k.z) * smoothstep(k.w * 0.6, 0.0, r); w.slope += q / r * sin((r - front) * 7.0) * on * 0.5; }
+        // Close by, the small ripples that make water look sharp.
+        float crisp = 1.0 - smoothstep(12.0, 55.0, dist); if (crisp > 0.0) { vec2 a = texture(uNoise, vec3(vW.xz * 0.55 + uTime * vec2(0.05, 0.03), uTime * 0.07)).rg, b = texture(uNoise, vec3(vW.zx * 1.35 - uTime * vec2(0.04, 0.07), uTime * 0.11 + 0.5)).rg; w.slope += ((a - 0.5) * 0.5 + (b - 0.5) * 0.4 * smoothstep(0.35, 0.08, foot)) * crisp * smoothstep(0.1, 2.2, d); }
         vec3 N = normalize(vec3(-w.slope.x, 1.0, -w.slope.y)), diff, spec; float nv = max(dot(N, V), 0.02), wide = sqrt(w.rough); vec3 R = reflect(-V, N); R.y = abs(R.y) + wide; R = normalize(R);
         // Lamps drown in the midday sun, and far away their pools on the water are too small to see.
         float lamps = smoothstep(130.0, 95.0, dist) * smoothstep(3.0, 2.0, sun.x); diff = spec = vec3(0.0); if (lamps > 0.0) { rig(vW, N, V, 90.0, diff, spec); diff *= lamps; spec *= lamps; } diff += vec3(1.0, 0.56, 0.24) * uWarm * vL.z * 0.8; float fr = 0.02 + 0.98 * pow(1.0 - nv, 5.0) / (1.0 + 9.0 * wide);
         // Pale sand with dark meadows of weed, seen through water that takes the red first.
-        vec2 at = vW.xz - V.xz / max(V.y, 0.3) * d * 0.5; float weed = 0.0, stones = 0.0, fineBed = 0.5, plain = smoothstep(5.0, 7.4, d);
+        vec2 at = vW.xz - V.xz / max(V.y, 0.3) * d * 0.5 + w.slope * min(d, 2.5) * 0.22 * crisp; float weed = 0.0, stones = 0.0, fineBed = 0.5, plain = smoothstep(5.0, 7.4, d);
         if (plain < 1.0) weed = smoothstep(0.5, 0.62, flat3(at, 0.045) * 0.65 + flat3(at, 0.19) * 0.35) * smoothstep(0.7, 2.0, d) * (1.0 - plain);
         if (plain < 1.0) stones = smoothstep(0.5, 0.6, flat3(at, 0.11) * 0.55 + flat3(at, 0.42) * 0.45) * (1.0 - plain); if (dist < 60.0) fineBed = mix(flat3(at, 0.7) * 0.6 + flat3(at + w.slope * 0.8, 2.3) * 0.4, 0.5, max(plain, smoothstep(45.0, 60.0, dist)));
-        vec3 bed = mix(vec3(0.6, 0.53, 0.39), vec3(0.055, 0.075, 0.035), weed * 0.9); bed = mix(bed, vec3(0.2, 0.175, 0.12), stones * 0.8) * (0.15 + 1.7 * fineBed);
-        float net = smoothstep(0.05, 0.4, d) * exp(-d * 0.3) / (1.0 + dist * dist * 0.0012); net = net > 0.05 ? (net - 0.05) * caustic(at * 0.27 + (vec2(flat3(at, 0.05), flat3(at + 31.0, 0.05)) - 0.5) * 2.2, uTime * 0.6) : 0.0;
+        vec3 bed = mix(vec3(0.6, 0.53, 0.39), vec3(0.055, 0.075, 0.035), weed * 0.9); bed = mix(bed, vec3(0.2, 0.175, 0.12), stones * 0.8) * mix(0.15 + 1.7 * fineBed, 0.45 + 1.5 * smoothstep(0.36, 0.64, fineBed), 0.8 * crisp);
+        float net = smoothstep(0.05, 0.4, d) * exp(-d * mix(0.3, 0.17, crisp)) / (1.0 + dist * dist * mix(0.0012, 0.0005, crisp)); net = net > 0.05 ? (net - 0.05) * caustic(at * 0.27 + (vec2(flat3(at, 0.05), flat3(at + 31.0, 0.05)) - 0.5) * 2.2, uTime * 0.6) : 0.0;
         float onTop = sunny1(vW), below = d > 6.5 ? onTop : dist < 45.0 ? sunny(vec3(at.x, vW.y - d * 0.75, at.y)) : sunny1(vec3(at.x, vW.y - d * 0.75, at.y));
         vec3 whole = sun * max(S.y, 0.0) * 0.3183, direct = whole * mix(1.0, below, 0.85), lightIn = uSkyLight * 0.5 + direct + diff * 0.2, onBed = uSkyLight * 0.45 + direct * (0.7 + 1.6 * net) + diff * (0.3 + net); lightIn *= 1.0 - 0.6 * vL.w; onBed *= 1.0 - 0.7 * vL.w;
         vec3 body = poolColour(d, bed, mix(vec3(0.007, 0.055, 0.064), vec3(0.004, 0.028, 0.062), smoothstep(2.0, 6.5, d)) * mix(vec3(1.0), mix(vec3(0.7, 0.72, 0.85), vec3(1.3, 1.3, 1.45), bank * 0.6 + gust * 0.4), open), vec3(0.42, 0.105, 0.1), max(V.y, 0.08), lightIn, onBed);
