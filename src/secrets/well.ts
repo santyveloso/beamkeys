@@ -30,7 +30,7 @@ export function make(h: Here): Secret & { phrase(): Note[]; state(): string } {
     phrase: () => phrase, state: () => state,
     key(code, down) {
       if (h.dark <= 0 || code === 'Backspace' || code.startsWith('Digit')) return;
-      if (down) { const note = { t: h.time, long: 9, down: false, who: 0 }; sent.push(note); open.push({ t: h.time, code, note }); pluck(h.sound, 196, 0.16, 2.6, 'sine'); }
+      if (down) { const note = { t: h.time, long: 9, down: false, who: 0 }; sent.push(note); open.push({ t: h.time, code, note }); pluck(h.sound, 196, 0.09, 2.6, 'sine'); }
       else { const i = open.findIndex((q) => q.code === code); if (i >= 0) { open[i].note.long = clamp(h.time - open[i].t, 0.12, 1.6); open.splice(i, 1); } }
     },
     play() {
@@ -44,7 +44,7 @@ export function make(h: Here): Secret & { phrase(): Note[]; state(): string } {
         from = h.time;
       } else if (state === 'yours' && !mine.length && h.time - from > 14) { say(phrase); from = h.time; }
       else if (state === 'end' && h.time > at + 30) quiet();
-      for (const s of sent) if (s.down && h.time - s.t >= 0 && h.time - s.t < h.dt) pluck(h.sound, NOTES[s.who], 0.12, 3, 'sine', Math.sin(s.who * 2.1) * 0.5);
+      for (const s of sent) if (s.down && h.time - s.t >= 0 && h.time - s.t < h.dt) pluck(h.sound, NOTES[s.who], 0.065, 3, 'sine', Math.sin(s.who * 2.1) * 0.5);
       sent = sent.filter((s) => h.time - s.t < CLIMB + Math.min(s.long, 9) + 0.4);
     },
     pose() {

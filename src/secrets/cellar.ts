@@ -32,7 +32,7 @@ export function make(h: Here): Secret {
       if (back <= 0) { if (built) for (const o of [built.tunnel, built.arches.mesh, built.frame]) o.visible = false; if (end.position.z) { end.position.z = 0; end.updateMatrix(); end.updateMatrixWorld(true); } open(false); drone.set(0, 40); return; }
       const c = built ?? build(); for (const o of [c.tunnel, c.arches.mesh, c.frame]) o.visible = true;
       end.position.z = -back; end.updateMatrix(); end.updateMatrixWorld(true);
-      open(back > 1.2 || inside); drone.set(want > back + 0.05 || (want < back && !inside) ? 0.2 : 0.02, 34, 190);
+      open(back > 1.2 || inside); drone.set(want > back + 0.05 || (want < back && !inside) ? 0.2 : 0.02, 34, 380);
       const cols = tones(h.show.ambience), beat = h.show.clock.beat;
       for (let k = 0; k < MANY; k++) {
         const z = 1.5 + k * STEP, lit = smoothstep(z - 0.1, z + 1.4, back), x = beat * 0.5 - (k + 1) * 0.16, run = Math.exp(-(x - Math.floor(x)) * 3.4), l = lit * (0.16 + 2.9 * run) * h.show.mixer.gate, col = cols[k % cols.length];

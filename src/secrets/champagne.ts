@@ -46,7 +46,7 @@ export function make(h: Here): Secret {
   const ripple = (v: number, s: number, c: number[]) => { Object.assign(ring[nr], { v, t: 0, s }); ring[nr].c.set(c[0], c[1], c[2]); nr = (nr + 1) % ring.length; };
   const blow = (code: string, voice: number) => {
     const base = ventOf(code), v = (base + voice * 4) % VENTS.length, w = VENTS[v], c = tone(base + voice), p = (12.6 - 1.7 * voice) * (0.72 + 0.28 * w.k); burst[nb].set(w.x, w.y - 0.05, w.z, h.time); power[nb] = p; tint[nb].set(c[0] * 0.8 + 0.12, c[1] * 0.8 + 0.12, c[2] * 0.8 + 0.12); nb = (nb + 1) % SLOTS; ripple(v, 1, c);
-    pluck(h.sound, 98 * 2 ** ((SCALE[base % 10] + [0, 12, 7][voice]) / 12), 0.2 - 0.045 * voice, 3.4, 'sine', w.x / 26);
+    pluck(h.sound, 98 * 2 ** ((SCALE[base % 10] + [0, 12, 7][voice]) / 12), 0.13 - 0.03 * voice, 3.4, 'sine', w.x / 26);
   };
   return {
     key(code, down) {

@@ -107,7 +107,7 @@ export class Drone {
     const l = this.live, t = l.ctx.currentTime;
     l.g.gain.setTargetAtTime(gain / this.chord.length, t, 0.15); l.f.frequency.setTargetAtTime(bright, t, 0.15); l.o.forEach((o, i) => o.frequency.setTargetAtTime(freq * this.chord[i], t, 0.1));
   }
-  stop() { const l = this.live; if (!l) return; this.live = null; const t = l.ctx.currentTime; l.g.gain.setTargetAtTime(0, t, 0.2); l.o.forEach((o) => { o.stop(t + 1); }); }
+  stop() { const l = this.live; if (!l) return; this.live = null; const t = l.ctx.currentTime; l.g.gain.setTargetAtTime(0, t, 0.2); l.o.forEach((o) => { o.stop(t + 2); }); }
 }
 
 let hiss: AudioBuffer | null = null;
@@ -123,7 +123,7 @@ export class Air {
     }
     const l = this.live, t = l.ctx.currentTime; l.g.gain.setTargetAtTime(gain, t, 0.12); l.f.frequency.setTargetAtTime(freq, t, 0.12);
   }
-  stop() { const l = this.live; if (!l) return; this.live = null; const t = l.ctx.currentTime; l.g.gain.setTargetAtTime(0, t, 0.2); l.s.stop(t + 1); }
+  stop() { const l = this.live; if (!l) return; this.live = null; const t = l.ctx.currentTime; l.g.gain.setTargetAtTime(0, t, 0.2); l.s.stop(t + 2); }
 }
 
 interface Disc { length: number; events: TakeEvent[] }

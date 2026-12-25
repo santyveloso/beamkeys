@@ -22,7 +22,7 @@ export function spiral(p: readonly (readonly number[])[]): [number, number] | nu
 const IN = new THREE.CatmullRomCurve3([V(2, 27, 12), V(1, 20, 11), V(-7, 14.5, 8), V(-12, 10, 16), V(-3, 7.6, 25), V(9, 7, 19), V(11, 7.4, 7), V(2, 8, 4), V(-7, 7, 12), V(0, 5.4, 25), V(12, 3.4, 31), V(19, 2.4, 39), V(26, 2.2, 50)]);
 
 export function make(h: Here): Secret {
-  const { engine } = h.show, w = h.walker, steps = h.memory.get<Step[]>('steps', []).slice(-MANY), drone = new Drone(h.sound, [1, 1.5, 2.01], 'sine');
+  const { engine } = h.show, w = h.walker, steps = h.memory.get<Step[]>('steps', []).slice(-MANY), drone = new Drone(h.sound, [1, 2.01, 3, 4.02, 6.01], 'sine');
   const sole = new THREE.PlaneGeometry(0.34, 0.44).rotateX(-Math.PI / 2), prints = new THREE.InstancedMesh(sole, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { uAmbient: engine.shared.uAmbient },
     vertexShader: 'varying vec2 vP; void main() { vP = position.xz / vec2(0.17, 0.22); gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }',
     fragmentShader: 'varying vec2 vP; void main() { vec2 p = vP; float a = length((p - vec2(0.05, -0.38)) / vec2(0.42, 0.5)), b = length((p - vec2(-0.03, 0.55)) / vec2(0.32, 0.32)), w = length((p - vec2(0.08, 0.1)) / vec2(0.24, 0.45)), d = min(min(a, b), w); float in_ = smoothstep(1.0, 0.72, d), rim = smoothstep(1.45, 1.05, d) * smoothstep(0.86, 1.02, d) * (0.5 - 0.5 * p.y); vec3 c = mix(vec3(0.42, 0.28, 0.2) * 0.42, vec3(0.012, 0.007, 0.006), in_); gl_FragColor = vec4(c, max(in_ * 0.78, rim * 0.3)); }' }), MANY);
@@ -61,7 +61,7 @@ export function make(h: Here): Secret {
         if (flock.visible) { for (let i = 0; i < swarm; i++) { const k = hash(i, 7), j = hash(i, 8), u = clamp((bee - 7 * k) / 38), r = (0.7 + 2.3 * Math.sqrt(j)) * (1 - 0.55 * smoothstep(0.8, 1, u)), a = bee * (0.7 + 0.5 * k) + j * 6.28, s = 0.14 + 0.12 * hash(i, 5); IN.getPoint(u, at); flock.setMatrixAt(i, m.makeScale(s, s * 0.94, s).setPosition(at.x + Math.cos(a) * r, at.y + Math.sin(a * 1.3) * r * 0.6, at.z + Math.sin(a) * r)); } flock.instanceMatrix.needsUpdate = true; }
       }
       if (t >= 0) {
-        t += h.dt; const k = smoothstep(0, 3.5, t) * smoothstep(FALL, FALL - 5, t); const u = (pit.material as THREE.ShaderMaterial).uniforms; u.uT.value = h.time; u.uK.value = k; u.uMark.value = 1 - smoothstep(0, 3, t) * smoothstep(FALL, FALL - 1, t); drone.set(0.13 * k, 58, 300);
+        t += h.dt; const k = smoothstep(0, 3.5, t) * smoothstep(FALL, FALL - 5, t); const u = (pit.material as THREE.ShaderMaterial).uniforms; u.uT.value = h.time; u.uK.value = k; u.uMark.value = 1 - smoothstep(0, 3, t) * smoothstep(FALL, FALL - 1, t); drone.set(0.17 * k, 58, 700);
         // Twelve hours back, slowly at first, and every step you took goes with them.
         if (h.show.day) h.show.day.hour = (((from - 12 * smoothstep(1, FALL - 3, t)) % 24) + 24) % 24; prints.count = Math.round(count * (1 - smoothstep(1, FALL - 4, t)));
         if (t > FALL) { t = -1; steps.length = 0; prints.count = 0; trail = []; h.memory.set('steps', steps); drone.set(0, 58); }

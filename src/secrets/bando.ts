@@ -32,7 +32,7 @@ export function make(h: Here): Secret {
       }
       whirl = drift(whirl, turn >= 0.5 && turn < TURN ? 1 : 0, h.dt, turn >= 0 && turn < TURN ? 2.4 : 5); if (whirl < 0.002) { whirl = 0; if (turn < 0) eye.set(0, 0, -14); }
       near.z = eye.x; near.w = eye.z; k = whirl;
-      const many = Math.sqrt(Math.max(call.x, call.y) / 2401), lift = smoothstep(0, 0.5, t) * smoothstep(7.5, 2.5, t); noise = drift(noise, Math.max(call.x === call.y && t > 8 ? 0 : lift * (0.08 + 0.5 * many), k), h.dt, 0.5); wings.set(on ? 0.5 * noise : 0, 420 + 700 * noise + 160 * Math.sin(h.time * 7));
+      const many = Math.sqrt(Math.max(call.x, call.y) / 2401), lift = smoothstep(0, 0.5, t) * smoothstep(7.5, 2.5, t); noise = drift(noise, Math.max(call.x === call.y && t > 8 ? 0 : lift * (0.08 + 0.5 * many), k), h.dt, 0.5); wings.set(on ? 0.21 * noise : 0, 420 + 700 * noise + 160 * Math.sin(h.time * 7));
     },
     pose() { if (k > 0) { const m = u.uMove.value as THREE.Vector4; m.x = Math.max(m.x, k); m.y *= 1 - k; } },
     dispose() { wings.stop(); call.set(0, 0, 0, 0); near.set(0, 1e4, 0, -14); },

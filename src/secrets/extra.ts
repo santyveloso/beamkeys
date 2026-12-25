@@ -99,7 +99,7 @@ export function make(h: Here): WorldSecret {
       const want = new Float32Array(PIECES); for (const v of h.show.voices.voices) if (!v.releasing && v.code in KEY_OF) want[KEY_OF[v.code]] = 1; if (h.show.isBlackout) want[KEY_OF.Backspace] = 1; if (tiny && t) for (const v of tiny.voices.voices) if (!v.releasing) want[EXTRA] = 0.62;
       const press = s.uPress.value as Float32Array, k = smoothstep(0.1, 0.5, b); for (let i = 0; i < ALL_KEYS.length; i++) { tap[i] += dt; const w = Math.max(want[i], tap[i] < 0.22 ? 1 : 0); level[i] += (w - level[i]) * (1 - Math.exp(-dt * (w > level[i] ? 13 : 6.5))); press[i] = level[i] * DEEP * k; if (w && !was.has(i)) { was.add(i); if (i !== EXTRA) pluck(h.sound, 46 + (i % 5) * 4, 0.24, 0.5, 'sine', (ALL_KEYS[i][0] + ALL_KEYS[i][1]) / 220); } else if (!w) was.delete(i); }
       a.places.forEach((q, i) => { const d = press[WORLD_KEYS.indexOf(ALL_KEYS[i])]; q.u.uDrop.value = d; q.origin.y = base[i] - d; }); sunk.value = press[EXTRA] + 11 * (1 - smoothstep(0.35, 0.85, b)); group.children[5].visible = b > 0.34;
-      const c = hexToLinear(AMBIENCES[h.show.ambience].colors[0]); hue.value.lerp(p.set(...c), 1 - Math.exp(-dt * 3)); hum.set(0.09 * smoothstep(0, 0.4, b), 41, 160 + 240 * b);
+      const c = hexToLinear(AMBIENCES[h.show.ambience].colors[0]); hue.value.lerp(p.set(...c), 1 - Math.exp(-dt * 3)); hum.set(0.09 * smoothstep(0, 0.4, b), 41, 280 + 440 * b);
     },
   };
 }

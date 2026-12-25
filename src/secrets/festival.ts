@@ -34,7 +34,7 @@ export function make(h: Here): Secret {
         r.m.compose(r.foot, q, one).multiply(b.makeTranslation(-r.foot.x, -r.foot.y, -r.foot.z));
       }
       w.shift((it, _f, o) => { o.copy(ribs[clamp(own.get(it) ?? 0, 0, 6)].m); }); was = true; engine.moved();
-      const v = lungs(at), rate = v - lungs(at - 0.1); wind.set(0.11 * k * (0.25 + 9 * Math.abs(rate)), 41, 160 + 520 * v);
+      const v = lungs(at), rate = v - lungs(at - 0.1); wind.set(0.16 * k * (0.25 + 9 * Math.abs(rate)), 41, 300 + 700 * v);
     },
     mix() {
       if (k <= 0) return; const m = h.show.mixer; keep = [m.yaw.slice(), m.pitch.slice(), m.level.slice()];
