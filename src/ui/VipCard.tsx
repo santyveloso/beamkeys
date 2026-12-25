@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { Word } from '../i18n';
 import './vip.css';
 
-type Props = { t: (key: Word) => string; origin: CSSProperties; close: () => void };
+type Props = { t: (key: Word) => string; origin: CSSProperties; close: () => void; holes?: { x: number; y: number }[] };
 
-export function VipCard({ t, origin, close }: Props) {
+export function VipCard({ t, origin, close, holes = [] }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const drag = useRef<{ id: number; x: number; y: number; start: number } | null>(null);
   const [pose, setPose] = useState({ turn: 0, tilt: 0, moving: false });
@@ -47,10 +47,10 @@ export function VipCard({ t, origin, close }: Props) {
         <div className="vip-badge">
           <div className="vip-turn" style={{ transform: `rotateX(${pose.tilt}deg) rotateY(${pose.turn}deg)`, transition: pose.moving ? 'none' : undefined }}>
             <div className="vip-face">
-              <Front t={t} />
+              <Front t={t} /><Holes at={holes} />
               <span />
             </div>
-            <div className="vip-face vip-back"><Back t={t} /></div>
+            <div className="vip-face vip-back"><Back t={t} /><Holes at={holes} back /></div>
           </div>
         </div>
       </div>
@@ -62,6 +62,10 @@ export function VipCard({ t, origin, close }: Props) {
       </div>
     </dialog>
   );
+}
+
+function Holes({ at, back }: { at: { x: number; y: number }[]; back?: boolean }) {
+  return at.length ? <svg className="vip-holes" viewBox="-120 -175 240 350">{at.map((o) => <circle key={`${o.x},${o.y}`} cx={back ? -o.x : o.x} cy={-o.y} r="3.6" fill="#050507" stroke="#fff4b8" strokeWidth=".5"/>)}</svg> : null;
 }
 
 function Front({ t }: Pick<Props, 't'>) {

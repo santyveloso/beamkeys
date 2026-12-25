@@ -1,0 +1,5 @@
+export default async (t) => {
+  await t.go('cellar'); await t.shot('0-before'); await t.down('KeyD'); await t.run(5, 1 / 30); t.ok('a short chase does nothing', await t.ev(() => T.show.engine.world.parts.get('end').solid.position.z === 0)); await t.run(3.5, 1 / 30); await t.shot('1'); await t.run(4, 1 / 30); await t.shot('2'); await t.shot('2b', { pos: [-3.4, 1.9, -9], look: [-1.5, 2.4, -26], fov: 70 }); await t.ev(() => T.ctl.explore()); await t.run(6, 1 / 30);
+  await t.stand(-3.3, -7.2, 0); await t.run(0.2); await t.shot('3-foot'); await t.down('KeyW'); await t.run(2.4); await t.shot('4-in'); await t.run(1.8); await t.shot('5-in'); await t.run(1.2); await t.shot('5b'); for (let i = 0; i < 80 && !(await t.found('cellar')); i++) await t.run(0.05); await t.shot('6-out'); t.ok('out at the other end', await t.ev(() => T.ctl.walker.z > 15)); await t.up('KeyW'); await t.run(0.5); await t.shot('7-out');
+  await t.ev(() => T.show.allUp()); await t.run(12, 1 / 12); await t.shot('8-after'); t.ok('the wall is back', await t.ev(() => T.show.engine.world.parts.get('end').solid.position.z === 0));
+};

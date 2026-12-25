@@ -11,7 +11,8 @@ import type { Decor, Venue } from './index';
 import { FLOOR, StageKit } from './kit';
 
 const { abs, atan2, asin, floor, hypot, max, min, PI, sin } = Math;
-const DECK = 1.2, WATER = -0.9, SCREEN = { w: 24, h: 10.9, y: 7.45, z: -7.4 };
+export const WATER = -0.9;
+const DECK = 1.2, SCREEN = { w: 24, h: 10.9, y: 7.45, z: -7.4 };
 
 // ---------- The cloud ----------
 

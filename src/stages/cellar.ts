@@ -1,12 +1,11 @@
 /** Under the café: a brick vault for three hundred people. The light is the building: arches of light, one after another, all the way down. */
 import * as THREE from 'three';
-import { FINISH } from '../render/builder';
+import { FINISH, type ModelBuilder } from '../render/builder';
 import type { Vec3 } from '../core/types';
 import type { Decor, Venue } from './index';
 import { FLOOR, StageKit } from './kit';
 
-const HALF = 6.6, BACK = -13, FRONT = 21, SPRING = 1.9;
-const RISE = 4;
+export const HALF = 6.6, BACK = -13, FRONT = 21, SPRING = 1.9, RISE = 4;
 /** Outer size of the dark box behind the bricks. */
 const WIDE = HALF * 2 + 1.8, TALL = SPRING + RISE + 0.55;
 /** Height of the vault above a point `x` metres from the middle. */
@@ -14,9 +13,9 @@ const vault = (x: number) => SPRING + RISE * Math.sqrt(Math.max(0, 1 - (x / HALF
 const PIERS = [-2, 5, 12];
 /** Old surfaces with relief: lit.ts draws them. */
 const TIMBER = { c: 0.1, rough: 3.6, metal: 0 }, IRON = { c: [0.035, 0.05, 0.045] as Vec3, rough: 4.5, metal: 0.2 };
-const OLD = { c: 0.2, rough: 2.86, metal: 0 };
-function decor({ b, glow, lamp }: Decor) {
-  // One smooth vault; the bricks on it, their relief and the mortar are drawn by the material, course by course along the curve.
+export const OLD = { c: 0.2, rough: 2.86, metal: 0 };
+/** One smooth vault; the bricks on it, their relief and the mortar are drawn by the material, course by course along the curve. */
+export function vaulted(b: ModelBuilder, BACK: number, FRONT: number) {
   const N = 64, pos: number[] = [], course: number[] = [], ix: number[] = [];
   let run = 0, px = HALF, py = 0;
   const ring: [number, number][] = [[HALF, 0], [HALF, SPRING], ...Array.from({ length: N }, (_, i): [number, number] => { const a = (Math.PI * (i + 1)) / N; return [Math.cos(a) * HALF, SPRING + Math.sin(a) * RISE]; }), [-HALF, 0]];
@@ -24,7 +23,10 @@ function decor({ b, glow, lamp }: Decor) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2)); g.setIndex(ix); g.computeVertexNormals();
   const at = new Map(pos.flatMap((_, i) => (i % 3 ? [] : [[`${pos[i].toFixed(3)},${pos[i + 1].toFixed(3)}`, course[i / 3]] as const])));
   b.add(g, { ...OLD, course: (x, y) => at.get(`${x.toFixed(3)},${y.toFixed(3)}`) ?? 0 });
-  for (const [z, turn] of [[BACK - 0.01, 0], [FRONT + 0.01, Math.PI]]) b.add(new THREE.PlaneGeometry(WIDE, TALL), { ...OLD, course: (_, y) => y }, [0, TALL / 2, z], [0, turn, 0]);
+}
+function decor({ b, glow, lamp, part }: Decor) {
+  vaulted(b, BACK, FRONT);
+  for (const [z, turn] of [[BACK - 0.01, 0], [FRONT + 0.01, Math.PI]]) (z < 0 ? part('end').b : b).add(new THREE.PlaneGeometry(WIDE, TALL), { ...OLD, course: (_, y) => y }, [0, TALL / 2, z], [0, turn, 0]);
   // Four squat brick piers carry the vault and break up the floor.
   for (const s of [-1, 1]) for (const z of PIERS) { b.add(new THREE.BoxGeometry(0.7, vault(4.1) + 0.15, 0.7), { ...OLD, course: (_, y) => y }, [s * 4.1, (vault(4.1) + 0.15) / 2, z]); b.box(0.9, 0.22, 0.9, { c: 0.06, rough: 0.9, metal: 0 }, [s * 4.1, 0.11, z], undefined, 0.03); }
   // Low iron door that nobody mentions.

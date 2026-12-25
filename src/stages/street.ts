@@ -12,6 +12,9 @@ const FRONTS: Front[] = [
   { side: 1, z: 25, w: 18, h: 15, c: [0.14, 0.12, 0.1], id: '' }, { side: 1, z: 5, w: 20, h: 10, c: [0.05, 0.045, 0.05], id: 'lattice' }, { side: 1, z: -16, w: 20, h: 13, c: [0.07, 0.08, 0.09], id: 'loops' }, { side: 1, z: -40, w: 28, h: 19, c: [0.08, 0.08, 0.085], id: 'arena' },
 ];
 const X = 8.2;
+/** Cover of the shaft under the cafe, and the holes in it. */
+export const LID: [number, number] = [-2.9, 15.6];
+export const HOLES: [number, number][] = [[0, 0], ...[0.3, 0.58].flatMap((r, k) => Array.from({ length: 6 + k * 6 }, (_, i): [number, number] => { const a = (i / (6 + k * 6)) * Math.PI * 2; return [Math.sin(a) * r, Math.cos(a) * r]; }))];
 
 function decor({ b, glow, sign, lamp }: Decor) {
   const stone = (c: [number, number, number], rough = 12.82) => ({ c, rough, metal: 0 });
@@ -90,6 +93,8 @@ function decor({ b, glow, sign, lamp }: Decor) {
   b.tube([-4.6, 8, -51.6], [4.6, 8, -51.6], 0.1, FINISH.alu).tube([-4.6, 7.2, -51.6], [4.6, 7.2, -51.6], 0.06, FINISH.alu);
   sign('FESTIVAL', [0, 6.3, -51.5], 0, 7, 1.5, '#ff7ad0', 3); lamp([0, 5, -49], [26, 7, 20], 1.2);
   b.add(new THREE.BoxGeometry(24, 9, 0.6), stone([0.1, 0.09, 0.085]), [0, 4.5, Z1 + 0.4]);
+  // The cover of an old shaft, outside the cafe.
+  { const [x, z] = LID; b.add(new THREE.CylinderGeometry(0.74, 0.74, 0.02, 40), { c: [0.05, 0.048, 0.045], rough: 0.6, metal: 0.7 }, [x, 0.012, z]).add(new THREE.TorusGeometry(0.72, 0.035, 6, 40), FINISH.steel, [x, 0.02, z], [Math.PI / 2, 0, 0]).add(new THREE.TorusGeometry(0.46, 0.012, 5, 36), FINISH.steel, [x, 0.024, z], [Math.PI / 2, 0, 0]); for (const [hx, hz] of HOLES) glow([x + hx, 0.026, z + hz], [0.055, 0.006, 0.055], 0, [0.5, 0.34, 0.16]); }
   // Skyline
   for (let i = 0; i < 60; i++) { const a = (i / 60) * Math.PI * 2, R = 90 + hash(i, 1) * 50, h = 14 + hash(i, 2) ** 3 * 55, x = Math.cos(a) * R, z = -10 + Math.sin(a) * R; if (Math.abs(x) < 26 && z > -60) continue; b.add(new THREE.BoxGeometry(9 + hash(i, 4) * 9, h, 9 + hash(i, 5) * 9), stone([0.03, 0.032, 0.04]), [x, h / 2, z], [0, -a, 0]); }
 }

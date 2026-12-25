@@ -8,7 +8,9 @@ import { FLOOR, StageKit } from './kit';
 
 const HALF = 12, BACK = -14, FRONT = 24, WALL = 7;
 /** Mirror balls: x, y, z, radius. */
-const BALLS: [number, number, number, number][] = [[0, 5.9, -1, 1.15], [-5.6, 5.5, 8, 0.7], [5.6, 5.5, 8, 0.7]];
+export const BALLS: [number, number, number, number][] = [[0, 5.9, -1, 1.15], [-5.6, 5.5, 8, 0.7], [5.6, 5.5, 8, 0.7]];
+/** Bottom of the empty hook. */
+export const HOOK: [number, number, number] = [0, 6.32, 8];
 const CONTAINERS: { x: number; y: number; z: number; ry: number; c: [number, number, number] }[] = [
   { x: -9.6, y: 0, z: -6, ry: 90, c: [0.19, 0.042, 0.026] }, { x: -9.6, y: 2.6, z: -5.2, ry: 90, c: [0.028, 0.08, 0.13] }, { x: -9.7, y: 0, z: 8.4, ry: 90, c: [0.2, 0.12, 0.02] },
   { x: 9.6, y: 0, z: -6, ry: 90, c: [0.03, 0.1, 0.09] }, { x: 9.6, y: 2.6, z: -6.6, ry: 90, c: [0.21, 0.055, 0.02] }, { x: 9.7, y: 0, z: 9, ry: 90, c: [0.03, 0.06, 0.15] },
@@ -38,6 +40,10 @@ function decor({ b, glow, sign, lamp }: Decor) {
     const rows = Math.round(r * 15);
     for (let i = 0; i < rows; i++) { const a = ((i + 0.5) / rows) * Math.PI, n = Math.max(3, Math.round(Math.sin(a) * rows * 2)); for (let j = 0; j < n; j++) { const t = (j / n) * Math.PI * 2; const h = hash(i * 131 + j, Math.round(x * 10) + 7), g = 0.018 + 0.1 * h * h + (h > 0.93 ? 2.4 * (h - 0.93) * 14 : 0), side = ((Math.PI * r) / rows) * 0.9, warm = hash(j, i); glow([x + Math.sin(a) * Math.sin(t) * r, y + Math.cos(a) * r, z + Math.sin(a) * Math.cos(t) * r], [side, side, 0.012], (t * 180) / Math.PI, [g, g * (0.72 + 0.2 * warm), g * (0.4 + 0.5 * warm)], a - Math.PI / 2); } }
   }
+  // A chain and an open hook between the two small ones, for a ball that is not there.
+  const [hx, hy, hz] = HOOK;
+  for (let y = WALL, i = 0; y > hy + 0.24; y -= 0.075, i++) b.add(new THREE.TorusGeometry(0.036, 0.011, 5, 10), FINISH.steel, [hx, y, hz], [0, i % 2 ? Math.PI / 2 : 0, 0], [0.8, 1.35, 1]);
+  b.add(new THREE.TorusGeometry(0.1, 0.02, 7, 18, Math.PI * 1.45), FINISH.steel, [hx, hy + 0.1, hz], [0, 0, -Math.PI * 0.95]).add(new THREE.CylinderGeometry(0.05, 0.05, 0.09, 10), FINISH.black, [hx, hy + 0.24, hz]);
   // Bulbs on long cables
   for (let z = BACK + 4; z < FRONT; z += 6.4) for (let i = 0; i < 22; i++) { const t = (i + 0.5) / 22; glow([-HALF + t * 2 * HALF, WALL - 0.3 - Math.sin(t * Math.PI) * 1.1, z], [0.08, 0.11, 0.08], 0, [4.5, 2.2, 0.65]); }
   for (const z of [-8, 3, 14]) lamp([0, 5.4, z], [9, 4.6, 1.6], 1.5);

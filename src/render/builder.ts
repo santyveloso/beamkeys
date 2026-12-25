@@ -28,6 +28,7 @@ type V3 = [number, number, number];
 /** Assembles a model from primitives and bakes the finish into vertex attributes: one draw call per model. */
 export class ModelBuilder {
   private parts: THREE.BufferGeometry[] = [];
+  get empty() { return !this.parts.length; }
 
   add(g: THREE.BufferGeometry, f: Finish, at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], scale: V3 = [1, 1, 1]): this {
     const geo = g.index ? g.toNonIndexed() : g;

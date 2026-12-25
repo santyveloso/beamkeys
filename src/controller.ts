@@ -10,6 +10,7 @@ import { getMedia } from './persist';
 import { Walker } from './explore/walker';
 import type { Atlas } from './atlas/atlas';
 import { Show } from './show';
+import { Secrets } from './secrets';
 import { DayClock } from './core/daytime';
 import { pixelsFor, savePass, type Settings } from './settings';
 import { HOUSE, VENUES } from './stages';
@@ -64,11 +65,12 @@ export class Controller {
     const vis = () => { if (document.hidden) this.show.releaseUnlatched(); this.last = 0; };
     document.addEventListener('visibilitychange', vis);
     this.off.push(() => document.removeEventListener('visibilitychange', vis));
+    this.show.secrets = new Secrets(this.show, this.walker, this.sound, (to) => { void this.travel(to); });
     this.applySettings();
     void this.loadMedia();
     this.raf = requestAnimationFrame(this.frame);
   }
-  dispose() { cancelAnimationFrame(this.raf); this.off.forEach((f) => f()); this.editor.dispose(); this.walker.dispose(); this.sound.disable(); this.show.engine.dispose(); }
+  dispose() { cancelAnimationFrame(this.raf); this.show.secrets?.dispose(); this.off.forEach((f) => f()); this.editor.dispose(); this.walker.dispose(); this.sound.disable(); this.show.engine.dispose(); }
 
   private applySettings(p?: Settings) {
     const s = ui().settings, e = this.show.engine;
@@ -160,6 +162,7 @@ export class Controller {
     setUi({ fade: true, nearDesk: false });
     await wait(280);
     this.from = ui().doc.stage.id;
+    this.show.secrets?.leave(to);
     this.show.allUp();
     walkTo(to);
     await wait(120);
@@ -257,15 +260,16 @@ export class Controller {
       e.preventDefault();
       if (e.repeat) return;
       if (s.mode === 'edit' && s.tab === 'keys' && PLAY_KEYS.includes(e.code)) setUi({ editKey: e.code });
-      this.press(e.code, e.shiftKey && isPlayable(e.code));
+      this.press(this.named(e.code), e.shiftKey && isPlayable(e.code));
     }
   }
   private keyUp(e: KeyboardEvent) {
     // macOS never reports the release of keys held together with Cmd, so let everything go.
     if (e.key === 'Meta') this.show.releaseUnlatched();
     this.walker.key(e.code, false);
-    if (e.code === BLACKOUT_KEY || isPlayable(e.code)) this.release(e.code);
+    if (e.code === BLACKOUT_KEY || isPlayable(e.code)) this.release(this.named(e.code));
   }
+  private named(code: string) { return this.show.secrets?.code(code) ?? code; }
 
   toggleRecord() {
     const { recorder, clock } = this.show;

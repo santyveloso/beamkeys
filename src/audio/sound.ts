@@ -80,6 +80,8 @@ export class Sound {
   private motorTarget = 0;
   enabled = false;
   metronome = false;
+  /** Where a made-up sound can go, or null while sound is off. */
+  get open() { return this.ctx && this.enabled ? { ctx: this.ctx, out: this.master } : null; }
 
   setVolume(v: number) {
     this.volume = v;

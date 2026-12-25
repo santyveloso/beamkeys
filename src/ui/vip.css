@@ -17,6 +17,7 @@
 .vip-face { backface-visibility: hidden; transform: translateZ(1px); }
 .vip-back { transform: rotateY(180deg) translateZ(1px); }
 .vip-face svg { display: block; width: 100%; }
+.vip-face .vip-holes { position: absolute; inset: 0; }
 .vip-badge span {
   position: absolute; inset: 0; border-radius: 6%; mix-blend-mode: screen;
   background: linear-gradient(112deg, transparent 38%, #fff5c549 46%, #fffce5c7 49%, #fff2c633 52%, transparent 58%) 100% 0 / 350% 100%;

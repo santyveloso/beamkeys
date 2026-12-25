@@ -9,9 +9,10 @@ import { FINISH } from '../render/builder';
 import type { Decor, Venue } from './index';
 import { FLOOR, StageKit } from './kit';
 
-const DECK = 0.8, TALL = 11.6, HALF = 21, BACK = -13, DEEP = 6, COLS = 22;
+export const HALF = 21;
+const DECK = 0.8, TALL = 11.6, BACK = -13, DEEP = 6, COLS = 22;
 /** Foot of the mirror: a shallow bow, open towards the audience. */
-const foot = (u: number): [number, number] => [u * HALF, BACK + DEEP * u * u];
+export const foot = (u: number): [number, number] => [u * HALF, BACK + DEEP * u * u];
 const HULL = { c: [0.1, 0.1, 0.105] as Vec3, rough: 0.5, metal: 0.6 }, WHITE = { c: [0.46, 0.43, 0.42] as Vec3, rough: 11.55, metal: 0 };
 
 function decor({ b, line, lamp }: Decor) {
@@ -54,7 +55,7 @@ function wall(): THREE.BufferGeometry {
   return g;
 }
 
-const solid = Array.from({ length: COLS }, (_, i) => { const [x, z] = foot(((i + 0.5) / COLS) * 2 - 1), u = ((i + 0.5) / COLS) * 2 - 1, a = Math.atan2(-2 * DEEP * u, HALF); return { x, z, hx: 1.1, hz: 0.6, sin: Math.sin(a), cos: Math.cos(a), bottom: 0, top: TALL }; });
+export const wallSolids = Array.from({ length: COLS }, (_, i) => { const [x, z] = foot(((i + 0.5) / COLS) * 2 - 1), u = ((i + 0.5) / COLS) * 2 - 1, a = Math.atan2(-2 * DEEP * u, HALF); return { x, z, hx: 1.1, hz: 0.6, sin: Math.sin(a), cos: Math.cos(a), bottom: 0, top: TALL }; });
 
 export const salt: Venue = {
   id: 'salt', en: 'Salt Lake', pt: 'Lago de Sal',
@@ -66,7 +67,7 @@ export const salt: Venue = {
   },
   mirror: { y: 0, rect: [-420, -420, 420, 420], wet: 1 }, lake: true, mirrorWall: { z: BACK + 1.6, build: wall },
   ground: 'void', sky: 'rose', skyLight: [0.62, 0.42, 0.52], room: null, bounce: 0.85, haze: 0.008, fog: 0.0009, bounds: [-46, -34, 46, 70], walk: [-38, -4.5, 38, 64],
-  solid, decor,
+  solid: wallSolids, decor,
   build() {
     const k = new StageKit();
     k.add('deck', 'deck', [0, DECK / 2 + 0.05, -5], { s: [11, DECK - 0.1, 3.8] });
