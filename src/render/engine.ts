@@ -634,6 +634,7 @@ export class Engine {
         } else if (own === 'coast') light.lerp(NIGHT, n); else if (own === 'night') light.set(0, 0, 0);
       }
     }
+    if (v.contact) this.world.dimLamps(s.uDayMix.value as number);
     // Pale ground in the sun lights whatever hangs over it from below.
     if (v.contact) (s.uGround.value as THREE.Vector3).copy(sun).multiplyScalar(Math.max(dir.y, 0)).multiply(this._v0.set(0.25, 0.225, 0.185)); else (s.uGround.value as THREE.Vector3).set(0, 0, 0);
     if (this.crowd.shadeMesh) this.crowd.shadeMesh.visible = sun.x > 0.05;

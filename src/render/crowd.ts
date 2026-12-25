@@ -158,6 +158,16 @@ const POSE_SHARE = [0.2, 0.34, 0.46, 0.52, 0.6, 0.7, 0.78, 0.87, 0.93, 1.01];
 function pack(c: number) { return ((c >> 12) & 0xf00) | ((c >> 8) & 0xf0) | ((c >> 4) & 15); }
 interface Guest { pose: number; look: Look }
 interface Close { mesh: THREE.Mesh; actor: Actor; matrices: Float32Array; seed: number; dance: number }
+const WORN = ['top', 'bottom', 'hat', 'bag', 'shoes'] as const, SUMMER = [0xe4dfd2, 0xc9b48f, 0x8f8a74, 0x5d6f84];
+/** Washed out by the sun; some of the loudest are swapped for linen, sand, khaki or denim. */
+function faded(hex: number, h: number) {
+  const r = hex >> 16, g = (hex >> 8) & 255, b = hex & 255, loud = Math.max(r, g, b) - Math.min(r, g, b);
+  if (loud < 60) return hex;
+  if (h < 0.4) return SUMMER[Math.floor(h * 10)];
+  const grey = r * 0.3 + g * 0.55 + b * 0.15, f = (v: number, warm: number) => Math.round(v * 0.4 + grey * 0.45 + warm * 0.15);
+  return (f(r, 190) << 16) | (f(g, 175) << 8) | f(b, 150);
+}
+
 export class Crowd {
   private closeMaterial: THREE.ShaderMaterial;
   private close = new Map<Guest, Close>();
@@ -252,6 +262,8 @@ export class Crowd {
             : vibeAt(this.stage, n),
           outfitAtSpot = crew ? outfit(n, vibe) : suit(outfit(n, vibe), pose, n),
           c = outfitAtSpot.colors;
+        // Clothes that have seen a few summers.
+        if (this.stage === 'town' && !crew) for (const k of WORN) c[k] = faded(c[k], hash(n, 60 + k.length));
         if (pose === 3) {
           outfitAtSpot.hand = 'phone';
           c.hand = 0x26252b;
