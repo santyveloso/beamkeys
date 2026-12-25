@@ -8,6 +8,7 @@ import { clamp, hash } from '../core/math';
 import type { RGB, Vec3 } from '../core/types';
 import type { Obstacle } from '../explore/walk';
 import { FINISH } from '../render/builder';
+import type { Plant } from '../render/plants';
 import { outline, springs, type Leaf, type Look, type Springs, type VenueScene } from '../render/springs';
 import { DOORS } from './doors';
 import { fence } from './grounds';
@@ -92,7 +93,7 @@ function ground(x: number, z: number): Look {
 function spring(x: number, z: number) {
   if (hypot(x - SX, z - SZ) > RING) return null;
   const wob = wobble(x, z); let best: Pool | null = null;
-  for (const p of POOLS) if (lip(p, x, z, wob) < 0.35 && (!best || p.y > best.y) && ground(x, z).h < p.y + 0.16) best = p;
+  for (const p of POOLS) if (lip(p, x, z, wob) < 0.12 && (!best || p.y > best.y) && ground(x, z).h < p.y + 0.16) best = p;
   return best && { y: best.y, blue: best.blue };
 }
 
@@ -159,9 +160,14 @@ const vapour = () => {
   }
   return out;
 };
+/** The same places, planted: coastal trees with bent trunks near the edge, taller ones up the slope, and shrubs wherever light reaches. */
+const planted = (): Plant[] => {
+  const out: Plant[] = trees().map((t, i) => { const low = t.size < 2, b = wild(t.x, t.z); return { kind: low ? 'bush' : b < 12 && hash(i, 71) < 0.7 ? 'coast' : 'canopy', x: t.x, y: ground(t.x, t.z).h - 0.12, z: t.z, tall: low ? 1.1 + 1.3 * hash(i, 72) : (b < 12 ? 1.15 : 1.5) * t.size, turn: hash(i, 73) * 6.283, tint: hash(i, 74) }; });
+  return out;
+};
 let place: VenueScene | null = null;
 const scene: Venue['scene'] = (shared) => (place ??= { kept: true, ...springs(shared, {
-  ground, spring, sea, seaLevel: -1.5, fine: { box: [-30, -31, 30, 23], cell: 0.25 }, wide: { box: [-150, -99, 102, 117], cell: 1.5 }, trees: trees(), steam: vapour(), leaves: LEAVES,
+  ground, spring, sea, seaLevel: -1.5, fine: { box: [-30, -31, 30, 23], cell: 0.25 }, wide: { box: [-150, -99, 102, 117], cell: 1.5 }, trees: trees(), plants: planted(), steam: vapour(), leaves: LEAVES,
   lights: [...PETALS.map((_, k) => { const p = petal(k, 0.6, 0, 2.4); return { leaf: k, at: [p.x, p.y, p.z] as Vec3, power: 62, radius: 3 }; }), { leaf: LEAVES.length - 1, at: [0, DECK + 2.4, -6.9], power: 5, radius: 0.8 }],
 }) });
 

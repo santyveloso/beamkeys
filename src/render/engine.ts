@@ -328,7 +328,7 @@ export class Engine {
       s.uGlowA.value.set(...(own ? this.venue.glow[0] : palLin[0])).multiplyScalar(k); s.uGlowB.value.set(...(own ? this.venue.glow[1] : palLin[2 % palLin.length])).multiplyScalar(k);
     }
     this.daylight(f.dt);
-    this.world.scene?.update({ dt: f.dt, time: f.time, beat: f.beat, energy: mixer.energy, level: mixer.gate * f.intensity * (1 - 0.3 * (s.uNight.value as number)), voices: f.voices, ambience: f.ambience, own: f.ambience === HOUSE[this.venue.id] });
+    this.world.scene?.update({ eye: this.rig.camera, dt: f.dt, time: f.time, beat: f.beat, energy: mixer.energy, level: mixer.gate * f.intensity * (1 - 0.3 * (s.uNight.value as number)), voices: f.voices, ambience: f.ambience, own: f.ambience === HOUSE[this.venue.id] });
     this.lastBeat = f.beat;
     this.onPose?.();
     const gate = mixer.gate, fire = (kind: string, i: number) => {
