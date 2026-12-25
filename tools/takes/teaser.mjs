@@ -17,15 +17,15 @@ const GAP = 24 * 0.97 / 22;
 /** The riff of the drop in sixteenths, two bars, as measured in the song. Each stab lights another third of the lamps, so the rhythm travels and the room does not flash. */
 const RIFF = [0.5, 0, 0, 0.6, 0.5, 0, 0.9, 0, 0.9, 0.9, 0, 0, 1, 0, 0, 0.9, 0.6, 0, 1, 0, 0.9, 0.7, 0, 0, 1, 0, 0, 0.7, 0.6, 0, 0.7, 0];
 const HITS = RIFF.flatMap((v, i) => (v ? [[i / 4, v]] : []));
-const riff = (u, b, from = 32) => { const t = (((b - from) % 8) + 8) % 8, third = Math.floor(u * 21.99) % 3; let e = 0; HITS.forEach(([at, v], i) => { if (i % 3 !== third) return; let d = t - at; if (d < 0) d += 8; e = Math.max(e, v * Math.exp(-2.4 * d)); }); return 0.38 + 0.62 * e; };
+const riff = (u, b, from = 32) => { const t = (((b - from) % 8) + 8) % 8, third = Math.floor(u * 21.99) % 3; let e = 0; HITS.forEach(([at, v], i) => { if (i % 3 !== third) return; let d = t - at; if (d < 0) d += 8; e = Math.max(e, v * Math.exp(-4.5 * d)); }); return 0.1 + 1.15 * e; };
 
 export default {
-  ...pendulum, beats: 88, open: 2, glass: { streak: 0.45, barrel: 0, fall: 0.35, tint: [0.35, 0.5, 1] }, cues: [], hits: [[32, 0.8]],
+  ...pendulum, beats: 86, open: 2, glass: { streak: 0.45, barrel: 0, fall: 0.35, tint: [0.35, 0.5, 1] }, cues: [], hits: [[32, 0.8]],
   palette: [[0, 0], [32, 7]], hang: [[0, 0, 0, 0, 0]],
   faders: {
-    lines: [[0, 0], [0.5, 0], [4, 2.4], [8, 2.4], [8.01, 1], [16, 1.4], [23.7, 1.4], [24, 1.2], [28, 0.6], [31.9, 0.6], [32, 0.5], [39.97, 0.6], [40, 2.4], [47.9, 1.6], [48, 1.2], [64, 1.4], [72, 2], [80, 2.6], [85.5, 2.6], [87, 0]],
+    lines: [[0, 0], [0.5, 0], [4, 2.4], [8, 2.4], [8.01, 1], [16, 1.4], [23.7, 1.4], [24, 1.2], [28, 0.6], [31.9, 0.6], [32, 0.5], [39.97, 0.6], [40, 2.4], [47.9, 1.6], [48, 1.2], [64, 1.4], [72, 1.6], [76, 2.2], [79.97, 2.6], [80, 0.35], [83.9, 0.25], [84, 0]],
     screen: [[0, 0]], washes: [[0, 0]], side: [[0, 0]], belly: [[0, 1]], back: [[0, 1]],
-    solo: [[0, 0], [27.98, 0], [28, 0.7], [31.95, 0.9], [31.97, 0], [79.98, 0], [80, 0.8], [84, 0.8], [84.05, 0]],
+    solo: [[0, 0], [27.98, 0], [28, 0.7], [31.95, 0.9], [31.97, 0], [79.98, 0], [80, 0.8], [83.97, 0.8], [84, 0]],
   },
   lamps: dark,
   shots: [
@@ -39,7 +39,7 @@ export default {
     still(24, { mm: [[24, 24], [28, 22]], stop: [[0, 2.8]], pos: one(0, [-15.4, 17.6, 7.2]), look: one(0, [-8.8, 17.4, -0.4]), pull: one(0, [-9.3, 18.4, -0.4]), hang: [[24, 0, 0, 0, 0.7], [24.5, 0, 0, 0, 0.7], [28, 0, 0, 0.2, -2.6]], lamps: (r, u, b) => (top(r) && Math.abs(u - 0.115) < 0.1 ? { arc: -0.08 * out(r), lean: (0.115 - u) * 1.5, level: 0.3 * smooth(24, 24.6, b), color: ICE } : OFF) }),
     still(28, { mm: [[28, 15], [32, 19]], pos: one(0, [0, 0.35, 5.4]), look: one(0, [0, 2.6, -2]), pull: one(0, [0, 1.4, -1.6]), hang: [[28, 0, 0, 0.2, -5], [31.35, 0, 0, 0, -8.7], [32, 0, 0, 0, -8.7]] }),
     // The drop goes straight in among the lamps: two go by on every beat.
-    still(32, { ride: true, fold: [-1, 0], mm: [[0, 14]], stop: [[0, 4]], pos: [[32, 10.5 * GAP - 2.4, -4.02, 1.25], [40, 10.5 * GAP - 2.4 - 16 * GAP, -4.02, 1.25]], look: [[32, 10.5 * GAP + 7.6, -4.02, 1.25], [40, 10.5 * GAP + 7.6 - 16 * GAP, -4.02, 1.25]], pull: [[32, 10.5 * GAP, -4.02, 1.25], [40, 10.5 * GAP + 2.5 - 16 * GAP, -4.02, 1.25]], hang: one(0, [0, 0, 0, 0.8]), lamps: (r, u, b) => (top(r) ? OFF : { lean: -0.45, arc: out(r) * (0.45 + 0.75 * sin(TAU * (b / 4 - u * 1.5))), level: 0.62, color: RED }) }),
+    still(32, { ride: true, fold: [-1, 0], mm: [[0, 14]], stop: [[0, 4]], pos: [[32, 10.5 * GAP - 2.4, -4.02, 1.25], [40, 10.5 * GAP - 2.4 - 16 * GAP, -4.02, 1.25]], look: [[32, 10.5 * GAP + 7.6, -4.02, 1.25], [40, 10.5 * GAP + 7.6 - 16 * GAP, -4.02, 1.25]], pull: [[32, 10.5 * GAP, -4.02, 1.25], [40, 10.5 * GAP + 2.5 - 16 * GAP, -4.02, 1.25]], hang: one(0, [0, 0, 0, 0.8]), lamps: (r, u, b) => (top(r) ? OFF : { lean: -0.45, arc: out(r) * (0.45 + 0.75 * sin(TAU * (b / 4 - u * 1.5))), level: 0.22 + 0.62 * riff(u, b), color: RED }) }),
     // And out of it: the lean, folded both ways, is an eye, and it opens.
     still(40, { fold: [1, 1], mm: [[40, 14], [48, 18]], pos: one(0, [0, 5.6, 20]), look: one(0, [0, 5.6, -2]), pull: one(0, [0, 8, 0]), hang: [[40, 0, 0, 0.38, -3.4], [40.6, 0, 0, 0.36, -3.2], [44, 0, 0, 0.1, -2.4], [48, 0, 0, -0.16, -2.4]], lamps: (r, u, b) => ({ arc: (top(r) ? 0.3 : 0.12) * out(r), lean: fan(u, top(r) ? 2.2 : 2.9) * (0.1 + 0.9 * smooth(40, 41, b)), level: top(r) ? 0.4 : 1.8 * riff(Math.abs(u - 0.5) * 2, b), color: RED }) }),
     // Whoever stands there.
@@ -48,9 +48,11 @@ export default {
     front(56, 0, { pos: [[56, -9, 1.1, 13], [64, 9, 1.1, 13]], look: [[56, 1, 10.5, -2], [64, -1, 10.5, -2]], mm: [[56, 15], [60, 14], [64, 16]], roll: [[56, 7], [64, -7]], hang: [[56, 0, 0, 0.42, -2.5], [57, 0, 0, 0.44, -2.5], [63, 0, 0, -0.44, -2.5], [64, 0, 0, -0.46, -2.5]], lamps: (r, u, b) => ({ arc: out(r) * (0.35 + 0.35 * sin((TAU * b) / 4)), lean: -0.35 * Math.cos((TAU * (b - 56)) / 16) + fan(u, 0.9), level: (top(r) ? 0.3 : 0.95) * riff(u, b), color: u < (b - 60) / 0.75 ? ICE : RED }) }),
     // Under it, straight up, both colours at once.
     still(64, { fold: [1, 1], mm: [[64, 13], [72, 18]], pos: one(0, [0, 0.4, -1.99]), look: one(0, [0, 20, -2]), pull: one(0, [0, 9, -2]), roll: [[64, 24], [72, 66]], hang: [[64, 0, 0, 0, -1], [72, 0, 0, 0, -4]], lamps: (r, u, b) => (top(r) ? OFF : { arc: out(r) * (0.24 * sin(TAU * (b / 8 + Math.abs(u - 0.5) * 1.5)) - 0.42), lean: -fan(u, 1.5), level: 0.42, color: r === 'front' ? RED : ICE }) }),
-    // The eye again, and it closes.
-    still(72, { fold: [1, 1], mm: [[72, 15.5], [80, 13]], pos: one(0, [0, 5.6, 20]), look: one(0, [0, 5.6, -2]), pull: one(0, [0, 8, 0]), hang: [[72, 0, 0, 0, -2], [80, 0, 0, 0.4, -3.8]], lamps: (r, u, b) => (top(r) ? { arc: 0.3 * out(r), lean: -fan(u, 2.2), level: 0.3, color: BONE } : { arc: 0.15 * out(r), lean: fan(u, 2.8) * Math.cos((TAU * (b - 72)) / 8), level: 1.4 * riff(Math.abs(u - 0.5) * 2, b), color: r === 'front' ? RED : BONE }) }),
-    // The first picture, burnt red.
-    still(80, { mm: [[0, 15]], stop: [[0, 2], [85, 2], [87.5, 22]], pos: one(0, [0, 1.3, 18]), look: one(0, [0, 3.6, -2]), pull: one(0, [0, 1.4, -1.6]), hang: one(0, [0, 0, 0, -6]) }),
+    // Everything at once, for real: the whole block swings over that one person.
+    still(72, { mm: [[72, 13], [76, 14]], pos: [[72, 0, 0.9, 13], [76, 0, 0.9, 11.5]], look: one(0, [0, 6.4, -2]), pull: one(0, [0, 3, -1.6]), hang: [[72, 0, 0, -0.4, -4.4], [76, 0, 0, 0.4, -4.4]], lamps: (r, u, b) => ({ arc: out(r) * (top(r) ? 0.3 : 0.2), lean: fan(u, 2.4), level: (top(r) ? 0.5 : 1.2) * riff(top(r) ? 1 - u : u, b), color: r === 'rear' ? ICE : RED }) }),
+    // The eye again, and it shuts on the last beat.
+    still(76, { fold: [1, 1], mm: [[76, 16], [80, 13]], pos: one(0, [0, 5.6, 20]), look: one(0, [0, 5.6, -2]), pull: one(0, [0, 8, 0]), hang: [[76, 0, 0, 0.05, -2], [79.6, 0, 0, 0.42, -4], [80, 0, 0, 0.43, -4.1]], lamps: (r, u, b) => (top(r) ? { arc: 0.3 * out(r), lean: -fan(u, 2.2), level: 0.3, color: BONE } : { arc: 0.15 * out(r), lean: fan(u, 2.8) * Math.cos((TAU * (b - 76)) / 8), level: 1.4 * riff(Math.abs(u - 0.5) * 2, b), color: r === 'front' ? RED : BONE }) }),
+    // The song is over. The first picture, burnt red.
+    still(80, { mm: [[0, 15]], stop: [[0, 2]], pos: one(0, [0, 1.3, 18]), look: one(0, [0, 3.6, -2]), pull: one(0, [0, 1.4, -1.6]), hang: one(0, [0, 0, 0, -6]) }),
   ],
 };
