@@ -114,13 +114,13 @@ const PALMS = [[-35, 34, 7.4], [-37.5, 47, 6.6], [-31.6, 38.4, 5.8], [-44, 51, 7
 
 // ---------- The fair ----------
 interface House { to: StageId; n: number; r: number; w: number; h: number; wall: RGB; trim: RGB; name: string; neon: string }
-const SHUT: RGB = [0.04, 0.2, 0.2], BLUE: RGB = [0.05, 0.16, 0.36], PINE: RGB = [0.05, 0.17, 0.09], WINE: RGB = [0.3, 0.05, 0.06];
+const SHUT: RGB = [0.06, 0.17, 0.165], BLUE: RGB = [0.085, 0.16, 0.28], PINE: RGB = [0.07, 0.145, 0.085], WINE: RGB = [0.25, 0.07, 0.07];
 /** Eight houses in an arc behind the fair. Their doors lead indoors. */
 const HOUSES: House[] = [
-  { to: 'club', n: 122, r: 19.6, w: 6.2, h: 5.2, wall: [0.5, 0.42, 0.33], trim: WINE, name: 'CLUB', neon: '#ff3b30' }, { to: 'cafe', n: 99, r: 19.6, w: 6.4, h: 4.6, wall: [0.74, 0.38, 0.25], trim: SHUT, name: 'CAFÉ LUA', neon: '#ffc27a' },
-  { to: 'loops', n: 76, r: 20, w: 6, h: 6.8, wall: [0.72, 0.56, 0.3], trim: PINE, name: 'SLIPKNOT', neon: '#a8f0ff' }, { to: 'monolith', n: 54, r: 19.4, w: 5.8, h: 5, wall: [0.36, 0.56, 0.56], trim: BLUE, name: 'MONOLITH', neon: '#d8c4ff' },
-  { to: 'warehouse', n: 31, r: 20, w: 6.4, h: 6.4, wall: [0.7, 0.33, 0.27], trim: BLUE, name: 'WAREHOUSE', neon: '#ff9a5a' }, { to: 'arena', n: 8, r: 19.6, w: 6.4, h: 7.2, wall: [0.75, 0.62, 0.46], trim: SHUT, name: 'ARENA', neon: '#8fd0ff' },
-  { to: 'lattice', n: -14, r: 20, w: 5.8, h: 5, wall: [0.73, 0.45, 0.42], trim: PINE, name: 'LATTICE', neon: '#9dffc4' }, { to: 'helix', n: -35, r: 20.6, w: 5.4, h: 6, wall: [0.42, 0.5, 0.62], trim: WINE, name: 'HELIX', neon: '#ff8ae0' },
+  { to: 'club', n: 122, r: 19.6, w: 6.2, h: 5.2, wall: [0.5, 0.42, 0.33], trim: WINE, name: 'CLUB', neon: '#ff3b30' }, { to: 'cafe', n: 99, r: 19.6, w: 6.4, h: 4.6, wall: [0.694, 0.358, 0.224], trim: SHUT, name: 'CAFÉ LUA', neon: '#ffc27a' },
+  { to: 'loops', n: 76, r: 20, w: 6, h: 6.8, wall: [0.672, 0.504, 0.269], trim: PINE, name: 'SLIPKNOT', neon: '#a8f0ff' }, { to: 'monolith', n: 54, r: 19.4, w: 5.8, h: 5, wall: [0.403, 0.526, 0.56], trim: BLUE, name: 'MONOLITH', neon: '#d8c4ff' },
+  { to: 'warehouse', n: 31, r: 20, w: 6.4, h: 6.4, wall: [0.65, 0.336, 0.269], trim: BLUE, name: 'WAREHOUSE', neon: '#ff9a5a' }, { to: 'arena', n: 8, r: 19.6, w: 6.4, h: 7.2, wall: [0.739, 0.605, 0.448], trim: SHUT, name: 'ARENA', neon: '#8fd0ff' },
+  { to: 'lattice', n: -14, r: 20, w: 5.8, h: 5, wall: [0.694, 0.47, 0.437], trim: PINE, name: 'LATTICE', neon: '#9dffc4' }, { to: 'helix', n: -35, r: 20.6, w: 5.4, h: 6, wall: [0.526, 0.47, 0.582], trim: WINE, name: 'HELIX', neon: '#ff8ae0' },
 ];
 const DEEP = 5.4;
 const homeOf = (h: House) => ({ x: -sin(h.n * DEG) * (h.r + DEEP / 2), z: -cos(h.n * DEG) * (h.r + DEEP / 2) });
@@ -353,9 +353,22 @@ function decor(given: Decor) {
   // Carousel: what stands still.
   b.add(new THREE.CylinderGeometry(CAROUSEL.r + 0.1, CAROUSEL.r + 0.25, 0.22, 48), paintOf([0.5, 0.06, 0.08]), [CAROUSEL.x, 0.11, CAROUSEL.z]); lamp([CAROUSEL.x, 2.9, CAROUSEL.z + 2.6], [46, 26, 10], 1.4); lamp([CAROUSEL.x - 2.4, 2.9, CAROUSEL.z - 1.4], [24, 14, 5.4], 1.4);
   for (const [x, z, n, c, name] of STALLS) {
-    stall(d, x, z, n, c, name); const at = local(x, z, n), a = n * DEG;
-    // Painted boards outside, so that its back is worth looking at too.
-    for (let i = 0; i < 10; i++) b.box(0.39, 2.6, 0.05, paintOf(i % 2 ? c : [0.74, 0.7, 0.61]), at(-1.8 + i * 0.4, 1.3, -1.17), [0, a, 0]); for (const s of [-1, 1]) for (let i = 0; i < 5; i++) b.box(0.05, 2.6, 0.42, paintOf(i % 2 ? c : [0.74, 0.7, 0.61]), at(s * 2.07, 1.3, -0.88 + i * 0.44), [0, a, 0]);
+    stall(d, x, z, n, c, name, true, false); const at = local(x, z, n), pale: RGB = [0.62, 0.57, 0.47];
+    // Striped canvas hung around it, so that its back is worth looking at too: it falls in folds, deeper towards the hem.
+    const drape = (len: number, put: (u: number, y: number, out: number) => Vec3, seed: number) => {
+      const N = Math.round(len / 0.4);
+      for (let i = 0; i < N; i++) sheet(b, (u, v) => {
+        const q = ((i + u) / N) * len, loose = 0.25 + 0.75 * v, fold = sin(q * 9.5 + seed + 0.5 * sin(q * 3.1)) * 0.6 + sin(q * 17 + seed * 2 + v) * 0.25 + sin(q * 4.1 - v * 1.2) * 0.4;
+        return put(q - len / 2, 2.66 - 2.58 * v - 0.03 * sin((u + i) * PI) ** 2 * (1 - v) + 0.035 * sin(q * 5 + seed) * v, 0.09 + 0.065 * fold * loose);
+      }, 6, 5, canvas(i % 2 ? c : pale));
+    };
+    // Awning, slack between its poles, with a scalloped edge.
+    const top = (u: number, v: number): Vec3 => at(-2.3 + 4.6 * u, 3.02 - 0.24 * v - 0.07 * sin(v * PI) - 0.03 * sin(u * PI * 4) ** 2, -1.4 + 2.9 * v);
+    sheet(b, top, 12, 5, (u) => canvas(floor(u * 12) % 2 ? c : pale));
+    for (const v of [0, 1]) for (let i = 0; i < 12; i++) sheet(b, (u, w) => { const p = top((i + u) / 12, v); return [p[0], p[1] - w * (0.16 + 0.1 * sin(u * PI)), p[2]]; }, 4, 1, canvas(i % 2 ? c : pale));
+    for (const e of [0, 1]) for (let i = 0; i < 8; i++) sheet(b, (u, w) => { const p = top(e, (i + u) / 8); return [p[0], p[1] - w * (0.2 + 0.1 * sin(u * PI)), p[2]]; }, 4, 1, canvas(e ? c : pale));
+    drape(4.12, (u, y, o) => at(u, y, -1.14 - o), x); for (const s of [-1, 1]) drape(2.2, (u, y, o) => at(s * (2.04 + o), y, u - 0.02), z + s);
+    b.tube(at(-2.14, 2.68, -1.2), at(2.14, 2.68, -1.2), 0.03, BEAM, 5); for (const s of [-1, 1]) b.tube(at(s * 2.12, 2.68, -1.2), at(s * 2.12, 2.68, 1.1), 0.03, BEAM, 5);
   }
   for (const [x, z, k] of SHADES) parasol(b, x, z, ([[0.7, 0.12, 0.08], [0.06, 0.32, 0.42], [0.78, 0.42, 0.06]] as RGB[])[k], min(0, land(x, z)));
   // Towels on the sand.
@@ -392,7 +405,7 @@ function decor(given: Decor) {
 }
 
 /** What the fair sells, and where its parasols stand. */
-const STALLS: [number, number, number, RGB, string][] = [[7, 18.4, -90, [0.62, 0.1, 0.08], 'GELADOS'], [-7, 18.4, 90, [0.06, 0.3, 0.4], 'FARTURAS'], [8.4, 3.6, -100, [0.6, 0.34, 0.05], 'PIPOCAS']], SHADES: [number, number, number][] = [[-12.6, 1.4, 0], [-10.2, 3.6, 1], [3.9, 22.3, 2], [-3.9, 22.3, 0], [11.4, 9.4, 1], [-34, 30.2, 2], [-30.4, 35.4, 0], [-33.6, 44.8, 1], [-41, 45.6, 2], [-38, 31.6, 0], [42.4, 44.4, 1], [28, -56, 2]];
+const STALLS: [number, number, number, RGB, string][] = [[7, 18.4, -90, [0.5, 0.12, 0.09], 'GELADOS'], [-7, 18.4, 90, [0.1, 0.28, 0.35], 'FARTURAS'], [8.4, 3.6, -100, [0.55, 0.33, 0.09], 'PIPOCAS']], SHADES: [number, number, number][] = [[-12.6, 1.4, 0], [-10.2, 3.6, 1], [3.9, 22.3, 2], [-3.9, 22.3, 0], [11.4, 9.4, 1], [-34, 30.2, 2], [-30.4, 35.4, 0], [-33.6, 44.8, 1], [-41, 45.6, 2], [-38, 31.6, 0], [42.4, 44.4, 1], [28, -56, 2]];
 // Counter, back and sides of every stall: only the staff stand inside.
 for (const [x, z, n] of STALLS) { const at = local(x, z, n), part = (u: number, v: number, hx: number, hz: number, top: number) => { const p = at(u, 0, v); return turned(p[0], p[2], n, hx, hz, 0, top); }; SOLID.push(part(0, 0.92, 2.1, 0.38, 1.12), part(0, -1.12, 2.1, 0.1, 2.7), part(-2.04, 0, 0.08, 1.2, 2.7), part(2.04, 0, 0.08, 1.2, 2.7)); }
 /** Where people on a walk stop for a while: the fountain, the stalls, the rides, the tops of the bridges, the beach, and behind the audience of every stage. */

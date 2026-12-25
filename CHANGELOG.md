@@ -16,6 +16,8 @@ The big changes in Beamkeys, newest first.
 - **Festival Isles** look far less flat: weathered wood, worn plaster, cloth the sun shines through, real boulders, grass, new palms and carousel horses, clear water with sand banks, deep blue patches and shadows under the piers, sun glitter out to a clean horizon, and a night sky with stars and a moon.
 - **Festival Isles** again: the carousel, the big wheel and the boats throw moving shadows, the pier has handrails with gaps to jump from, the water is sharp up close, and at night the carousel glows with over a thousand warm bulbs.
 - Where there is room to look at people, they keep their face, hands and clothes up to 18 metres away instead of 4. Everybody's walk is better too: feet stay where they land.
+- **Festival Isles** by day: softer walls and summer clothes, signs and street lamps that go out in the sun, stalls hung with folded canvas, and clearer water with no repeating pattern.
+- **Festival Isles** by night: the worn paving of the square shines with the lights around it.
 - Dragging things in the editor no longer rebuilds the whole place each time.
 - Moving between places is quicker. Arriving at Wicker used to freeze the picture for 463 ms; now it takes 123 ms.
 - The map opens about three times sooner the first time, and recovers if its download stalls.

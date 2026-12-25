@@ -162,6 +162,7 @@ export class World {
   /** Pieces of a place that can come loose: the solid and its lines of light, each a mesh of its own. */
   readonly parts = new Map<string, { solid: THREE.Mesh | null; lines: THREE.InstancedMesh | null }>();
   /** The surface everything on the stage is made of, for things that arrive later. */
+  private paved?: THREE.ShaderMaterial;
   get material() { return this.lit; }
   /** LED lines light their surroundings through a handful of merged sources. */
   readonly stripLamps: { x: number; y: number; z: number; radius: number; r: number; g: number; b: number; n: number }[] = [];
@@ -684,7 +685,7 @@ export class World {
     }
     this.furnish(v, b);
     if (v.sculpture) { const m = new THREE.Mesh(v.sculpture(), (this.clay ??= createLitMaterial(this.shared, { matte: true, glow: true }))); m.frustumCulled = false; m.renderOrder = 4; this.place.add(m); }
-    const shell = new THREE.Mesh(b.build(), v.ground === 'void' || ['club', 'plain', 'vault'].includes(v.room?.style ?? '') ? this.lit : this.matte);
+    const shell = new THREE.Mesh(b.build(), v.contact ? (this.paved ??= createLitMaterial(this.shared, { paved: true })) : v.ground === 'void' || ['club', 'plain', 'vault'].includes(v.room?.style ?? '') ? this.lit : this.matte);
     shell.frustumCulled = false;
     shell.matrixAutoUpdate = false;
     shell.userData.owned = true;
@@ -693,16 +694,19 @@ export class World {
     this.place.add(shell);
   }
 
+  private streetLamps: { l: World['lamps'][number]; c: RGB }[] = [];
+  /** In places lit by their own ground, street lamps go out in full sun; the big ones under a roof stay on, lower. */
+  dimLamps(day: number) { const off = Math.min(1, day * 1.15); for (const { l, c } of this.streetLamps) { const k = c[0] > 20 ? 1 - 0.6 * off : 1 - off; l.r = c[0] * k; l.g = c[1] * k; l.b = c[2] * k; } }
   /** Doors, furniture, signs and lamps of the place. */
   private furnish(v: Venue, b: ModelBuilder) {
     this.lamps.length = 0;
     const shine: { m: THREE.Matrix4; c: [number, number, number] }[] = [], Y = Math.PI / 180;
     const glow = (p: RGB, size: RGB, ry: number, c: RGB, rx = 0) => { shine.push({ m: new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry * Y, 0, 'YXZ')), new THREE.Vector3(...size)), c }); };
     const line = (p: RGB, q: RGB, w: number, c: RGB) => { const A = new THREE.Vector3(...p), D = new THREE.Vector3(...q).sub(A), len = D.length(); shine.push({ m: new THREE.Matrix4().compose(A.addScaledVector(D, 0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), D.divideScalar(len)), new THREE.Vector3(len, w, w)), c }); };
-    const sign = (text: string, p: RGB, ry: number, w: number, h: number, color: string, gain: number) => { const m = neonSign(text, w, h, color, gain); m.position.set(...p); m.rotation.y = ry * Y; m.renderOrder = 7; m.userData.owned = m.userData.skin = true; this.place.add(m); };
+    const sign = (text: string, p: RGB, ry: number, w: number, h: number, color: string, gain: number) => { const m = neonSign(text, w, h, color, gain, v.contact ? this.shared : undefined); m.position.set(...p); m.rotation.y = ry * Y; m.renderOrder = 7; m.userData.owned = m.userData.skin = true; this.place.add(m); };
     const ball = (p: RGB, r: number, color: string, label: string, gain: number) => { const m = balloon(label, r, color, gain, this.shared); m.position.set(...p); m.userData.owned = m.userData.skin = true; this.place.add(m); };
     const baskets: THREE.Vector4[] = [], gains: number[] = [], lantern = (p: RGB, r: number, gain: number) => { baskets.push(new THREE.Vector4(...p, r)); gains.push(gain); };
-    const lamp = (p: RGB, c: RGB, radius: number) => { this.lamps.push({ x: p[0], y: p[1], z: p[2], radius, r: c[0], g: c[1], b: c[2] }); };
+    this.streetLamps = []; const lamp = (p: RGB, c: RGB, radius: number) => { const l = { x: p[0], y: p[1], z: p[2], radius, r: c[0], g: c[1], b: c[2] }; this.lamps.push(l); if (v.contact) this.streetLamps.push({ l, c }); };
     const loose = new Map<string, { b: ModelBuilder; shine: typeof shine }>();
     this.parts.clear();
     const part: Decor['part'] = (name) => { const p = loose.get(name) ?? { b: new ModelBuilder(), shine: [] as typeof shine }; loose.set(name, p); return { b: p.b, line: (u, q, w, c) => { line(u, q, w, c); p.shine.push(shine.pop()!); }, glow: (u, s, ry, c, rx) => { glow(u, s, ry, c, rx); p.shine.push(shine.pop()!); } }; };
@@ -857,8 +861,8 @@ function latticeLines(w: Item, tape: THREE.Matrix4[], at: number[], gain: number
   }
 }
 
-/** Tube lettering drawn once into a texture: a white-hot core inside a coloured halo. */
-function neonSign(text: string, w: number, h: number, color: string, gain: number) {
+/** Tube lettering drawn once into a texture: a white-hot core inside a coloured halo. With `sun`, the tubes are off by day and only their pale paint shows. */
+function neonSign(text: string, w: number, h: number, color: string, gain: number, sun?: Uniforms) {
   const H = 160, W = Math.round((H * w) / h), c = document.createElement('canvas'), g = c.getContext('2d')!;
   c.width = W; c.height = H;
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `600 ${H * 0.62}px "Archivo Variable", sans-serif`;
@@ -869,6 +873,11 @@ function neonSign(text: string, w: number, h: number, color: string, gain: numbe
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: { value: tex }, uC: { value: new THREE.Vector3(k.r, k.g, k.b).multiplyScalar(gain) } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); }',
     fragmentShader: 'uniform sampler2D uT; uniform vec3 uC; varying vec2 vUv; void main() { float a = texture2D(uT, vUv).a; gl_FragColor = vec4(uC * (a * a + 0.6 * smoothstep(0.8, 1.0, a)), 1.0); }' });
+  if (sun) {
+    Object.assign(m.uniforms, { uDayMix: sun.uDayMix, uSkyLight: sun.uSkyLight, uSunCol: sun.uSunCol });
+    m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor;
+    m.fragmentShader = 'uniform sampler2D uT; uniform vec3 uC, uSkyLight, uSunCol; uniform float uDayMix; varying vec2 vUv; void main() { float a = texture2D(uT, vUv).a, core = smoothstep(0.8, 1.0, a), off = min(1.0, uDayMix * 1.15), paint = core * off; gl_FragColor = vec4(uC * (a * a + 0.6 * core) * (1.0 - off) + vec3(0.8, 0.77, 0.7) * (uSkyLight * 0.5 + uSunCol * 0.13) * paint, paint); }';
+  }
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
 }
 

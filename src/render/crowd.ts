@@ -183,6 +183,16 @@ interface Close { mesh: THREE.Mesh; actor: Actor; matrices: Float32Array; seed: 
 interface Wanted { guest: Guest; place: Float32Array; look: Float32Array; dist: number; fine: boolean }
 /** Those who walk: who they are, and one set of figures for each pose, at every distance and once for the mirror in the floor. */
 interface Walking { folk: Folk; guests: Guest[]; looks: Float32Array; groups: { ids: number[]; levels: THREE.InstancedBufferGeometry[]; meshes: THREE.Mesh[] }[]; group: THREE.Group; mirror: THREE.Group; shade: THREE.InstancedBufferGeometry | null }
+const WORN = ['top', 'bottom', 'hat', 'bag', 'shoes'] as const, SUMMER = [0xe4dfd2, 0xc9b48f, 0x8f8a74, 0x5d6f84];
+/** Washed out by the sun; some of the loudest are swapped for linen, sand, khaki or denim. */
+function faded(hex: number, h: number) {
+  const r = hex >> 16, g = (hex >> 8) & 255, b = hex & 255, loud = Math.max(r, g, b) - Math.min(r, g, b);
+  if (loud < 60) return hex;
+  if (h < 0.4) return SUMMER[Math.floor(h * 10)];
+  const grey = r * 0.3 + g * 0.55 + b * 0.15, f = (v: number, warm: number) => Math.round(v * 0.4 + grey * 0.45 + warm * 0.15);
+  return (f(r, 190) << 16) | (f(g, 175) << 8) | f(b, 150);
+}
+
 export class Crowd {
   private closeMaterial: THREE.ShaderMaterial;
   private close = new Map<Guest, Close>();
@@ -238,6 +248,7 @@ export class Crowd {
     if (real) { Crowd.shapes?.flat().forEach((g) => g.dispose()); Crowd.shapes = null; return (Crowd.models ??= real.map((l, i) => [...l, simple(CROWD_POSES[i], FAR.cell)])); }
     return (Crowd.shapes ??= CROWD_POSES.map((p) => DETAIL.map((d) => simple(p, d.cell))));
   }
+  private fade(l: Look, n: number) { for (const k of WORN) l.colors[k] = faded(l.colors[k], hash(n, 60 + k.length)); }
   /** Fills the zones, skipping any spot for which `blocked` is true. */
   build(zones: CrowdZone[], blocked: (x: number, z: number, y: number) => boolean) {
     this.last = [zones, blocked];
@@ -260,7 +271,7 @@ export class Crowd {
     let n = 0;
     const b = [1e9, 1e9, -1e9, -1e9];
     const calm = (x: number, z: number, y: number, yaw: number, vibe: ReturnType<typeof vibeAt>, talk: Talk) => {
-      n++; const pose = talk.staff ? 0 : CALM[Math.floor(hash(n, 4) * CALM.length)], l = suit(outfit(n, vibe), pose, n), c = l.colors; if (talk.me % 2 === 0) l.hand = 'none';
+      n++; const pose = talk.staff ? 0 : CALM[Math.floor(hash(n, 4) * CALM.length)], l = suit(outfit(n, vibe), pose, n), c = l.colors; if (talk.me % 2 === 0) l.hand = 'none'; if (this.stage === 'town' && !talk.staff) this.fade(l, n);
       place[pose].push(x, y, z, yaw); guests[pose].push({ pose, look: l, talk });
       look[pose].push(hash(n, 6) * .99999, .9 + .17 * hash(n, 7), pack(c.top) + 4096 * pack(c.bottom), pack(c.skin) + 4096 * pack(c.hair || c.skin)); this.count++;
     };
@@ -300,6 +311,8 @@ export class Crowd {
             : vibeAt(this.stage, n),
           outfitAtSpot = crew ? outfit(n, vibe) : suit(outfit(n, vibe), pose, n),
           c = outfitAtSpot.colors;
+        // Clothes that have seen a few summers.
+        if (this.stage === 'town' && !crew) this.fade(outfitAtSpot, n);
         if (pose === 3) {
           outfitAtSpot.hand = 'phone';
           c.hand = 0x26252b;
@@ -411,7 +424,7 @@ export class Crowd {
     this.folk = folk; if (this.walking) { this.instGroup.remove(this.walking.group); this.group.remove(this.walking.mirror); this.walking = null; } if (!folk?.people.length) return;
     const n = folk.people.length, looks = new Float32Array(n * 4), group = new THREE.Group(), mirror = new THREE.Group(); mirror.visible = false; this.instGroup.add(group); this.group.add(mirror);
     const guests = folk.people.map((p, i): Guest => {
-      const id = 7000 + i, pose = CALM[Math.floor(hash(id, 4) * CALM.length)], look = suit(outfit(id, vibeAt(this.stage, id)), pose, id), c = look.colors; look.hand = 'none';
+      const id = 7000 + i, pose = CALM[Math.floor(hash(id, 4) * CALM.length)], look = suit(outfit(id, vibeAt(this.stage, id)), pose, id), c = look.colors; look.hand = 'none'; if (this.stage === 'town') this.fade(look, id);
       looks.set([p.seed * .99999, p.height, pack(c.top) + 4096 * pack(c.bottom), pack(c.skin) + 4096 * pack(c.hair || c.skin)], i * 4); return { pose, look };
     });
     const groups = CALM.flatMap((pose) => {

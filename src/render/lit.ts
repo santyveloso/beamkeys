@@ -59,6 +59,10 @@ uniform float uPlain;
 uniform vec3 uSunDir;
 #endif
 uniform vec3 uSunCol, uGround;
+
+#ifdef PAVED
+uniform sampler2D uReflection; uniform mat4 uReflectMatrix; uniform float uPlain, uDayMix;
+#endif
 uniform vec2 uSunBias; uniform sampler2D uSunMap; uniform highp sampler2DShadow uSunEdge; uniform mat4 uSunMatrix;
 /** Sun that is not stopped by the stage. Sharp where a thing touches the ground, softer the further its shadow falls. Beyond the map everything is in the open. */
 float sunAt(vec3 P, vec3 N) {
@@ -528,6 +532,15 @@ void main() {
     }
     #endif
   #endif
+  #ifdef PAVED
+  // Paving polished by feet: at night the crowns of the stones give back the lights, the joints stay dull.
+  mediump float polish = 0.0;
+  if (vSurface.x > 13.0 && vSurface.x < 14.0 && G0.y > 0.95 && uPlain < 0.5 && uDayMix < 0.95) {
+    mediump float trod = texture(uNoise, vec3(vW.x * 0.057 - vW.z * 0.025, vW.x * 0.021 + vW.z * 0.019, vW.z * 0.059 + vW.x * 0.027)).r;
+    polish = (1.0 - uDayMix) * mix(0.3, 1.0, smoothstep(0.36, 0.6, trod)) * smoothstep(0.35, 0.95, crease);
+    rough = mix(rough, 0.36, 0.85 * polish); albedo *= 1.0 - 0.3 * polish;
+  }
+  #endif
   mediump vec3 F0 = mix(vec3(0.04), albedo, metal);
   mediump float a = rough * rough, a2 = a * a, a2InvPi = a2 * 0.31830989;
   mediump float nv = max(dot(N, V), 0.05), gV = 0.25 / mix(nv, 1.0, 0.3);
@@ -596,6 +609,17 @@ void main() {
     col += refl * fres * mix(0.45, 1.0, puddle) * step(0.5, N.y);
     #endif
   #endif
+  #ifdef PAVED
+    if (polish > 0.01) {
+      // The sea's mirror picture also holds the fair. Rough stone smears it towards the viewer, so look at three heights along the ray.
+      mediump vec3 Rp = reflect(-V, normalize(mix(vec3(0.0, 1.0, 0.0), N, 0.22))), sum = vec3(0.0); Rp.y = max(Rp.y, 0.02); vec3 far = vW + Rp * (11.0 / max(length(Rp.xz), 0.3));
+      for (int i = 0; i < 3; i++) {
+        vec4 q = uReflectMatrix * vec4(far + vec3(0.0, float(i) * 1.5 - 1.1, 0.0), 1.0); vec2 st = q.xy / q.w * 0.5 + 0.5, e = smoothstep(vec2(0.0), vec2(0.06), st) * smoothstep(vec2(0.0), vec2(0.06), 1.0 - st);
+        sum += min(textureLod(uReflection, clamp(st, 0.0, 1.0), 2.6).rgb, vec3(2.5)) * e.x * e.y;
+      }
+      mediump float gz = 1.0 - max(V.y, 0.0), g2 = gz * gz; col += sum * 0.333 * polish * (0.1 + 1.25 * g2 * gz);
+    }
+  #endif
   #ifdef EMISSIVE
     col += vEmit;
   #endif
@@ -605,12 +629,13 @@ void main() {
 
 export type Uniforms = Record<string, THREE.IUniform>;
 
-export function createLitMaterial(shared: Uniforms, opts: { emissive?: boolean; mirror?: boolean; matte?: boolean; glow?: boolean; lake?: boolean; doubleSided?: boolean } = {}) {
+export function createLitMaterial(shared: Uniforms, opts: { emissive?: boolean; mirror?: boolean; matte?: boolean; glow?: boolean; lake?: boolean; paved?: boolean; doubleSided?: boolean } = {}) {
   const defines: Record<string, string> = {};
   if (opts.emissive) defines.EMISSIVE = '';
   if (opts.mirror) defines.MIRROR = '';
   if (opts.matte) defines.MATTE = '';
   if (opts.lake) defines.LAKE = '';
+  if (opts.paved) defines.PAVED = '';
   if (opts.glow) defines.GLOW = '';
   return new THREE.ShaderMaterial({ defines, uniforms: shared, vertexShader: VERT, fragmentShader: FRAG, side: opts.doubleSided ? THREE.DoubleSide : THREE.FrontSide });
 }
