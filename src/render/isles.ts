@@ -49,7 +49,8 @@ uniform highp sampler2DShadow uSunEdge;
 vec3 sunLight() { return uSunCol; }
 float n3(vec3 p) { return texture(uNoise, p).r; }
 // The same on the ground, cut askew through the volume so that it never shows its tiles.
-float flat3(vec2 p, float s) { return texture(uNoise, vec3(p.x * 0.86 - p.y * 0.37, p.x * 0.31 + p.y * 0.29, p.x * 0.4 + p.y * 0.88) * s).r; }
+vec3 slant(vec2 p, float s) { return vec3(p.x * 0.86 - p.y * 0.37, p.x * 0.31 + p.y * 0.29, p.x * 0.4 + p.y * 0.88) * s; }
+float flat3(vec2 p, float s) { return texture(uNoise, slant(p, s)).r; }
 /** 1 in the sun, 0 behind a house. */
 float sunny(vec3 P) { vec3 c = (uSunMatrix * vec4(P, 1.0)).xyz * 0.5 + 0.5; if (min(c.x, c.y) < 0.004 || max(c.x, c.y) > 0.996) return 1.0; return 0.25 * (texture(uSunEdge, vec3(c.xy, c.z - 0.0012)) + texture(uSunEdge, vec3(c.xy + vec2(0.0007, 0.0003), c.z - 0.0012)) + texture(uSunEdge, vec3(c.xy + vec2(-0.0004, 0.0007), c.z - 0.0012)) + texture(uSunEdge, vec3(c.xy + vec2(-0.0003, -0.0007), c.z - 0.0012))); }
 /** The same with a single look, for wide water. */
@@ -148,21 +149,33 @@ export function isles(shared: Uniforms, w: Isles) {
           if (back > -2.6 && age < 5.0) { float open = 0.7 + max(back, 0.0) * 0.3, fade = exp(-max(age, 0.0) * 1.1) * min(1.0, k.w / 5.0); foam += fade * (smoothstep(0.55 + 0.05 * back, 0.0, abs(side - open)) * 0.9 + smoothstep(0.9, 0.1, side) * smoothstep(0.5, 2.5, back) * 0.8); w.slope += vec2(c, -s) * sin((side - open) * 5.0) * fade * 0.14 * smoothstep(2.0, 0.0, abs(side - open)); } }
         for (int i = 0; i < 6; i++) { vec4 k = uSplash[i]; if (k.z < 0.0) continue; vec2 q = vW.xz - k.xy; float r = length(q) + 1e-3, front = k.w * sqrt(k.z) * 1.3, on = (1.0 - k.z) * smoothstep(0.9, 0.0, abs(r - front)); foam += on * 0.9 + (1.0 - k.z) * (1.0 - k.z) * smoothstep(k.w * 0.6, 0.0, r); w.slope += q / r * sin((r - front) * 7.0) * on * 0.5; }
         // Close by, the small ripples that make water look sharp.
-        float crisp = 1.0 - smoothstep(12.0, 55.0, dist); if (crisp > 0.0) { vec2 a = texture(uNoise, vec3(vW.xz * 0.55 + uTime * vec2(0.05, 0.03), uTime * 0.07)).rg, b = texture(uNoise, vec3(vW.zx * 1.35 - uTime * vec2(0.04, 0.07), uTime * 0.11 + 0.5)).rg; w.slope += ((a - 0.5) * 0.5 + (b - 0.5) * 0.4 * smoothstep(0.35, 0.08, foot)) * crisp * smoothstep(0.1, 2.2, d); }
+        float crisp = 1.0 - smoothstep(12.0, 55.0, dist);
+        // By day they only tip the mirror a little, or it fills with blue sky: most of what they do is bend the light inside the water.
+        float daylight = smoothstep(0.0, 0.8, sun.x), nearDay = crisp * daylight; vec2 rip = vec2(0.0); float thread = 0.0;
+        if (crisp > 0.0) {
+          // The noise is a small cube that repeats, so it is cut aslant, bent and moved through: no two spots of the sea look alike.
+          vec2 far2 = texture(uNoise, vec3(vW.x * 0.031 + vW.z * 0.017, uTime * 0.006, vW.z * 0.029 - vW.x * 0.013)).rg - 0.5, p = vW.xz + far2 * 0.9; float t = uTime * 0.11;
+          vec2 a = texture(uNoise, slant(p + uTime * vec2(0.09, 0.05), 0.37) + vec3(0.0, t, far2.x * 0.3)).rg, b = texture(uNoise, slant(vec2(p.y, -p.x) - uTime * vec2(0.06, 0.12), 0.83) + vec3(far2.y * 0.4, 0.4, -t * 1.4)).rg; float fineOne = smoothstep(0.35, 0.08, foot);
+          rip = (vec2(a.r - 0.5, b.r - 0.5) * 0.8 + vec2(b.r - 0.5, 0.5 - a.r) * 0.45 * fineOne) * crisp * smoothstep(0.1, 2.2, d); w.slope += rip * mix(1.0, 0.3, daylight);
+          thread = (smoothstep(0.045, 0.0, abs(a.r - b.r)) + smoothstep(0.03, 0.0, abs(a.r + b.r - 1.04)) * 0.7) * smoothstep(0.2, 0.04, foot) * smoothstep(0.3, 1.5, d);
+        }
         vec3 N = normalize(vec3(-w.slope.x, 1.0, -w.slope.y)), diff, spec; float nv = max(dot(N, V), 0.02), wide = sqrt(w.rough); vec3 R = reflect(-V, N); R.y = abs(R.y) + wide; R = normalize(R);
         // Lamps drown in the midday sun, and far away their pools on the water are too small to see.
         float lamps = smoothstep(130.0, 95.0, dist) * smoothstep(3.0, 2.0, sun.x); diff = spec = vec3(0.0); if (lamps > 0.0) { rig(vW, N, V, 90.0, diff, spec); diff *= lamps; spec *= lamps; } diff += vec3(1.0, 0.56, 0.24) * uWarm * vL.z * 0.8; float fr = 0.02 + 0.98 * pow(1.0 - nv, 5.0) / (1.0 + 9.0 * wide);
+        fr *= 1.0 - 0.28 * nearDay;
         // Pale sand with dark meadows of weed, seen through water that takes the red first.
-        vec2 at = vW.xz - V.xz / max(V.y, 0.3) * d * 0.5 + w.slope * min(d, 2.5) * 0.22 * crisp; float weed = 0.0, stones = 0.0, fineBed = 0.5, plain = smoothstep(5.0, 7.4, d);
+        vec2 at = vW.xz - V.xz / max(V.y, 0.3) * d * 0.5 + (w.slope * mix(0.22, 0.045, daylight) + rip * 0.14 * daylight) * min(d, 2.5) * crisp; float weed = 0.0, stones = 0.0, fineBed = 0.5, plain = smoothstep(5.0, 7.4, d);
         if (plain < 1.0) weed = smoothstep(0.5, 0.62, flat3(at, 0.045) * 0.65 + flat3(at, 0.19) * 0.35) * smoothstep(0.7, 2.0, d) * (1.0 - plain);
         if (plain < 1.0) stones = smoothstep(0.5, 0.6, flat3(at, 0.11) * 0.55 + flat3(at, 0.42) * 0.45) * (1.0 - plain); if (dist < 60.0) fineBed = mix(flat3(at, 0.7) * 0.6 + flat3(at + w.slope * 0.8, 2.3) * 0.4, 0.5, max(plain, smoothstep(45.0, 60.0, dist)));
-        vec3 bed = mix(vec3(0.6, 0.53, 0.39), vec3(0.055, 0.075, 0.035), weed * 0.9); bed = mix(bed, vec3(0.2, 0.175, 0.12), stones * 0.8) * mix(0.15 + 1.7 * fineBed, 0.45 + 1.5 * smoothstep(0.36, 0.64, fineBed), 0.8 * crisp);
-        float net = smoothstep(0.05, 0.4, d) * exp(-d * mix(0.3, 0.17, crisp)) / (1.0 + dist * dist * mix(0.0012, 0.0005, crisp)); net = net > 0.05 ? (net - 0.05) * caustic(at * 0.27 + (vec2(flat3(at, 0.05), flat3(at + 31.0, 0.05)) - 0.5) * 2.2, uTime * 0.6) : 0.0;
+        vec3 bed = mix(vec3(0.6, 0.53, 0.39), vec3(0.055, 0.075, 0.035), weed * 0.9); bed = mix(bed, vec3(0.2, 0.175, 0.12), stones * 0.8) * mix(mix(0.15 + 1.7 * fineBed, 0.32 + 1.36 * fineBed, nearDay), 0.45 + 1.5 * smoothstep(0.36, 0.64, fineBed), 0.8 * (crisp - nearDay));
+        float reach = crisp;
+        float net = smoothstep(0.05, 0.4, d) * exp(-d * mix(0.3, 0.17, reach)) / (1.0 + dist * dist * mix(0.0012, 0.0005, reach)); net = net > 0.05 ? (net - 0.05) * caustic(at * 0.27 + rip * 0.12 * daylight + (vec2(flat3(at, 0.05), flat3(at + 31.0, 0.05)) - 0.5) * 2.2, uTime * 0.6) : 0.0;
         float onTop = sunny1(vW), below = d > 6.5 ? onTop : dist < 45.0 ? sunny(vec3(at.x, vW.y - d * 0.75, at.y)) : sunny1(vec3(at.x, vW.y - d * 0.75, at.y));
         vec3 whole = sun * max(S.y, 0.0) * 0.3183, direct = whole * mix(1.0, below, 0.85), lightIn = uSkyLight * 0.5 + direct + diff * 0.2, onBed = uSkyLight * 0.45 + direct * (0.7 + 1.6 * net) + diff * (0.3 + net); lightIn *= 1.0 - 0.6 * vL.w; onBed *= 1.0 - 0.7 * vL.w;
-        vec3 body = poolColour(d, bed, mix(vec3(0.007, 0.055, 0.064), vec3(0.004, 0.028, 0.062), smoothstep(2.0, 6.5, d)) * mix(vec3(1.0), mix(vec3(0.7, 0.72, 0.85), vec3(1.3, 1.3, 1.45), bank * 0.6 + gust * 0.4), open), vec3(0.42, 0.105, 0.1), max(V.y, 0.08), lightIn, onBed);
-        vec3 c = body * (1.0 - fr) + mirrored(vW, R, -w.slope * vec2(0.05, 0.12) / (1.0 + dist * 0.006), 0.8 + 2.0 * wide) * fr + spec * 0.55 + sun * onTop * glitter(N, V, S, w.rough * 2.0 + 0.003) * 0.9; if (uNight > 0.02) c += vec3(0.42, 0.5, 0.66) * uNight * glitter(N, V, MOON, w.rough * 0.6 + 0.002) * 0.022;
-        if (foam > 0.001) foam *= smoothstep(0.32, 0.62, lace(vW.xz * 1.4, uTime * 1.6) + 0.35 * min(foam, 1.0)); if (vL.y < 7.0) foam += foamAt(vW.xz, vL.y * 1.6 + 0.6, w.height * 0.4, uTime) * 0.5 * smoothstep(7.0, 2.0, vL.y) / (1.0 + foot);
+        vec3 body = poolColour(d, bed, mix(vec3(0.007, 0.055, 0.064), vec3(0.004, 0.028, 0.062), smoothstep(2.0, 6.5, d)) * mix(vec3(1.0), mix(vec3(0.7, 0.72, 0.85), vec3(1.3, 1.3, 1.45), bank * 0.6 + gust * 0.4), open), vec3(0.42, 0.105, 0.1), max(V.y, 0.08), lightIn, onBed); body *= 1.0 + nearDay * (0.3 + 0.7 * below) * (0.7 * net + 0.22 * thread - 0.1 + clamp(dot(rip, vec2(1.35, 1.05)), -0.2, 0.28));
+        vec3 c = body * (1.0 - fr) + mirrored(vW, R, -w.slope * vec2(0.05, 0.12) / (1.0 + dist * 0.006), 0.8 + 2.0 * wide) * fr + spec * 0.55 + sun * onTop * glitter(normalize(N - vec3(rip.x, 0.0, rip.y) * 0.55 * daylight), V, S, w.rough * 2.0 + 0.003) * 0.9; if (uNight > 0.02) c += vec3(0.42, 0.5, 0.66) * uNight * glitter(N, V, MOON, w.rough * 0.6 + 0.002) * 0.022;
+        if (foam > 0.001) foam *= smoothstep(0.32, 0.62, lace(vW.xz * 1.4, uTime * 1.6) + 0.35 * min(foam, 1.0));
+        if (vL.y < 7.0) foam += foamAt(vW.xz, vL.y * 1.6 + 0.6, w.height * 0.4, uTime) * 0.5 * (1.0 - smoothstep(2.0 - 1.8 * nearDay, 7.0 - 5.8 * nearDay, vL.y)) / (1.0 + foot);
         c = mix(c, vec3(0.8, 0.83, 0.83) * (uSkyLight * 0.45 + whole * onTop + diff * 0.3183), clamp(foam, 0.0, 0.94));
         // Towards the sun the open sea shines, in the gusts and in single sparks.
         if (sun.x > 0.01) { float to = max(dot(-V.xz, S.xz) / max(length(V.xz) * length(S.xz), 0.001), 0.0), wash = to * smoothstep(25.0, 220.0, dist), spark = smoothstep(0.6, 0.7, flat3(vW.xz + uTime * 0.6, 0.31) * 0.5 + flat3(vW.xz - uTime * 0.5, 0.83) * 0.5) / (1.0 + foot * 1.5); c += sun * onTop * wash * (0.012 + 0.055 * gust + 0.45 * spark) * (0.35 + 0.65 * open); }

@@ -280,7 +280,7 @@ void main() {
       } else {
         // Sea-worn wood. The grain runs along the piece: The metal channel holds its direction, half turns from +x, or 2 when it stands up.
         T = vSurface.y > 1.5 ? vec3(0, 1, 0) : vec3(cos(vSurface.y * 3.14159), 0.0, sin(vSurface.y * 3.14159)); mediump float end = smoothstep(0.75, 0.95, abs(dot(N, T))); B = normalize(cross(N, T) + 1e-4);
-        float px = max(length(fwidth(vW)), 0.00001), along = dot(vW, T), across = vSurface.y > 1.5 ? vW.x * 0.8 + vW.z * 0.6 : dot(vW.xz, vec2(-T.z, T.x)) + vW.y * 0.9;
+        float px = max(length(fwidth(vW)), 0.00001), along = dot(vW, T), across = vSurface.y > 1.5 ? (abs(N.x) > abs(N.z) ? vW.z : vW.x) : dot(vW.xz, vec2(-T.z, T.x)) + vW.y * 0.9;
         float own = fract(vAlbedo.r * 91.7) * 7.0, knot = 0.0, fine = 1.0 - smoothstep(0.004, 0.024, px), close = 1.0 - smoothstep(0.0008, 0.004, px);
         bool deck = vSurface.x < 14.55;
         if (deck) { rough = 0.81; albedo = mix(albedo, vec3(0.34, 0.27, 0.21), smoothstep(0.045, 0.2, px)); }
