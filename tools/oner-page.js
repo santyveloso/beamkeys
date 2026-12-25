@@ -5,11 +5,12 @@ import { PACKED } from '/src/render/post.ts';
 
 const smooth = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * x * (x * (6 * x - 15) + 10); };
 /** Cubic Hermite through keys [beat, value...] at uneven times. A turning point is a rest, so nothing overshoots. */
-function curve(keys, b) {
+function curve(keys, b, flow = 0) {
   const n = keys.length; if (b <= keys[0][0]) return keys[0].slice(1); if (b >= keys[n - 1][0]) return keys[n - 1].slice(1);
   let i = 0; while (keys[i + 1][0] < b) i++;
   const [p, q] = [keys[i], keys[i + 1]], h = q[0] - p[0], t = (b - p[0]) / h, slope = (j, k) => {
-    if (j === 0 || j === n - 1) return 0;
+    // A shot may be cut while it is moving: `flow` is how much of its speed is there at the first and last frame.
+    if (j === 0 || j === n - 1) { const a = j ? n - 2 : 0; return (flow * (keys[a + 1][k] - keys[a][k])) / (keys[a + 1][0] - keys[a][0]); }
     const h0 = keys[j][0] - keys[j - 1][0], h1 = keys[j + 1][0] - keys[j][0], a = (keys[j][k] - keys[j - 1][k]) / h0, c = (keys[j + 1][k] - keys[j][k]) / h1;
     return a * c <= 0 ? 0 : (3 * (h0 + h1)) / ((2 * h1 + h0) / a + (h1 + 2 * h0) / c);
   };
@@ -68,10 +69,14 @@ export function setup(take) {
   let on = null; f.update = (dt) => { if (shot(beat) !== on) { on = shot(beat); if (on?.hang) { was = speed = null; f.swing.fill?.(0); f.sway.fill?.(0); } } const now = pose(beat); f.now = now; const v = was ? now.map((x, i) => (x - was[i]) / dt) : [0, 0, 0, 0], a = speed ? v.map((x, i) => (x - speed[i]) / dt) : [0, 0, 0, 0]; was = now; speed = v;
     const n = Math.max(1, Math.ceil(dt * HZ)); for (let k = 0; k < n; k++) for (const [ax, i, reach] of [[0, 2, 12], [1, 0, 6]]) { const push = Math.max(-3, Math.min(3, a[i] * reach)) * 0.16; f.swing[ax] += (push - f.sway[ax] * 1.6 - f.swing[ax] * 0.5) * (dt / n); f.sway[ax] += f.swing[ax] * (dt / n); } };
 
+  const state = { gain: 1, spot: [0, 0], wide: 0 }, film = take.film;
   // Every exposure of a frame is added up as light, before the film curve: beams leave trails, not ghosts.
   const sum = new THREE.WebGLRenderTarget(W, H, { type: THREE.FloatType, depthBuffer: false }), packed = new THREE.WebGLRenderTarget(W, H, { ...PACKED, depthBuffer: false });
   const vert = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-  const add = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: 'varying vec2 vUv; uniform sampler2D uT; uniform float uK; void main() { gl_FragColor = vec4(min(texture2D(uT, vUv).rgb, vec3(60.0)) * uK, 1.0); }', uniforms: { uT: { value: null }, uK: { value: 1 } }, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
+  const add = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: `varying vec2 vUv; uniform sampler2D uT; uniform float uK, uBarrel, uWide; uniform vec2 uSpot, uShape; void main() {
+    // Towards the corners the barrel of the lens hides part of the glass, so circles of light turn into cat's eyes. Closed down, the small opening is clear of it.
+    float open = 1.0; if (uBarrel > 0.0 && uWide > 0.0) open = 1.0 - smoothstep(0.96, 1.04, length(uSpot * uWide + (vUv - 0.5) * uShape * uBarrel));
+    gl_FragColor = vec4(min(texture2D(uT, vUv).rgb, vec3(60.0)) * uK * open, 1.0); }`, uniforms: { uT: { value: null }, uK: { value: 1 }, uBarrel: { value: film?.barrel ?? 0 }, uWide: { value: 0 }, uSpot: { value: new THREE.Vector2() }, uShape: { value: new THREE.Vector2(W, H).multiplyScalar(2 / Math.hypot(W, H)) } }, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
   const copy = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: 'varying vec2 vUv; uniform sampler2D uT; void main() { gl_FragColor = vec4(texture2D(uT, vUv).rgb, 1.0); }', uniforms: { uT: { value: null } }, depthTest: false, depthWrite: false });
   // Anamorphic glass: bright points draw a thin blue line across the picture, bleed a little red into the film around them, and the corners fall off.
   const half = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(W >> 1, H >> 2, { type: THREE.HalfFloatType, depthBuffer: false }));
@@ -88,34 +93,48 @@ export function setup(take) {
     [0.0022, 0.0085, 0.032].forEach((k, i) => { b = half[1 + (i % 2)]; smear.uniforms.uT.value = a.texture; smear.uniforms.uStep.value = k; e.post.draw(smear, b); a = b; });
     const u = glass.uniforms; u.uT.value = from.texture; u.uS.value = a.texture; u.uB.value = half[0].texture; u.uGain.value = state.gain; u.uFold.value.set(...(state.fold ?? [0, 0])); u.uStreak.value = take.glass.streak; u.uBarrel.value = take.glass.barrel; u.uFall.value = take.glass.fall; e.post.draw(glass, to);
   };
-  const state = { gain: 1 };
-  const post = e.post, finish = post.finish.bind(post); let job = null;
+  const post = e.post, finish = post.finish.bind(post); let job = null, metered = null;
   post.finish = (scene, dt, out) => {
     if (!job) return finish(scene, dt, out);
     if (job.i === 0) { r.setRenderTarget(sum); r.setClearColor(0, 0); r.clear(true, false, false); }
-    add.uniforms.uT.value = scene.texture; add.uniforms.uK.value = 1 / job.n; post.draw(add, sum);
-    if (job.i === job.n - 1) { if (take.glass) throughGlass(sum, packed); else { copy.uniforms.uT.value = sum.texture; post.draw(copy, packed); } finish(packed, job.dt, out); }
+    // Real glass gathers a little more light at its rim, which gives circles of light an edge.
+    const edge = film?.rim ?? 0, r2 = state.spot[0] ** 2 + state.spot[1] ** 2; add.uniforms.uSpot.value.set(...state.spot); add.uniforms.uWide.value = state.wide;
+    add.uniforms.uT.value = scene.texture; add.uniforms.uK.value = (1 + edge * (r2 * r2 - 1 / 3)) / job.n; post.draw(add, sum);
+    if (job.i === job.n - 1) { if (film && shot(beat) !== metered) { metered = shot(beat); post.resetExposure(); } if (take.glass) throughGlass(sum, packed); else { copy.uniforms.uT.value = sum.texture; post.draw(copy, packed); } finish(packed, job.dt, out); }
   };
 
+  if (film) {
+    // The film: strong light burns towards warm white, a veil of light lies over the dark around it, and the grain lives in the middle tones.
+    const m = post.final, cutAt = m.fragmentShader.indexOf('float l = dot(col, vec3(0.333))'), last = post.mips.length - 1;
+    Object.assign(m.uniforms, { uVeil: { value: post.mips[last].texture }, uBurn: { value: film.burn ?? 0 }, uHaze: { value: film.veil ?? 0 }, uGrain: { value: film.grain ?? 0 }, uFrame: { value: 0 } });
+    m.fragmentShader = m.fragmentShader.slice(0, cutAt).replace('uniform sampler2D uScene', 'uniform sampler2D uVeil; uniform float uBurn, uHaze, uGrain, uFrame; uniform sampler2D uScene')
+      .replace('void main() {', `float n1(vec2 p, float k) { float s = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) s += (h(p + vec2(float(x), float(y)) + k + fract(uFrame * 0.6180340) * 917.0) - 0.5) * exp(-0.9 * float(x * x + y * y)); return s * 2.06; }
+      void main() {`)
+      .replace('col *= texture2D(uExposure', 'vec3 veil = vec3(0.0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) veil += texture2D(uVeil, at + vec2(float(x), float(y)) * vec2(0.09, 0.2)).rgb / 9.0; col += veil * uHaze;\n col *= texture2D(uExposure')
+      .replace('col = agx(col);', 'float top = max(col.r, max(col.g, col.b)), burn = uBurn * smoothstep(1.4, 7.0, top); col = mix(col, vec3(1.0, 0.9, 0.78) * mix(dot(col, vec3(0.2126, 0.7152, 0.0722)), top, 0.6), burn); col = agx(col);')
+      + `float l = dot(col, vec3(0.2126, 0.7152, 0.0722)), much = uGrain * mix(0.35, 1.0, smoothstep(0.0, 0.08, l)) * mix(1.0, 0.25, smoothstep(0.2, 0.75, l)); vec2 p = gl_FragCoord.xy;
+      col += much * (n1(p, 0.0) + 0.4 * vec3(n1(p, 31.0), n1(p, 57.0), n1(p, 83.0))); gl_FragColor = vec4(col + (h(p + 7.7 + fract(uFrame * 0.7548777) * 311.0) - 0.5) / 1023.0, 1.0); }`;
+    m.needsUpdate = true;
+  }
   const eye = new THREE.Vector3(), aim = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), to = new THREE.Vector3(), to2 = new THREE.Quaternion(), tmp = new THREE.Vector3(), axis = new THREE.Vector3();
   const hand = (t, a, p) => Math.sin(t * a + p) + 0.5 * Math.sin(t * a * 2.3 + p * 3);
   /** Where the lens is. `spot` is a place on the glass, `sub` a place inside one pixel. */
   function lens(b, spot = [0, 0], sub = [0, 0]) {
-    const c = shot(b) ?? take.camera, t = b * spb, [px, py, pz] = curve(c.pos, b), [lx, ly, lz] = curve(c.look, b), roll = curve(c.roll, b)[0]; let fov, aperture, focus; state.fold = c.fold;
+    const c = shot(b) ?? take.camera, t = b * spb, flow = c.flow ?? film?.flow ?? 0, [px, py, pz] = curve(c.pos, b, flow), [lx, ly, lz] = curve(c.look, b, flow), roll = curve(c.roll, b, flow)[0]; let fov, aperture, focus; state.fold = c.fold;
     const h = ramp(c.hand, b), shake = take.hits.reduce((m, [at, g]) => (b >= at ? m + g * Math.exp(-(b - at) * spb * 5) : m), 0);
     eye.set(px + hand(t, 1.1, 1) * h, py + hand(t, 1.4, 2) * h * 0.7, pz); aim.set(lx, ly, lz); const L = eye.distanceTo(aim);
     aim.x += (hand(t, 0.9, 4) * h * 0.1 + Math.sin(t * 71) * shake * 0.012) * L; aim.y += (hand(t, 1.2, 5) * h * 0.1 + Math.sin(t * 83 + 1) * shake * 0.014) * L;
     cam.up.set(0, 1, 0);
     // Bolted to the block: x along it, y up from its middle, z towards the crowd.
     if (c.ride) { const n = pose(b), q = to2.setFromEuler(new THREE.Euler(n[0], n[1], n[2])); for (const v of [eye, aim]) v.applyQuaternion(q).add(at0).add(d0.set(f.sway[0], n[3], f.sway[1])); cam.up.applyQuaternion(q); }
-    cam.position.copy(eye);
+    cam.position.copy(eye); state.spot = spot; state.wide = 0;
     if (c.mm) {
       // A real lens: focal length in millimetres, a stop, and somebody pulling focus from one point to another.
-      const mm = curve(c.mm, b)[0], stop = Math.exp(curve(c.stop.map(([at, n]) => [at, Math.log(n)]), b)[0]), k = c.pull.length - 1; let i = 0; while (i < k && c.pull[i + 1][0] <= b) i++;
+      const mm = curve(c.mm, b, flow)[0], stop = Math.exp(curve(c.stop.map(([at, n]) => [at, Math.log(n)]), b)[0]), k = c.pull.length - 1; let i = 0; while (i < k && c.pull[i + 1][0] <= b) i++;
       const [p, q] = [c.pull[i], c.pull[Math.min(k, i + 1)]], u = q[0] > p[0] ? (b - p[0]) / (q[0] - p[0]) : 0, far = (v) => { const w = tmp.set(v[1], v[2], v[3]); if (c.ride) w.applyQuaternion(to2).add(at0).add(d0.set(f.sway[0], pose(b)[3], f.sway[1])); return Math.max(0.5, w.sub(eye).dot(axis.copy(aim).sub(eye).normalize())); };
       // Focus moves evenly on the ring of the lens, that is in one over the distance.
       focus = 1 / (1 / far(p) + (1 / far(q) - 1 / far(p)) * smooth(u)); const image = (mm * focus * 1000) / (focus * 1000 - mm);
-      fov = (2 * Math.atan(10.42 / 2 / image) * 180) / Math.PI; aperture = mm / stop / 2000; state.gain = Math.min(1, (take.open / stop) ** 1.6); state.blades = Math.min(1, Math.max(0, (stop - 1.6) / 3));
+      fov = (2 * Math.atan(10.42 / 2 / image) * 180) / Math.PI; aperture = mm / stop / 2000; state.gain = Math.min(1, (take.open / stop) ** 1.6); state.wide = Math.min(1, (film?.widest ?? 1.2) / stop); state.blades = Math.min(1, Math.max(0, (stop - 1.6) / 3));
     } else [fov, aperture, focus] = [c.fov, c.aperture, c.focus].map((k) => curve(k, b)[0]); cam.lookAt(aim); cam.rotateZ((roll * Math.PI) / 180);
     if (aperture > 0 && (spot[0] || spot[1])) {
       // The point in focus stays where it is while the eye moves over the glass.
@@ -127,10 +146,10 @@ export function setup(take) {
     cam.position.y = Math.max(cam.position.y, 0.08);
     cam.fov = fov; cam.setViewOffset(W, H, sub[0], sub[1], W, H); cam.updateMatrixWorld(); cam.updateProjectionMatrix(); return { eye: eye.toArray(), fov, focus, aperture };
   }
-  const events = take.cues.flatMap(([on, off, k]) => [[on, true, k], [off, false, k]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]); let next = 0;
+  const events = take.cues.flatMap(([on, off, k]) => [[on, true, k], [off, false, k]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]); let next = 0, clocked = false;
   function step(b, dt) {
     beat = b; while (next < events.length && events[next][0] <= b) { const [, on, k] = events[next++]; if (on) show.down(k); else show.up(k); }
-    show.ambience = take.palette.filter(([at]) => at <= b || at === 0).at(-1)[1]; show.clock.beat = b - dt / spb; e.lastAim?.fill(99); show.frame(dt);
+    show.ambience = take.palette.filter(([at]) => at <= b || at === 0).at(-1)[1]; show.clock.beat = b - dt / spb; e.lastAim?.fill(99); if (clocked) show.time = b * spb - dt; show.frame(dt);
   }
   const order = (i, n) => { const k = (i * 7 + 3) % n, a = k * 2.39996, d = Math.sqrt((k + 0.5) / n); return [Math.cos(a) * d, Math.sin(a) * d]; };
   /** One frame of the film: the shutter is open for `open` of it. */
@@ -143,6 +162,11 @@ export function setup(take) {
   beat = 0; lens(0); lab.run(1.5); show.clock.beat = 0; void fresh;
   /** Plays without drawing every frame, for tests of one moment. */
   const skip = (from, to, fps) => { for (let i = from; i < to; i++) { e.unseen = i < to - 5 && (i - from) % 6 !== 0; frame(i, fps, 1); } e.unseen = false; };
+  /** Runs up to a shot from a clean start: nothing of what was drawn before is left in the swing, the exposure, the smoke or the crowd. */
+  const settle = (from, to, fps) => {
+    for (const [, , k] of events) show.up(k); next = 0; on = null; was = speed = null; f.swing.fill?.(0); f.sway.fill?.(0); show.mixer.energy = 0.3; metered = null; clocked = true;
+    skip(from, to, fps); post.resetExposure();
+  };
   /** Metres between the lens and the nearest thing it must not touch. */
   function room(b) {
     lens(b); const h = venue.hung, n = pose(b), L = lab.left, turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(n[0], n[1], n[2])), mid = new THREE.Vector3(...h.at).add(new THREE.Vector3(0, n[3], 0)), p = eye.clone().sub(mid).applyQuaternion(turn.clone().invert());
@@ -151,5 +175,25 @@ export function setup(take) {
     const man = take.man ? Math.hypot(Math.max(0, Math.hypot(eye.x - take.man[0], eye.z - take.man[1]) - 0.35), Math.max(0, eye.y - 1.9)) : 99;
     return { block: +d.toFixed(2), cable: +cable.toFixed(2), man: +man.toFixed(2), wall: +Math.min(20 - Math.abs(eye.x), 24 - Math.abs(eye.z), 28 - eye.y, eye.y).toFixed(2), eye: eye.toArray().map((x) => +x.toFixed(1)) };
   }
-  return { frame, skip, room, lens };
+  /** The picture as sixteen-bit numbers, top row first. */
+  const wide = new THREE.WebGLRenderTarget(W, H, { type: THREE.FloatType, depthBuffer: false }), pixels = new Float32Array(W * H * 4), deep = new Uint16Array(W * H * 3);
+  function picture(i, fps, n, open) {
+    if (film) post.final.uniforms.uFrame.value = i + 1;
+    const draw = post.finish; post.finish = (scene, dt) => draw(scene, dt, wide); try { frame(i, fps, n, open); } finally { post.finish = draw; }
+    r.readRenderTargetPixels(wide, 0, 0, W, H, pixels);
+    for (let y = 0, k = 0; y < H; y++) for (let x = 0, o = (H - 1 - y) * W * 4; x < W; x++, o += 4) for (let c = 0; c < 3; c++) { const v = pixels[o + c]; deep[k++] = v <= 0 ? 0 : v >= 1 ? 65535 : v * 65535 + 0.5; }
+    return deep;
+  }
+  /** How many exposures frame i needs: enough that the copies of an edge lie a few pixels apart, in its circle of blur and along its trail. */
+  const world0 = new THREE.Vector3(), seen = new THREE.Vector3();
+  function need(i, fps, open, most) {
+    const at = (t) => { const g = lens(t / fps / spb), n = pose(t / fps / spb), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(n[0], n[1], n[2])), all = []; cam.updateMatrixWorld(true);
+      const px = H / 2 / Math.tan((g.fov * Math.PI) / 360); for (const y of [-3.6, 3.6, 0]) for (const z of [-2.2, 2.2]) for (let k = 0; k < 22; k++) {
+        world0.set(((k + 0.5) / 22 * 2 - 1) * 11.64, y, z).applyQuaternion(q).add(at0); world0.y += n[3]; seen.copy(world0).applyMatrix4(cam.matrixWorldInverse); const d = -seen.z;
+        all.push(d > 0.3 ? { x: (seen.x / d) * px, y: (seen.y / d) * px, d, blur: g.aperture > 0 ? 2 * g.aperture * Math.abs(1 / g.focus - 1 / d) * px : 0 } : null); } return all; };
+    const a = at(i), b = at(i + open); let want = 12;
+    a.forEach((p, k) => { const q = b[k]; if (!p || !q || Math.abs(p.x) - p.blur > W * 0.55 || Math.abs(p.y) - p.blur > H * 0.55) return; const trail = Math.hypot(q.x - p.x, q.y - p.y), gap = (6 * H) / 804; want = Math.max(want, ((0.89 * p.blur) / gap) ** 2, (1.6 * trail) / gap); });
+    return Math.round(Math.min(most, want));
+  }
+  return { frame, skip, settle, room, lens, picture, need, cuts: take.shots?.map((x) => x.from) };
 }
