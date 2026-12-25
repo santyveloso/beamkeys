@@ -63,6 +63,16 @@ export class Engine {
   readonly particles: Particles;
   readonly colliders = new Colliders();
   readonly field = new LightField();
+  /** Light that is not on the rig: beams of [x, y, z, dx, dy, dz, r, g, b, spread, length or 0 to look for the ground, softness], laser lines, flares and lamps. Emptied after every frame. */
+  readonly extra = { beams: [] as number[][], lines: [] as number[][], flares: [] as number[][], lamps: [] as PointLight[] };
+  /** A mirror and the place in front of it need not agree: 1 = the show runs only in the mirror, 2 = only in front of it. */
+  mirrorShow: 0 | 1 | 2 = 0;
+  /** Left and right of the finished picture change places. */
+  set mirrored(on: boolean) { this.post.final.uniforms.uFlip.value = on ? 1 : 0; }
+  /** Called when every lamp has its place, before their light is counted. */
+  onPose: (() => void) | null = null;
+  /** Called with every laser line of the frame, before they are sent. */
+  onLaser: ((l: { count: number; capacity: number; arrays: Record<'iFrom' | 'iTo' | 'iColor', Float32Array> }) => void) | null = null;
   venue: Venue = VENUES.festival;
   /** Editor helpers drawn over the finished scene. */
   readonly overlay = new THREE.Scene();
@@ -73,7 +83,7 @@ export class Engine {
   private items: readonly Item[] = [];
   private post: Post;
   private visuals: Visuals;
-  private shared: Uniforms;
+  readonly shared: Uniforms;
   private hdr!: THREE.WebGLRenderTarget;
   private volume!: THREE.WebGLRenderTarget;
   private halfDepth!: THREE.WebGLRenderTarget;
@@ -92,7 +102,7 @@ export class Engine {
   private lasers: Instances;
   private veils: Instances;
   private sky: THREE.Mesh;
-  private fabric: Fabric | null = null;
+  fabric: Fabric | null = null;
   private fabricOf: StageId | null = null;
   private skyOf: StageId | null = null;
   /** Seconds since you came to the coast: the sun sets while you play. */
@@ -281,6 +291,8 @@ export class Engine {
     this.everything.updateMatrixWorld(true);
   }
   resetView() { this.post.resetExposure(); }
+  /** The lamps are not where they were: look again for where each beam lands. */
+  moved() { this.lastAim.fill(99); }
   /** Draws another scene with the same film finish instead of the venue. */
   renderInstead(draw: (r: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget) => void, dt: number, time: number, output: THREE.WebGLRenderTarget | null = null) {
     this.renderer.info.reset();
@@ -314,6 +326,7 @@ export class Engine {
     this.daylight(f.dt);
     this.world.scene?.update({ dt: f.dt, time: f.time, beat: f.beat, energy: mixer.energy, level: mixer.gate * f.intensity * (1 - 0.3 * (s.uNight.value as number)), voices: f.voices, ambience: f.ambience, own: f.ambience === HOUSE[this.venue.id] });
     this.lastBeat = f.beat;
+    this.onPose?.();
     const gate = mixer.gate, fire = (kind: string, i: number) => {
       let l = 0;
       for (const v of f.voices) if (v.anim.sfx === kind && v.env > 0) {
@@ -342,7 +355,9 @@ export class Engine {
     this.renderShadows(mixer);
 
     s.uPixel.value = (2 * Math.tan((cam.fov * Math.PI) / 360)) / this.height;
+    if (this.mirrorShow === 2) this.hush(true);
     this.renderWall(cam);
+    if (this.mirrorShow) this.hush(this.mirrorShow === 1);
     this.renderReflection(cam);
 
     s.uClipY.value = -100;
@@ -371,11 +386,35 @@ export class Engine {
     up.uVolumeSize.value.set(this.volume.width, this.volume.height); up.uNearFar.value.set(cam.near, cam.far); up.uFogColor.value.copy(s.uFogColor.value);
     up.uScene.value = this.hdr.texture;
     this.post.draw(this.post.upsample, this.combined);
+    if (this.mirrorShow === 1) this.hush(false);
     this.post.final.uniforms.uTime.value = f.time;
     this.post.finish(this.combined, f.dt, output);
     if (this.overlay.children.length) { r.setRenderTarget(output); r.render(this.overlay, cam); }
   }
 
+  /** The scene once more, from another camera, with the light it has plus `light`. */
+  picture(cam: THREE.Camera, to: THREE.WebGLRenderTarget, light: RGB) {
+    const s = this.shared, r = this.renderer, a = s.uAmbient.value as THREE.Vector3, was = a.clone(), depth = s.uUseDepth.value, clip = s.uClipY.value, plain = s.uPlain.value, keep = s.uReflection.value, vol = this.volumeScene.visible;
+    a.set(...light); s.uUseDepth.value = 0; s.uClipY.value = -100; s.uPlain.value = 1; s.uReflection.value = this.visuals.target.texture; this.volumeScene.visible = false;
+    r.setRenderTarget(to); r.setClearColor(0x000000, 1); r.clear(true, true, false); r.render(this.everything, cam);
+    a.copy(was); s.uUseDepth.value = depth; s.uClipY.value = clip; s.uPlain.value = plain; s.uReflection.value = keep; this.volumeScene.visible = vol;
+  }
+
+  /** Everything the show adds, out for one pass of the frame, and back again. */
+  private hush(on: boolean) {
+    const s = this.shared, q = (this.quiet ??= { on: false, points: 0, level: 0, ambient: new THREE.Vector3(), dark: new THREE.DataTexture(new Float32Array(4 * 4 * MAX_LIGHTS), 4, MAX_LIGHTS, THREE.RGBAFormat, THREE.FloatType) }), a = s.uAmbient.value as THREE.Vector3;
+    if (q.on === on) return;
+    q.on = on;
+    if (on) { q.dark.needsUpdate = q.points === 0; q.points = s.uPointCount.value; q.level = s.uScreenLevel.value; q.ambient.copy(a); s.uPointCount.value = Math.min(q.points, this.fixed); s.uScreenLevel.value = 0; a.set(0.006, 0.0065, 0.009); }
+    else { s.uPointCount.value = q.points; s.uScreenLevel.value = q.level; a.copy(q.ambient); }
+    s.uLights.value = on ? q.dark : this.field.texture;
+    this.beams.visible = !on && (this.beams.geometry as THREE.InstancedBufferGeometry).instanceCount > 0;
+    for (const m of [this.flares, this.lasers, this.veils, this.particles.streakDraw]) m.mesh.visible = !on && m.count > 0;
+    this.world.dim(on);
+  }
+  private quiet: { on: boolean; points: number; level: number; ambient: THREE.Vector3; dark: THREE.DataTexture } | null = null;
+  /** How many of the point lights belong to the place itself. */
+  private fixed = 0;
   private get sfxItems() { return (this._sfx.src === this.items ? this._sfx : (this._sfx = { src: this.items, list: this.items.filter((i) => ['flame', 'co2', 'spark', 'confetti', 'firework'].includes(i.kind)) })).list; }
   private _sfx: { src: readonly Item[] | null; list: Item[] } = { src: null, list: [] };
 
@@ -451,6 +490,8 @@ export class Engine {
       }
       F.set(n++, x, y, z, dx, dy, dz, k, opt.lens / k, lit, r * power * near, g * power * near, b * power * near, opt.soft, this.gobos[i], time * 0.5 * (i % 2 ? 1 : -1), this.shadowLights.indexOf(i));
     }
+    for (const q of this.extra.beams) if (n < MAX_LIGHTS) F.set(n++, q[0], q[1], q[2], q[3], q[4], q[5], q[9], 0.12 / q[9], q[10] || this.colliders.cast(q[0], q[1], q[2], q[3], q[4], q[5], 300), q[6], q[7], q[8], q[11] ?? 0.1, 0, 0, -1);
+    for (const q of this.extra.flares) if (fl < this.flares.capacity) { fa.iPos.set([q[0], q[1], q[2], q[6]], fl * 4); fa.iDir.set([q[7] ?? 0, q[8] ?? 0, q[9] ?? 1, q[10] ?? 0], fl * 4); fa.iColor.set([q[3], q[4], q[5]], fl++ * 3); }
     F.build((this.lightCount = n));
     (this.beams.geometry as THREE.InstancedBufferGeometry).instanceCount = n;
     this.beams.visible = n > 0;
@@ -458,7 +499,9 @@ export class Engine {
     this.flares.commit();
     const pts = this.points;
     pts.length = 0;
+    for (const l of this.extra.lamps) if (pts.length < 8 && l.r + l.g + l.b > 1e-4) pts.push(l);
     for (const l of this.world.lamps.length > 14 ? this.nearLamps(14) : this.world.lamps) if (l.r + l.g + l.b > 1e-4) pts.push(l);
+    this.fixed = pts.length;
     for (const l of this.world.stripLamps) if (pts.length < 16 && l.r + l.g + l.b > 1e-4) pts.push(l);
     this.particles.collectLights(pts, MAX_POINTS - 2, time);
     for (let zi = 0; zi < zoneCount && pts.length < MAX_POINTS; zi++) {
@@ -538,6 +581,9 @@ export class Engine {
         }
       });
     }
+    for (const q of this.extra.lines) if (L.count < L.capacity) { L.arrays.iFrom.set([q[0], q[1], q[2]], L.count * 3); L.arrays.iTo.set([q[3], q[4], q[5]], L.count * 3); L.arrays.iColor.set([q[6], q[7], q[8]], L.count++ * 3); }
+    if (L.count) this.onLaser?.(L as never);
+    const x = this.extra; x.beams.length = x.lines.length = x.flares.length = x.lamps.length = 0;
     L.commit();
     V.commit();
     if (this.flares.count !== flaresBefore) this.flares.commit();
@@ -648,9 +694,12 @@ export class Engine {
     r.setRenderTarget(this.wallView);
     r.setClearColor(0x000000, 1);
     r.clear(true, true, false);
+    // Alone in the dark, the show behind the glass hangs in thicker air.
+    const haze = s.uHaze.value; if (this.mirrorShow === 1) s.uHaze.value = Math.max(0.05, haze * 6);
     this.world.reflectPlayer(cam, true);
     r.render(this.everything, m);
     this.world.reflectPlayer(cam, false);
+    s.uHaze.value = haze;
     mesh.visible = true; if (this.world.shell) this.world.shell.visible = true; smoke.visible = this.particles.puffDraw.count > 0;
     s.uReflection.value = keep; s.uPlain.value = 0; s.uWall.value = this.wallView.texture;
   }

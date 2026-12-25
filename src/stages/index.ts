@@ -47,6 +47,8 @@ export interface Decor {
   ball(p: V3, r: number, color: string, label: string, gain: number): void;
   /** Woven basket lantern with a bulb inside. */
   lantern(p: V3, r: number, gain: number): void;
+  /** Tools for a piece that may come loose from the rest one day. It costs one more draw call, so only where it is needed. */
+  part(name: string): Pick<Decor, 'b' | 'line' | 'glow'>;
   /** Light source that falls on everything around it. */
   lamp(p: V3, color: V3, radius: number): void;
 }
@@ -83,6 +85,8 @@ export interface Venue {
   soil?: V3;
   /** LED tubes between two points; `t` is the place in the running light. */
   tubes?: { a: V3; b: V3; t: number; gain: number }[];
+  /** Groups whose pieces stay apart, so they can move. */
+  loose?: string[];
   /** A body that hangs from motors and can be tilted: which groups go with it, where its cables hold and leave the ceiling, and lines on its faces, each with its radius. */
   hung?: { at: V3; groups: string[]; hooks: { on: V3; top: V3 }[]; lines?(): [V3, V3, number?][] };
   /** Cloth ribbons on winches. */

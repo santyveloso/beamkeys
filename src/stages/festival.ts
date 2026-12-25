@@ -5,6 +5,8 @@ import { bulbs, fence, stall, wheel } from './grounds';
 import { FLOOR, StageKit } from './kit';
 
 const DECK = 2.2;
+/** Foot and tip of each rib, height of the tip and of the foot, and how many lamps it carries. */
+export const RIBS = [[0, 0, 26, 12.5, 7], [6.8, 9.6, 23.5, 2.4, 9], [12.6, 18.2, 19.6, 2, 8], [18, 25.6, 14.6, 1, 7]];
 
 /** The rest of the festival: a food street on each side, a big wheel behind the fence. */
 const STALLS: [number, number, number, [number, number, number], string][] = [[-54, 22, 90, [0.42, 0.06, 0.05], 'PIZZA'], [-54, 33, 90, [0.05, 0.2, 0.26], 'BAR'], [-54, 44, 90, [0.42, 0.24, 0.04], 'TACOS'], [54, 22, -90, [0.05, 0.22, 0.12], 'VEGAN'], [54, 33, -90, [0.05, 0.2, 0.26], 'BAR'], [54, 44, -90, [0.38, 0.07, 0.2], 'CHURROS']];
@@ -19,6 +21,7 @@ function decor(d: Decor) {
 export const festival: Venue = {
   id: 'festival', en: 'Festival', pt: 'Festival',
   rig: { cx: 0, cy: 11, cz: -3, floor: DECK, halfWidth: 25 },
+  loose: ['rib-truss', 'ribs', 'strobes'],
   crowd: [{ x0: -44, x1: 44, z0: 5.2, z1: 62, gap: 0.68, y: 0 }],
   cameras: {
     crowd: { pos: [3.5, 2.6, 31], look: [0, 9.4, -4], fov: 52 },
@@ -36,7 +39,7 @@ export const festival: Venue = {
     k.add('deck', 'riser', [0, DECK + 0.6, -7.6], { s: [7, 1.2, 3.4] });
     k.add('booth', 'booth', [0, DECK + 1.2, -6.9]);
     // Seven ribs: tall in the middle, lower and wider towards the sides, all leaning over the crowd.
-    const ribs = [[0, 0, 26, 12.5, 7], [6.8, 9.6, 23.5, 2.4, 9], [12.6, 18.2, 19.6, 2, 8], [18, 25.6, 14.6, 1, 7]];
+    const ribs = RIBS;
     ribs.forEach(([xb, xt, top, foot, n], i) => {
       const make = (s: 1 | -1) => {
         const t = k.truss('rib-truss', [s * xb, foot, -11.5], [s * xt, top, 1.8 - i * 0.7], { bend: i === 0 ? 34 : 52, width: 0.85, bulge: [s * 0.35, 0.4, -1], led: true });

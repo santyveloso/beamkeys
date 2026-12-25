@@ -5,9 +5,9 @@ import type { Vec3 } from '../core/types';
 import type { Decor, Venue } from './index';
 import { FLOOR, StageKit } from './kit';
 
-const CORE = new THREE.Vector3(0, 11.5, -3), COUNT = 44;
-interface Shard { tip: THREE.Vector3; dir: THREE.Vector3; long: number; wide: number }
-const SHARDS: Shard[] = [];
+export const CORE = new THREE.Vector3(0, 11.5, -3), COUNT = 44;
+export interface Shard { tip: THREE.Vector3; dir: THREE.Vector3; long: number; wide: number }
+export const SHARDS: Shard[] = [];
 for (let i = 0; SHARDS.length < COUNT && i < 400; i++) {
   // Even spread over a sphere, thinned where the audience stands.
   const y = 1 - (2 * (i % 97 + 0.5)) / 97, a = i * 2.39996 + 0.4, q = Math.sqrt(1 - y * y), dir = new THREE.Vector3(Math.sin(a) * q, y, Math.cos(a) * q);
@@ -17,11 +17,12 @@ for (let i = 0; SHARDS.length < COUNT && i < 400; i++) {
   if (SHARDS.some((s) => s.dir.angleTo(dir) < 0.24)) continue;
   SHARDS.push({ tip, dir, long, wide: 0.32 + long * 0.075 });
 }
+export const GLASS = { c: [0.09, 0.11, 0.15] as Vec3, rough: 0.24, metal: 0.45 };
 const v = (p: THREE.Vector3): Vec3 => [p.x, p.y, p.z];
 
-function decor({ b, line, glow, lamp }: Decor) {
-  const X = new THREE.Vector3(), Y = new THREE.Vector3(), up = new THREE.Vector3(0.13, 0.97, 0.2);
-  SHARDS.forEach((s, n) => {
+/** One blade: its triangles and the bright lines along its edges. */
+export function blade(n: number): { solid: number[]; edges: { a: THREE.Vector3; b: THREE.Vector3; wide: number; tint: Vec3 }[] } {
+    const X = new THREE.Vector3(), Y = new THREE.Vector3(), up = new THREE.Vector3(0.13, 0.97, 0.2), s = SHARDS[n], edges: ReturnType<typeof blade>['edges'] = [];
     X.crossVectors(up, s.dir).normalize(); Y.crossVectors(s.dir, X);
     const sides = 5 + (n % 2), ring = (t: number, r: number, j: number) => { const a = (j / sides) * Math.PI * 2 + n, k = r * (0.72 + 0.5 * hash(n * 9 + (j % sides), 4)); return s.tip.clone().addScaledVector(s.dir, t * s.long).addScaledVector(X, Math.cos(a) * k * s.wide).addScaledVector(Y, Math.sin(a) * k * s.wide); };
     // A blade: needle tip, widest past the middle, broken off at a slant.
@@ -30,20 +31,27 @@ function decor({ b, line, glow, lamp }: Decor) {
       const a = ring(0.62, 1, j), c = ring(0.62, 1, j + 1), d = ring(0.9, 0.62, j), e = ring(0.9, 0.62, j + 1);
       tri(s.tip, c, a); tri(a, c, e); tri(a, e, d); tri(d, e, end);
       const bright = hash(n, 20 + j), g = bright > 0.66 ? 2.6 : bright > 0.4 ? 0.5 : 0.07, tint: Vec3 = n % 7 === 0 ? [g * 0.85, g * 0.42, g * 1.05] : [g * 0.72, g * 0.86, g];
-      line(v(s.tip), v(a), 0.028 + s.long * 0.0016, tint); line(v(a), v(d), 0.028 + s.long * 0.0016, tint);
+      const wide = 0.028 + s.long * 0.0016; edges.push({ a: s.tip.clone(), b: a, wide, tint }, { a, b: d, wide, tint });
     }
+    return { solid: pos, edges };
+}
+function decor({ b, line, lamp, part }: Decor) {
+  const loose = part('shards'), dust = part('dust'), heart = part('heart');
+  SHARDS.forEach((_, n) => {
+    const { solid, edges } = blade(n);
+    for (const q of edges) loose.line(v(q.a), v(q.b), q.wide, q.tint);
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
-    b.add(g, { c: [0.09, 0.11, 0.15], rough: 0.24, metal: 0.45 });
+    g.setAttribute('position', new THREE.Float32BufferAttribute(solid, 3)); g.computeVertexNormals();
+    loose.b.add(g, GLASS);
   });
   // Dust and tiny splinters, in every direction, below you too.
-  for (let i = 0; i < 520; i++) { const y = 1 - (2 * (i + 0.5)) / 520, a = i * 2.39996, q = Math.sqrt(1 - y * y), r = 26 + 130 * hash(i, 31), g = 0.25 + 1.8 * hash(i, 32) ** 6, w = 0.05 + r * 0.0011; glow([Math.sin(a) * q * r, y * r + 6, Math.cos(a) * q * r], [w, w, w], a * 57, [g * 0.8, g * 0.9, g]); }
+  for (let i = 0; i < 520; i++) { const y = 1 - (2 * (i + 0.5)) / 520, a = i * 2.39996, q = Math.sqrt(1 - y * y), r = 26 + 130 * hash(i, 31), g = 0.25 + 1.8 * hash(i, 32) ** 6, w = 0.05 + r * 0.0011; dust.glow([Math.sin(a) * q * r, y * r + 6, Math.cos(a) * q * r], [w, w, w], a * 57, [g * 0.8, g * 0.9, g]); }
   // Slab of ice: broken rim and a root of rock underneath.
   for (let i = 0; i < 30; i++) { const a = (i / 30) * Math.PI * 2, e = 1 / Math.max(Math.abs(Math.sin(a)), Math.abs(Math.cos(a))), r = 13.2 * e, h = 1 + 4.5 * hash(i, 41); b.add(new THREE.ConeGeometry(1.5 + hash(i, 42), h, 5), { c: [0.05, 0.062, 0.078], rough: 9.4, metal: 0.1 }, [Math.sin(a) * r * 0.97, -h / 2 - 0.02, Math.cos(a) * r * 0.97], [Math.PI, a, 0]); }
   b.add(new THREE.ConeGeometry(16, 15, 9), { c: [0.035, 0.042, 0.055], rough: 9.6, metal: 0.1 }, [0, -7.6, 0], [Math.PI, 0.3, 0]);
   for (const [a, c] of [[[-13, -13], [13, -13]], [[13, -13], [13, 13]], [[13, 13], [-13, 13]], [[-13, 13], [-13, -13]]]) line([a[0], 0.03, a[1]], [c[0], 0.03, c[1]], 0.05, [0.9, 1.15, 1.4]);
   // What everything flew away from.
-  for (let i = 0; i < 26; i++) { const y = 1 - (2 * (i + 0.5)) / 26, a = i * 2.39996, q = Math.sqrt(1 - y * y), r = 0.35 + 0.75 * hash(i, 51); glow([CORE.x + Math.sin(a) * q * r, CORE.y + y * r, CORE.z + Math.cos(a) * q * r], [0.12, 0.5 * hash(i, 52) + 0.1, 0.12], a * 57, [5, 6, 7.5], y * 2); }
+  for (let i = 0; i < 26; i++) { const y = 1 - (2 * (i + 0.5)) / 26, a = i * 2.39996, q = Math.sqrt(1 - y * y), r = 0.35 + 0.75 * hash(i, 51); heart.glow([CORE.x + Math.sin(a) * q * r, CORE.y + y * r, CORE.z + Math.cos(a) * q * r], [0.12, 0.5 * hash(i, 52) + 0.1, 0.12], a * 57, [5, 6, 7.5], y * 2); }
   lamp(v(CORE), [150, 180, 230], 1.6);
   for (const s of [-1, 1]) { lamp([s * 13, -3, 4], [26, 30, 52], 2); lamp([s * 19, 20, 12], [80, 48, 110], 2); }
 }

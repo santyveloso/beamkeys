@@ -70,6 +70,9 @@ const FRAME = /* glsl */ `
 uniform vec4 uBird;   // centre of the great bird, wing phase
 uniform vec4 uBirdB;  // pitch, bank, wing amplitude, seconds
 uniform vec4 uMove;   // vortex, cloud, turn of the vortex, energy
+uniform vec4 uCall;   // birds on the sand before and after the last move, seconds since, how long the last ones wait
+uniform vec4 uSite[2]; // where they sit: middle and half widths
+uniform vec4 uNear;   // somebody on foot: x, z, and the foot of the vortex
 vec3 headOf() { return vec3(0.0, sin(uBirdB.x), cos(uBirdB.x)); }
 vec3 backOf() { return vec3(0.0, cos(uBirdB.x), -sin(uBirdB.x)); }
 `;
@@ -86,6 +89,12 @@ vec3 great(vec3 h, float u) {
   vec2 q = vec2(cb * x - sb * n, sb * x + cb * n);
   return uBird.xyz + vec3(q.x, 0.0, 0.0) + backOf() * q.y - headOf() * h.z;
 }
+/** Seat number 'i' of 'n' on the sand: a sunflower, squeezed into the strip between the crowd and the sea. */
+vec3 seat(float i, float n, vec4 at, vec4 s) {
+  float a = i * 2.39996, r = sqrt((i + 0.5) / max(n, 1.0)) * step(1.5, n); vec2 q = at.xy + at.zw * r * vec2(cos(a), sin(a)) + (s.yz - 0.5) * 0.7 * step(1.5, n);
+  for (int k = 0; k < 3; k++) { vec2 d = q - (k == 0 ? vec2(112.0, 40.0) : k == 1 ? vec2(110.0, -66.0) : vec2(108.0, 140.0)); float l = length(d); if (l < 8.5) q += d / max(l, 0.1) * (8.5 - l); }
+  return vec3(q.x, 0.4, q.y);
+}
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy); vec4 pos = texelFetch(uPos, at, 0), vel = texelFetch(uVel, at, 0), h = texelFetch(uHome, at, 0), s = texelFetch(uSeed, at, 0); float t = uBirdB.w;
   // Where this bird belongs in each figure.
@@ -100,13 +109,22 @@ void main() {
     vec3 m = p * vec3(66.0, 19.0, 52.0) + vec3(sin(p.z * 3.1 + t * 0.8), 0.9 * sin(p.x * 4.0 + t) + 0.6 * sin(p.z * 5.0 - t * 0.7), sin(p.x * 3.0 + t * 0.6)) * vec3(22.0, 13.0, 20.0);
     want = mix(want, m + vec3(20.0 * sin(t * 0.27), 62.0 + 7.0 * sin(t * 0.37), 6.0 + 22.0 * sin(t * 0.19)), cloud);
   }
-  if (spin > 0.001) { float y = s.y, R = 11.0 + 52.0 * pow(y, 1.35) + 9.0 * (s.z - 0.5), a = s.w * 6.2832 + uMove.z * 30.0 / R; want = mix(want, vec3(cos(a) * R + 6.0 * sin(y * 5.0 + t), 14.0 + 82.0 * y, -14.0 + sin(a) * R + 6.0 * cos(y * 4.0 + t)), spin); }
+  if (spin > 0.001) { float y = s.y, R = 11.0 + 52.0 * pow(y, 1.35) + 9.0 * (s.z - 0.5), a = s.w * 6.2832 + uMove.z * 30.0 / R; vec2 eye = mix(uNear.zw, vec2(0.0, -14.0), pow(y, 0.7)); want = mix(want, vec3(eye.x + cos(a) * R + 6.0 * sin(y * 5.0 + t), 14.0 + 82.0 * y, eye.y + sin(a) * R + 6.0 * cos(y * 4.0 + t)), spin); }
   vec3 air = texture(uNoise, want * 0.011 + vec3(0.0, t * 0.02, 0.0)).rgb + texture(uNoise, want * 0.031 - vec3(t * 0.03)).rgb - 1.0; want += air * (2.6 + 5.0 * max(cloud, spin));
   // A hit on the keys is a wall of air that leaves the organ.
   for (int i = 0; i < 4; i++) if (uHit[i].w > 0.001) { vec3 d = want - uHitAt[i].xyz; float l = length(d), k = (l - uHit[i].x) / 13.0; want += d / l * uHit[i].w * 17.0 * exp(-k * k); }
   // Everything hangs from the net: never above it, beyond its edge, or down among the people.
   vec2 e = vec2(want.x / ${NET.x.toFixed(1)}, (want.z - ${NET.cz.toFixed(1)}) / ${NET.z.toFixed(1)}); float out_ = length(e) / 0.97; if (out_ > 1.0) { e /= out_; want.xz = vec2(e.x * ${NET.x.toFixed(1)}, e.y * ${NET.z.toFixed(1)} + ${NET.cz.toFixed(1)}); }
   want.y = clamp(want.y, 11.0, netAt(want.xz) - 2.5);
+  // Some have come down to the sand. They go from seat to seat, and those nearest to your feet go first.
+  float id = float(at.y * ${COLS} + at.x), down = 0.0;
+  if (id < max(uCall.x, uCall.y)) {
+    bool was = id < uCall.x, stays = id < uCall.y; vec3 A = was ? seat(id, uCall.x, uSite[0], s) : want, B = stays ? seat(id, uCall.y, uSite[1], s) : want;
+    float wait = was ? min(distance(A.xz, uNear.xy) / 26.0, 5.0) + 0.5 * s.z : uCall.w * s.z, e = clamp((uCall.z - wait) / (was && stays ? 4.4 : was ? 3.2 : 6.5), 0.0, 1.0);
+    want = mix(A, B, smoothstep(0.0, 1.0, e)); if (was && stays) want.y += (7.0 + 9.0 * s.w) * 4.0 * e * (1.0 - e);
+    down = max(was ? 1.0 - smoothstep(0.0, 0.05, e) : 0.0, stays ? smoothstep(0.9, 1.0, e) : 0.0);
+    vec2 d = want.xz - uNear.xy; float l = length(d); want.xz += d / max(l, 0.05) * max(0.0, 3.6 + 1.6 * s.y - l) * down; down *= smoothstep(3.0, 0.8, pos.y);
+  }
   if (uFresh > 0.5) { pos = vec4(want, s.y * 6.2832); vel = vec4(0.0, 0.0, 0.0, 0.2); }
   else if (uDt > 0.0) {
     float k = mix(5.0, 11.0, s.z) * (1.0 + 0.7 * max(cloud, spin)), c = 1.75 * sqrt(k); vec3 v = vel.xyz + (want - pos.xyz) * k * uDt; v /= 1.0 + c * uDt; float l = length(v); if (l > 64.0) v *= 64.0 / l;
@@ -117,10 +135,12 @@ void main() {
   for (int i = 0; i < ${FLOODS}; i++) { vec3 d = uFlood[i].xyz - P; float q = dot(d, d); E = uFloodColor[i] * 3400.0 / (q + 900.0); sum += E; dir += d * inversesqrt(q) * dot(E, vec3(0.333)); }
   for (int i = 0; i < uLightTotal; i++) if (spotAt(i, P, vec3(0.0), L, E, shadow)) { E = min(E * 9.0, vec3(9.0)); sum += E; dir += L * dot(E, vec3(0.333)); }
   for (int i = 0; i < uPointCount; i++) { E = pointAt(i, P, L); sum += E; dir += L * dot(E, vec3(0.333)); }
+  // Those on the sand still shine with the great bird, which hangs over the beach like a lit cloud.
+  if (id < max(uCall.x, uCall.y)) { vec3 d = normalize(vec3(P.x * 0.3, 60.0, -50.0) - P); E = (uFloodColor[0] + uFloodColor[3] + uFloodColor[6]) * mix(1.7, 0.62, smoothstep(1.0, 60.0, max(uCall.x, uCall.y))); sum += E; dir += d * dot(E, vec3(0.333)); }
   // Patterns that run through the flock: along the wings, up the body, or at random.
   float band = pow(0.5 + 0.5 * cos((abs(s.x) * 1.5 - uGlint.w) * 6.2832), 6.0), climb = pow(0.5 + 0.5 * cos((P.y * 0.012 - uGlint.w) * 6.2832), 6.0), spark = step(0.82, fract(s.w * 7.0 + floor(uGlint.w * 6.0) * 0.37 + s.y));
   float g = uGlint.x * band + uGlint.y * climb + uGlint.z * spark; sum *= 1.0 + 2.4 * g - 0.55 * max(uGlint.x, max(uGlint.y, uGlint.z)) * (1.0 - min(g, 1.0));
-  gl_FragColor = pos; oVel = vel; oLit = vec4(sum, max(cloud, spin)); oDir = vec4(dir / (dot(sum, vec3(0.333)) + 1e-4), 1.0);
+  gl_FragColor = pos; oVel = vel; oLit = vec4(sum, max(cloud, spin)); oDir = vec4(dir / (dot(sum, vec3(0.333)) + 1e-4), down);
 }`;
 
 const FETCH = /* glsl */ `
@@ -135,9 +155,11 @@ void main() {
   float speed = length(v.xyz), fly = smoothstep(4.0, 17.0, speed);
   // At rest they all lie along the great bird; on the move each one looks where it goes.
   vec3 j = vec3(s.w - 0.5, s.y - 0.5, s.z - 0.5), f = normalize(mix(headOf() + j * 0.55, v.xyz / max(speed, 0.01) + j * 0.2, fly)), up = normalize(mix(backOf(), vec3(0.0, 1.0, 0.0), fly) + j.zxy * 0.6);
+  // On the sand: into the wind, and with one eye on you.
+  vec4 D = texelFetch(uDir, c, 0); if (D.w > 0.0) { vec2 to = uNear.xy - P.xz; float q = length(to); vec3 g = normalize(mix(vec3(0.8, 0.0, 0.5) + j * vec3(0.9, 0.0, 0.9), vec3(to.x, 0.0, to.y) / max(q, 0.1) + j * vec3(0.3, 0.0, 0.3), smoothstep(34.0, 14.0, q))); f = normalize(mix(f, g, D.w)); up = normalize(mix(up, vec3(0.0, 1.0, 0.0), D.w)); lit.a *= 1.0 - D.w; }
   float roll = lit.a * 0.95 * sin(dot(P.xyz, vec3(0.06, 0.02, 0.045)) - uBirdB.w * 2.6); vec3 r = normalize(cross(f, up)); up = cross(r, f); vec3 r2 = r * cos(roll) + up * sin(roll); up = up * cos(roll) - r * sin(roll);
-  vec3 p = position; float a = abs(p.x); p.y += (0.75 * a + 0.3 * a * a) * sin(P.w - 0.5 * a) * v.w; p *= 1.18 + 0.42 * s.y;
-  vW = P.xyz + r2 * p.x + up * p.y - f * p.z; vLight = lit.rgb; vDir = texelFetch(uDir, c, 0).xyz; vTone = mix(iTone * iTone, 0.8, lit.a) * (0.8 + 0.2 * s.z);
+  vec3 p = position; float a = abs(p.x); p.y += (0.75 * a + 0.3 * a * a) * sin(P.w - 0.5 * a) * v.w * (1.0 - D.w); if (D.w > 0.0) p = mix(p, vec3(sign(p.x) * (a > 1.0 ? 0.13 : a > 0.5 ? 0.3 : a), a > 1.0 ? -0.08 : a > 0.5 ? (position.z > 0.0 ? -0.3 : -0.12) : a > 0.05 ? -0.26 : position.z < -0.6 ? 0.44 : position.z < -0.1 ? 0.2 : 0.08 - 0.16 * position.z, a > 1.0 ? 1.05 : a > 0.5 ? position.z * 1.6 : position.z < -0.6 ? -0.66 : position.z), D.w); p *= 1.18 + 0.42 * s.y;
+  vW = P.xyz + r2 * p.x + up * p.y - f * p.z; vLight = lit.rgb; vDir = D.xyz; vTone = mix(iTone * iTone, 0.8, lit.a) * (0.8 + 0.2 * s.z);
   gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
 }`;
 const BIRD_FRAG = /* glsl */ `
@@ -155,7 +177,7 @@ const LINE_VERT = /* glsl */ `
 ${FETCH}
 ${NET_GLSL}
 varying float vUp;
-void main() { ivec2 c = cellOf(gl_InstanceID); vec4 P = texelFetch(uPos, c, 0); vec3 p = P.xyz; vUp = position.y; if (position.y > 0.5) { p.xz -= texelFetch(uVel, c, 0).xz * 0.12; p.y = netAt(p.xz); } gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`;
+void main() { ivec2 c = cellOf(gl_InstanceID); vec4 P = texelFetch(uPos, c, 0); vec3 p = P.xyz; vUp = position.y; if (position.y > 0.5) { p.xz -= texelFetch(uVel, c, 0).xz * 0.12; vec2 e = vec2(p.x / ${NET.x.toFixed(1)}, (p.z - ${NET.cz.toFixed(1)}) / ${NET.z.toFixed(1)}); float l = length(e); if (l > 0.98) { e *= 0.98 / l; p.xz = vec2(e.x * ${NET.x.toFixed(1)}, e.y * ${NET.z.toFixed(1)} + ${NET.cz.toFixed(1)}); } p.y = netAt(p.xz); } gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`;
 
 const COMMON = /* glsl */ `
 ${LIGHTS_GLSL}
@@ -239,7 +261,7 @@ export function flock(shared: Uniforms, w: Bando): VenueScene {
   const root = new THREE.Group(), vec = (k: number) => ({ value: Array.from({ length: k }, () => new THREE.Vector4()) }), v4 = () => ({ value: new THREE.Vector4() }), { a: homeA, c: homeC, tones } = homes();
   const tex = (d: Float32Array) => { const t = new THREE.DataTexture(d, COLS, ROWS, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; };
   const target = () => new THREE.WebGLRenderTarget(COLS, ROWS, { count: 4, type: THREE.FloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), state = [target(), target()];
-  const own = { uBird: v4(), uBirdB: v4(), uMove: v4(), uPos: { value: state[0].textures[0] }, uVel: { value: state[0].textures[1] }, uLit: { value: state[0].textures[2] }, uDir: { value: state[0].textures[3] }, uSeed: { value: tex(homeC) }, uShore: { value: w.shore }, uNote: vec(4), uNoteAt: vec(4), uWarm: { value: new THREE.Vector3() }, uEdge: { value: new THREE.Vector3() }, uBreath: v4() }, u: Uniforms = { ...shared, ...own };
+  const own = { uBird: v4(), uBirdB: v4(), uMove: v4(), uCall: v4(), uSite: vec(2), uNear: { value: new THREE.Vector4(0, 1e4, 0, -14) }, uPos: { value: state[0].textures[0] }, uVel: { value: state[0].textures[1] }, uLit: { value: state[0].textures[2] }, uDir: { value: state[0].textures[3] }, uSeed: { value: tex(homeC) }, uShore: { value: w.shore }, uNote: vec(4), uNoteAt: vec(4), uWarm: { value: new THREE.Vector3() }, uEdge: { value: new THREE.Vector3() }, uBreath: v4() }, u: Uniforms = { ...shared, ...own };
   const add = (g: THREE.BufferGeometry, vertexShader: string, fragmentShader: string, order: number, o: Partial<THREE.ShaderMaterialParameters> = {}, line = false) => { const m = new THREE.ShaderMaterial({ uniforms: u, vertexShader, fragmentShader, ...o }), q = line ? new THREE.LineSegments(g, m) : new THREE.Mesh(g, m); q.frustumCulled = false; q.renderOrder = order; root.add(q); return q; };
 
   // Beach and sea.
