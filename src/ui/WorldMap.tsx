@@ -7,7 +7,7 @@ import { useController, useWords } from './context';
 
 /** The world, opened with M: names over the living map. The keys play every stage at once; one click and you are on your way. */
 export function WorldMap() {
-  const ctl = useController(), { t, lang } = useWords(), ref = useRef<HTMLDialogElement>(null), here = useUi((s) => s.doc.stage.id), [atlas, setAtlas] = useState<Atlas | null>(null), [going, setGoing] = useState(false), spots = useRef(new Map<StageId, HTMLButtonElement>()), leaving = useRef(0);
+  const ctl = useController(), { t, lang } = useWords(), ref = useRef<HTMLDialogElement>(null), here = useUi((s) => s.doc.stage.id), [atlas, setAtlas] = useState<Atlas | null>(null), [going, setGoing] = useState(false), spots = useRef(new Map<StageId, HTMLButtonElement>()), leaving = useRef(0), touches = useRef(new Map<number, { x: number; y: number }>()), struck = useRef(new Map<number, string>());
   useEffect(() => {
     let on = true;
     ref.current?.showModal(); ref.current?.focus();
@@ -16,7 +16,7 @@ export function WorldMap() {
       a.onLayout = () => { ref.current?.style.setProperty('--near', a.back > 0 ? Math.max(0, 1 - a.back * 6).toFixed(2) : '1'); ref.current?.classList.toggle('far', a.back > 0.15); for (const [id, el] of spots.current) { const l = a.labels[id], w = Math.max(64, l.w * innerWidth * 0.86), h = Math.max(44, (l.y - l.top) * innerHeight); el.style.transform = `translate(${(l.x * innerWidth - w / 2).toFixed(1)}px, ${(l.top * innerHeight).toFixed(1)}px)`; el.style.width = `${w.toFixed(0)}px`; el.style.height = `${h.toFixed(0)}px`; } };
       setAtlas(a);
     }).catch(() => { setUi({ map: false, notice: 'mapFail' }); });
-    return () => { on = false; clearTimeout(leaving.current); };
+    const down = struck.current; return () => { on = false; clearTimeout(leaving.current); for (const code of down.values()) ctl.release(code); down.clear(); };
   }, [ctl]);
   const close = () => setUi({ map: false }), point = (id: StageId | null) => { if (atlas && !going) atlas.over = id; };
   const go = (id: StageId) => {
@@ -26,11 +26,27 @@ export function WorldMap() {
     const land = () => { close(); ctl.visit(id); };
     if (atlas.calm) land(); else { atlas.dive(id); leaving.current = window.setTimeout(land, 820); }
   };
+  const aim = (e: React.PointerEvent) => { if (atlas) { atlas.pointer.x = (e.clientX / innerWidth) * 2 - 1; atlas.pointer.y = (e.clientY / innerHeight) * 2 - 1; } };
+  const apart = () => { const [a, b] = [...touches.current.values()]; return b ? Math.max(40, Math.hypot(a.x - b.x, a.y - b.y)) : 0; };
+  const letGo = (id: number) => { const code = struck.current.get(id); if (code) ctl.release(code); struck.current.delete(id); };
+  const down = (e: React.PointerEvent) => {
+    if (!atlas || going) return;
+    if (e.pointerType === 'touch') { touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (touches.current.size > 1) { atlas.grip = false; atlas.pull = true; [...struck.current.keys()].forEach(letGo); return; } }
+    aim(e); atlas.grip = true;
+    if (!(e.target as Element).closest('.close')) { const code = atlas.strike?.(atlas.pointer.x, atlas.pointer.y); if (code) { struck.current.set(e.pointerId, code); ctl.press(code); } }
+  };
+  const move = (e: React.PointerEvent) => {
+    const f = touches.current.get(e.pointerId);
+    // Two fingers do what the wheel does: closing them pulls away from the world, opening them comes back.
+    if (f && atlas && touches.current.size > 1) { const was = apart(); f.x = e.clientX; f.y = e.clientY; if (touches.current.size === 2 && !going) atlas.strain += 1.7 * Math.log2(was / apart()); return; }
+    if (f) { f.x = e.clientX; f.y = e.clientY; }
+    aim(e);
+  };
+  const up = (e: React.PointerEvent) => { letGo(e.pointerId); touches.current.delete(e.pointerId); if (atlas) { atlas.grip = false; atlas.pull = touches.current.size > 1; } };
   return (
     <dialog ref={ref} tabIndex={-1} className={`map${atlas ? ' ready' : ''}${going ? ' going' : ''}`} aria-label={t('map')} onCancel={(e) => e.preventDefault()} onClose={close}
       onWheel={(e) => { if (atlas && !going) atlas.strain += Math.max(-1, Math.min(1, (e.deltaY * (e.ctrlKey ? 6 : 1)) / 500)); }}
-      onPointerDown={() => { if (atlas && !going) atlas.grip = true; }} onPointerUp={() => { if (atlas) atlas.grip = false; }} onPointerCancel={() => { if (atlas) atlas.grip = false; }}
-      onPointerMove={(e) => { if (atlas) { atlas.pointer.x = (e.clientX / innerWidth) * 2 - 1; atlas.pointer.y = (e.clientY / innerHeight) * 2 - 1; } }}>
+      onPointerDown={down} onPointerUp={up} onPointerCancel={up} onPointerMove={move}>
       {atlas && STAGE_IDS.map((id) => (
         <button key={id} ref={(el) => { if (el) spots.current.set(id, el); else spots.current.delete(id); }} className={`spot${id === here ? ' here' : ''}`} aria-current={id === here ? 'location' : undefined} aria-label={VENUES[id][lang]} tabIndex={0}
           onClick={() => go(id)} onPointerEnter={() => point(id)} onPointerLeave={() => point(null)} onFocus={(e) => { if (e.target.matches(':focus-visible')) point(id); }} onBlur={() => point(null)}>

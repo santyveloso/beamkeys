@@ -124,6 +124,10 @@ export class Atlas {
   calm = false;
   /** Pushed against the far end of the zoom, and how far beyond it the camera has gone, 0..1. */
   strain = 0; back = 0;
+  /** Two fingers are still pulling, so it does not spring back. */
+  pull = false;
+  /** Set while something under the pointer can be struck: takes a point of the picture (-1..1), gives the key that plays it. */
+  strike: ((x: number, y: number) => string | null) | null = null;
   /** The pointer is holding something. */
   grip = false;
   sea!: THREE.Mesh;
@@ -268,7 +272,7 @@ export class Atlas {
   }
 
   open(here: StageId, ambience: number) {
-    this.here = here; this.opened = ambience; this.diving = null; this.over = null; this.past.length = 0; this.zoom = 1; this.strain = this.back = 0; this.grip = false; this.look.set(0, 0, 1e9);
+    this.here = here; this.opened = ambience; this.diving = null; this.over = null; this.past.length = 0; this.zoom = 1; this.strain = this.back = 0; this.grip = this.pull = false; this.look.set(0, 0, 1e9);
     for (const p of this.places) p.delay = Math.min(1.1, Math.hypot(SPOTS[p.id].x - SPOTS[here].x, SPOTS[p.id].z - SPOTS[here].z) / 130);
   }
   dive(to: StageId) { this.diving = { to, t: 0 }; }

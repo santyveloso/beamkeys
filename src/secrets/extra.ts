@@ -77,13 +77,19 @@ export function make(h: Here): WorldSecret {
       B.arrays.iFrom.set([p.x, p.y, p.z], B.count * 3); B.arrays.iTo.set([p.x + dir[0] * len, p.y + dir[1] * len, p.z + dir[2] * len], B.count * 3); B.arrays.iColor.set(c.map((x) => x * lv * 3), B.count * 3); B.arrays.iWide.set([0.15, 0.7], B.count++ * 2); F.arrays.iPos.set([p.x, p.y, p.z, 0.8], F.count * 4); F.arrays.iColor.set(c.map((x) => x * lv), F.count++ * 3);
     }
   };
+  /** The same keys under a finger: every one of them goes down, and those that mean something play. */
+  const strike = (x: number, y: number) => {
+    const c = on!.camera; p.set(x, -y, 0.5).unproject(c).sub(c.position); const k = (-1 - c.position.y) / p.y, px = c.position.x + p.x * k, pz = c.position.z + p.z * k, i = k > 0 ? ALL_KEYS.findIndex(([x0, x1, z0, z1]) => px >= x0 && px < x1 && pz >= z0 && pz < z1) : -1; if (i < 0) return null;
+    tap[i] = 0; return Object.keys(KEY_OF).find((code) => KEY_OF[code] === i) ?? null;
+  };
   return {
     key(code, down) { if (down && open && code in KEY_OF && KEY_OF[code] > EXTRA) tap[KEY_OF[code]] = 0; },
     map(h, a) {
       if (on !== a) { on = a; built = false; } if (!a.back && !open && !a.strain) return; const dt = h.dt;
       // The end of the zoom gives a little, and always comes back. Only somebody who goes on pulling gets through.
-      a.strain = clamp(a.strain, -1.5, 3.2) * Math.exp(-dt * 1.15); if (Math.abs(a.strain) < 1e-3) a.strain = 0; if (!open) { a.strain = Math.max(0, a.strain); effort = a.strain > 1.1 ? effort + dt : Math.max(0, effort - dt); if (effort > 1.1) { open = true; effort = 0; if (!built) build(a); a.more = shine(a); from = h.show.clock.beat; } } else if (a.strain < -0.55) { open = false; a.strain = 0; }
+      a.strain = clamp(a.strain, -1.5, 3.2) * (a.pull && !open ? 1 : Math.exp(-dt * 1.15)); if (Math.abs(a.strain) < 1e-3) a.strain = 0; if (!open) { a.strain = Math.max(0, a.strain); effort = a.strain > 1.1 ? effort + dt : Math.max(0, effort - dt); if (effort > 1.1) { open = true; effort = 0; if (!built) build(a); a.more = shine(a); from = h.show.clock.beat; } } else if (a.strain < -0.55) { open = false; a.strain = 0; }
       a.back = clamp(a.back + (open ? dt / (a.calm ? 0.5 : OPEN) : -dt / (a.calm ? 0.5 : SHUT))); const s = a.shared, b = a.back; s.uBack.value = b; group.visible = b > 0; fade.value = smoothstep(0, 0.42, b);
+      a.strike = open && b > 0.5 ? strike : null;
       if (!b) { if (built) { (s.uPress.value as Float32Array).fill(0); level.fill(0); a.places.forEach((q, i) => { q.origin.y = base[i]; q.u.uDrop.value = 0; }); } a.more = null; hum.stop(); return; }
       if (b > 0.7) h.memory.find('extra');
       // Your last recording lives on the key without a place.

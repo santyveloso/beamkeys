@@ -1069,6 +1069,7 @@ summary {
   overflow: hidden;
   user-select: none;
 }
+.map, .map * { touch-action: none; -webkit-touch-callout: none; }
 .map::backdrop { background: none; }
 .app.mapped > :not(canvas, .map, .fade, .notice) { visibility: hidden; }
 .map:not(.ready) { background: rgba(4, 7, 13, 0.62); }
