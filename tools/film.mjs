@@ -1,3 +1,5 @@
+// The camera for every video of the game. `node tools/film.mjs festival crowd --keys C` films one take: see take.mjs for all it can do.
+// With no words, a file name or --stills it makes the demo film, as it always did:
 // The demo film: silent, rendered frame by frame with a fixed step and real motion blur, cut on the beat.
 // Usage: node tools/film.mjs out.mp4 [width] [blur samples] [shots, e.g. 3-7]
 //        node tools/film.mjs --stills folder/ [width] [1] [shots]   three frames of every shot
@@ -6,6 +8,7 @@ import { writeFileSync } from 'node:fs';
 import { createServer } from 'vite';
 import { launch } from './browser.mjs';
 import { SHOTS, BPM } from './film-shots.mjs';
+if (process.argv[2] && process.argv[2] !== '--stills' && !/\.(mp4|mov|mkv)$/.test(process.argv[2])) { await import('./take.mjs'); process.exit(); }
 const [out = '.tmp/film.mp4', width = '1920', blur = '4', range] = process.argv[2] === '--stills' ? process.argv.slice(3) : process.argv.slice(2);
 const stills = process.argv[2] === '--stills', FPS = 24, w = +width, h = Math.round(w / 2.39 / 2) * 2, [lo, hi = lo] = (range ?? `0-${SHOTS.length - 1}`).split('-').map(Number);
 const server = await createServer({ server: { port: 5197, host: '127.0.0.1' }, logLevel: 'error' }); await server.listen();

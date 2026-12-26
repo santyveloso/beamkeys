@@ -1,0 +1,6 @@
+{
+  "cogumelo": {"about":"A chama em cogumelo de lado, só com a luz do fogo, em câmara lenta","stage":"festival","view":"47.5,9.4,20 > 7,7.75,-1.8 fov 8.2","hour":2,"keys":"C@0-0.1","from":0.073,"secs":2.9,"slow":3.2,"near":10,"only":[3,15],"fire":{"light":4,"exposure":0.25,"grade":[1.6,0.5,1.2]}},
+  "chama": {"about":"Um toque nas chamas, visto do público","stage":"festival","view":"crowd","keys":"C@0.5","secs":3},
+  "fitas": {"about":"Canhões de fitas, até caírem","stage":"festival","view":"4,3,38 > -1,12,0 fov 70","keys":"N@0.67-1.67","secs":10},
+  "pirotecnia": {"about":"Tudo seguido: CO₂, chamas, faíscas, fitas e fogo de artifício","stage":"festival","view":"crowd","keys":"V@0.5-2 C@2.5-2.65 C@4-5.5 B@6-7.5 N@8-8.15 M@10-10.15","secs":14,"sound":true}
+}

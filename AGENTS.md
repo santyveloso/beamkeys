@@ -19,6 +19,7 @@ Guide for coding agents (Codex, Antigravity/Gemini, Claude). `CLAUDE.md` and `GE
 | `npm run e2e -- menu world` | only some of them: `main`, `menu`, `more`, `walk`, `world`, `venues`, `town` |
 | `node tools/shots.mjs .tmp/a- '[{"stage":"wicker","cam":"wide","keys":["KeyQ"],"t":2,"hour":18.4,"name":"dusk"}]' 1280 720` | screenshot to `.tmp/a-dusk.png` |
 | `node tools/cam.mjs wicker` | five pictures that show the faults of any stage; `champagne trees,water` for named views (`tools/views.json`), `"x,y,z > x,y,z"` for anywhere |
+| `node tools/film.mjs festival crowd --keys C --secs 3` | video of any stage, angle and keys, 60 FPS, to `.tmp/` with a contact sheet next to it. `--slow 4`, `--zoom 2`, `--sound`, `--before main` (before and after, side by side). `node tools/film.mjs list` shows saved takes; all options are at the top of `tools/take.mjs` |
 | `node tools/perf.mjs wicker 1920 1080` | milliseconds per frame of a heavy scene |
 | `node tools/bake-map.mjs wicker` | rebuild that stage's miniature on the map |
 
@@ -73,6 +74,7 @@ All test tools use an invisible, muted Chrome (`tools/browser.mjs`). Suites that
 - Work in a branch with its own worktree when someone else may be working: `git worktree add .worktrees/<name> -b <name>`, then `ln -s ../../node_modules .worktrees/<name>/node_modules`. Two agents never write in the same folder.
 - Run heavy tests with `nice -n 10`. Every browser tool waits for its turn in one queue shared by all copies (`tools/turn.mjs`): two suites at a time, measurements alone. A long wait is normal, so run them in the background and never start a second one to get ahead. `BEAMKEYS_NOW=1` skips the queue.
 - Commit locally when a piece of work is finished and checked. **Never push, deploy or publish without the owner's explicit "go".** The repository is public: no personal data, keys or private notes in commits.
+- **One camera for every video:** use `tools/film.mjs` (`tools/take.mjs`); never write a new recording script. Look only at the contact sheet of small pictures it leaves next to the video. If it cannot do something, improve it. Keep a good angle with `--save name`.
 
 ## Keeping the public pages up to date
 
