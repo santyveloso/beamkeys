@@ -27,7 +27,7 @@ import { launch } from './browser.mjs';
 
 const TOOLS = dirname(fileURLToPath(import.meta.url)), ROOT = dirname(TOOLS), TAKES = join(TOOLS, 'takes.json'), saved = JSON.parse(readFileSync(TAKES, 'utf8')), views = JSON.parse(readFileSync(join(TOOLS, 'views.json'), 'utf8'));
 const fail = (m) => { console.error(m); process.exit(1); };
-const FLAGS = ['sound'], NUMBERS = ['secs', 'fps', 'slow', 'blur', 'hour', 'amb'], TEXT = ['keys', 'zoom', 'size', 'out', 'save', 'before', 'view'];
+const FLAGS = ['sound'], NUMBERS = ['secs', 'fps', 'slow', 'blur', 'hour', 'amb', 'bpm'], TEXT = ['keys', 'zoom', 'size', 'out', 'save', 'before', 'view'];
 const words = [], opt = {}, argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
   if (!argv[i].startsWith('--')) { words.push(argv[i]); continue; }

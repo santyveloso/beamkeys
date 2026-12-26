@@ -74,10 +74,12 @@
     /** Everything up to the first picture: the clips of fire and fog filmed, cloth moving, early keys already down. */
     ready(opts) {
       o = opts; o.path = o.views.map((v) => window.angle(v) ?? window.aim(v)); lab.show.allUp(); if (o.amb !== undefined) show.ambience = o.amb; if (o.hour !== undefined) e.hour = o.hour;
+      if (o.bpm !== undefined) { show.doc.bpm = o.bpm; show.clock.bpm = o.bpm; }
       if (o.fine) o.fine = finer(); if (o.fire) fireOnly(o.fire); place(0);
       lab.run(1 / 30); for (let f, n = 0; (f = p.pending?.()) && n < 2000; n++) { f.develop(e.renderer, 24); lab.finish(); } if (p.pending?.()) throw new Error('the fire and fog clips never finished');
       p.onSound = (...a) => events.push([at, 'play', ...a]);
       const pre = Math.max(3, ...o.keys.map((k) => 0.5 - k[0])), n = Math.round(pre * 60); at = -n / 60; o.pre = -at; for (let i = 0; i < n; i++) { e.unseen = i < n - 12 && i % 8 !== 0; step(1 / 60); } e.unseen = false; at = 0;
+      if (o.bpm !== undefined) show.clock.beat = 0;
       return o.path;
     },
     /** Pictures `i` to `j` as JPEGs. The shutter is open for half of each one. */

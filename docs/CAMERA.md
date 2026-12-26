@@ -101,6 +101,7 @@ A tap of C is a mushroom of fire; held, it is a column. Not every stage has ever
 | `--sound` | off | Adds the game's own sound |
 | `--hour 21` | the stage's own | Hour of the day, 0 to 24, decimals allowed |
 | `--amb 3` | 0 | Colours of the rig: 0 ice, 1 fire, 2 neon, 3 gold, 4 rainbow, 5 ocean, 6 acid, 7 red, 8 violet, 9 white |
+| `--bpm 128` | 126 | Tempo in BPM; also resets the beat clock to 0 at the first frame so pulses and strobes lock to the music |
 | `--size 640x360` | 1280x720 | Even numbers only |
 | `--before main` | | Films a commit and the current files, side by side |
 | `--out .tmp/x.mp4` | `.tmp/film-<name>.mp4` | Where it goes. The sheet gets the same name, with `.jpg` |
