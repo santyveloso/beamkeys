@@ -14,6 +14,7 @@
  * --secs 4   length of the video   --fps 60   --slow 4   four times slower   --zoom 2 or 1-2   --blur 4   pictures blended into each one
  * --sound    the game's own sound   --hour 21   --amb 3   --size 1280x720   --out .tmp/x.mp4   --save name   keeps the take for next time
  *
+ * The full guide, with recipes and what to do when something goes wrong: docs/CAMERA.md.
  * It prints two lines and leaves a sheet of nine small pictures next to the video. Look at the sheet, not at frames.
  */
 import { execFileSync, spawn } from 'node:child_process';
@@ -48,6 +49,7 @@ const okay = { slow: slow >= 0.25, fps: fps >= 1 && fps <= 120, secs: secs > 0 &
 for (const k in okay) if (!okay[k]) fail(`--${k} "${t[k]}" cannot be filmed.`);
 const o = { ...t, views: t.view.split('=>').map(view), keys: keys.map(([a, b, k]) => [a - from, b - from, k]), slow, fps, zoom: [zoom[0], zoom[1] ?? zoom[0]], blur: Math.max(1, Math.round(t.blur ?? (fps < 48 ? 4 : 2))), frames: Math.round(secs * fps) };
 o.fine = !!o.only || (slow >= 2 && keys.some((k) => k[2] === 'C' || k[2] === 'SPACE'));
+for (const [on, , k] of o.keys) if (on >= secs / slow) console.log(`note: ${k} goes down at ${(on + from).toFixed(2)}s, but the take shows only ${(secs / slow).toFixed(2)}s of the game`);
 const out = resolve(file ?? join(ROOT, '.tmp', `film-${words[0]}${before ? '-before-after' : ''}.mp4`)), stem = out.replace(/\.\w+$/, ''); mkdirSync(dirname(out), { recursive: true });
 const run = (...a) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...a], { stdio: ['ignore', 'ignore', 'inherit'] }), began = Date.now();
 
@@ -86,8 +88,8 @@ try {
   if (before) run('-i', parts[0], '-i', parts[1], ...hear, '-filter_complex', '[0:v][1:v]hstack[v]', '-map', '[v]', ...(s ? ['-map', '2:a'] : []), '-c:v', 'libx264', '-preset', 'fast', '-crf', '17', '-pix_fmt', 'yuv420p', ...voice, '-movflags', '+faststart', out);
   else run('-i', parts[0], ...hear, '-c:v', 'copy', ...voice, '-movflags', '+faststart', out);
   for (const f of parts) if (existsSync(f)) execFileSync('unlink', [f]);
-  const n = before ? 6 : 9; run('-i', out, '-vf', `select='not(mod(n,${Math.max(1, Math.ceil(o.frames / n))}))',scale=${before ? 640 : 320}:-2,tile=${before ? '2x3' : '3x3'}`, '-frames:v', '1', '-fps_mode', 'passthrough', '-q:v', '3', `${stem}.jpg`);
-  if (save) { const keep = { ...t }; writeFileSync(TAKES, '{\n' + Object.entries({ ...saved, [save]: keep }).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n') + '\n}\n'); }
+  const n = before ? 6 : 9; run('-i', out, '-vf', `select='lt(mod(n*${n},${o.frames}),${n})',scale=${before ? 640 : 320}:-2,tile=${before ? '2x3' : '3x3'}`, '-frames:v', '1', '-fps_mode', 'passthrough', '-q:v', '3', `${stem}.jpg`);
+  if (save) { const keep = { ...(save === words[0] && about ? { about } : {}), ...t }; writeFileSync(TAKES, '{\n' + Object.entries({ ...saved, [save]: keep }).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n') + '\n}\n'); }
   console.log(`${out}  ${secs}s ${fps}fps ${before ? w * 2 : w}x${h}${slow === 1 ? '' : ` slow ${slow}x`}${s ? `  sound: ${s.heard} shots, peak ${s.peak}` : ''}  (${((Date.now() - began) / 1000).toFixed(0)}s to film)`);
   console.log(`${stem}.jpg  ${n} pictures, one every ${(secs / n).toFixed(2)}s`);
 } finally { await browser.close(); }

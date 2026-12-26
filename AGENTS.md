@@ -19,7 +19,7 @@ Guide for coding agents (Codex, Antigravity/Gemini, Claude). `CLAUDE.md` and `GE
 | `npm run e2e -- menu world` | only some of them: `main`, `menu`, `more`, `walk`, `world`, `venues`, `town` |
 | `node tools/shots.mjs .tmp/a- '[{"stage":"wicker","cam":"wide","keys":["KeyQ"],"t":2,"hour":18.4,"name":"dusk"}]' 1280 720` | screenshot to `.tmp/a-dusk.png` |
 | `node tools/cam.mjs wicker` | five pictures that show the faults of any stage; `champagne trees,water` for named views (`tools/views.json`), `"x,y,z > x,y,z"` for anywhere |
-| `node tools/film.mjs festival crowd --keys C --secs 3` | video of any stage, angle and keys, 60 FPS, to `.tmp/` with a contact sheet next to it. `--slow 4`, `--zoom 2`, `--sound`, `--before main` (before and after, side by side). `node tools/film.mjs list` shows saved takes; all options are at the top of `tools/take.mjs` |
+| `node tools/film.mjs festival crowd --keys C --secs 3` | video of any stage, angle and keys, 60 FPS, to `.tmp/` with a contact sheet next to it. `--slow 4`, `--zoom 2`, `--sound`, `--before main` (before and after, side by side). `node tools/film.mjs list` shows saved takes; the guide is [`docs/CAMERA.md`](docs/CAMERA.md): read it before your first video, not for other work |
 | `node tools/perf.mjs wicker 1920 1080` | milliseconds per frame of a heavy scene |
 | `node tools/bake-map.mjs wicker` | rebuild that stage's miniature on the map |
 
