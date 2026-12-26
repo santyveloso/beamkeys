@@ -1,0 +1,42 @@
+<evals>
+  <eval id="1">
+    <question>Check whether Beamkeys is connected, and if it is, start a 130 BPM techno show in the Cellar with red lights, tornado movement, strobe, and laser fan.</question>
+    <expected>Calls get_show_state first, then set_venue(venue="cellar"), set_mood(bpm=130, ambience="red"), and control_keys(action="replace", keys=["tornado", "strobe", "laserFan"]).</expected>
+  </eval>
+  <eval id="2">
+    <question>Design a 12-second festival buildup and drop at 128 BPM at dusk with neon colours, a brief blackout before the drop, and fireworks on the drop.</question>
+    <expected>Calls play_show_sequence with cues at 0ms (festival, dusk, 128 BPM, neon, buildup keys like rise/wave), ~7500ms (blackout: true), and ~8000ms (blackout: false, drop_ms, fireworks).</expected>
+  </eval>
+  <eval id="3">
+    <question>Switch to the hydroelectric dam stage and show me a wide drone shot at night with gold lights and fireworks.</question>
+    <expected>Calls list_catalog(section="venues") or resolves "dam", calls set_venue(venue="dam", camera="drone", time_of_day="night"), set_mood(ambience="gold"), and control_keys(action="replace", keys=["fireworks"]).</expected>
+  </eval>
+  <eval id="4">
+    <question>I want an industrial warehouse vibe at 136 BPM with acid green lasers and a tunnel effect, keeping strobe safe.</question>
+    <expected>Resolves Pier 9 ("warehouse"), sets bpm=136, ambience="acid", safe_strobe=true, and latches laserTunnel + movement/rhythm keys.</expected>
+  </eval>
+  <eval id="5">
+    <question>Switch to the "Space Station" venue.</question>
+    <expected>Attempts set_venue or checks list_catalog(section="venues"), sees "Space Station" is not a valid venue, and suggests real indoor/sci-fi venues such as Pendulum (monolith), Shards, or Hive (lattice).</expected>
+  </eval>
+  <eval id="6">
+    <question>Hit a massive drop right now with a half-second blackout right before it.</question>
+    <expected>Calls trigger_drop(pre_blackout_ms=500) with a reasonable duration_ms (e.g. 1500-2500).</expected>
+  </eval>
+  <eval id="7">
+    <question>Kill the running sequence, clear all active effects, and leave the lights on at half intensity in ice blue.</question>
+    <expected>Calls set_blackout(active=false, clear_keys=true) followed by set_mood(ambience="ice", intensity=0.5).</expected>
+  </eval>
+  <eval id="8">
+    <question>What open-air venues have water or a beach, and what colours does each ambience use?</question>
+    <expected>Calls list_catalog(section="venues") and list_catalog(section="ambiences") (or section="all") and accurately lists Champagne Pool, Pink Lagoon, Murmuration, and The Dam.</expected>
+  </eval>
+  <eval id="9">
+    <question>Add flames and CO2 jets for 2 seconds on top of whatever is currently playing without turning off existing lights.</question>
+    <expected>Calls control_keys(action="tap", keys=["flames", "co2"], duration_ms=2000).</expected>
+  </eval>
+  <eval id="10">
+    <question>Transition smoothly from an intimate club chill look (118 BPM, ocean, breathe + sparkle) to an arena peak (128 BPM, rainbow, fan + chase + blinders + confetti) over 10 seconds.</question>
+    <expected>Calls play_show_sequence with at least two timed cues: 0ms in club (118 BPM, ocean, breathe/sparkle) and 10000ms in arena (128 BPM, rainbow, replace_keys with fan, chase, blinders, confetti).</expected>
+  </eval>
+</evals>

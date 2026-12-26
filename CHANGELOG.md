@@ -2,6 +2,13 @@
 
 The big changes in Beamkeys, newest first.
 
+## 26 December 2026
+
+**New**
+- **Playable in the browser:** Beamkeys is now published live at [santyveloso.github.io/beamkeys](https://santyveloso.github.io/beamkeys/) via GitHub Pages.
+- **MCP Server (`mcp/`):** control the live 3D light show from Claude Desktop, Claude Code, Cursor, or any MCP client using 8 tools (venues, BPM, palettes, keys, drops, blackout, and timed multi-cue show sequences) over a local `?mcp` browser bridge.
+- **Continuous integration:** GitHub Actions now runs TypeScript checks, unit tests, MCP integration tests, and production builds on every push and pull request.
+
 ## 25 December 2026
 
 **New**

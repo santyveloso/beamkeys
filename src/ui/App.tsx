@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Controller } from '../controller';
 import { tr } from '../i18n';
+import { connectMcpBridge } from '../mcpBridge';
 import { exportFile } from '../persist';
 import { setUi, startAutosave, useUi } from '../store';
 import { VENUES } from '../stages';
@@ -24,7 +25,8 @@ export function App() {
     setCtl(c);
     // Hook for tools/e2e.mjs; only present when the address ends in ?test.
     if (location.search === '?test') (window as unknown as Record<string, unknown>).beamkeysTest = { ctl: c, doors: DOORS, store: useUi.getState, exportFile, select: (id: string) => setUi({ selection: [id] }) };
-    return () => c.dispose();
+    const offMcp = connectMcpBridge(c);
+    return () => { offMcp?.(); c.dispose(); };
   }, []);
   useEffect(() => startAutosave(() => setUi({ notice: 'saveFail' })), []);
   useEffect(() => { document.documentElement.lang = lang === 'pt' ? 'pt-PT' : 'en'; }, [lang]);

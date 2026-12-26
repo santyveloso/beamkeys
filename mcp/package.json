@@ -1,0 +1,27 @@
+{
+  "name": "beamkeys-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Model Context Protocol (MCP) server for controlling Beamkeys 3D concert light shows live from AI clients.",
+  "license": "MIT",
+  "bin": {
+    "beamkeys-mcp": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "tsc --noEmit && vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.25.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "~5.9",
+    "vitest": "^4.0.0"
+  }
+}

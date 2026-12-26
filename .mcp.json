@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "beamkeys": {
+      "command": "node",
+      "args": ["mcp/dist/index.js"]
+    }
+  }
+}

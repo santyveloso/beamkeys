@@ -1,10 +1,17 @@
 # Beamkeys
 
-**A 3D concert light show you play on your computer keyboard.** Hold a key and the whole rig moves. Hold six and you are running a show.
+[![Play Now](https://img.shields.io/badge/Play%20Now-Live%20in%20Browser-ff3b5c?style=for-the-badge)](https://santyveloso.github.io/beamkeys/)
+[![CI](https://github.com/santyveloso/beamkeys/actions/workflows/ci.yml/badge.svg)](https://github.com/santyveloso/beamkeys/actions/workflows/ci.yml)
+[![Deploy](https://github.com/santyveloso/beamkeys/actions/workflows/deploy.yml/badge.svg)](https://github.com/santyveloso/beamkeys/actions/workflows/deploy.yml)
+[![MCP Server](https://img.shields.io/badge/MCP_Server-8_Tools-6d4aff)](mcp/README.md)
+
+**A 3D concert light show you play on your computer keyboard — or direct with AI over MCP.** Hold a key and the whole rig moves. Hold six and you are running a show.
+
+**[Play now at santyveloso.github.io/beamkeys](https://santyveloso.github.io/beamkeys/)** (no install, runs locally in WebGL2).
 
 ![Venues being played; the keys held are shown in the corner](docs/beamkeys.gif)
 
-[Watch the one-minute film (with music)](https://github.com/santyveloso/beamkeys/raw/main/docs/beamkeys.mp4) · [Manual](docs/MANUAL.md) · [Venues](docs/VENUES.md) · [What changed](CHANGELOG.md) · [How it works](docs/ARCHITECTURE.md) · [How pieces are made real](docs/METHOD.md) · [Case study](CASE-STUDY.md)
+[Play live](https://santyveloso.github.io/beamkeys/) · [Watch the one-minute film (with music)](https://github.com/santyveloso/beamkeys/raw/main/docs/beamkeys.mp4) · [MCP Server](mcp/README.md) · [Manual](docs/MANUAL.md) · [Venues](docs/VENUES.md) · [What changed](CHANGELOG.md) · [How it works](docs/ARCHITECTURE.md) · [Case study](CASE-STUDY.md)
 
 ## What you can do
 
@@ -30,9 +37,21 @@
 
 [See all 21, and how to walk to each one](docs/VENUES.md).
 
-## Run it
+## Control it with AI (MCP Server)
 
-You need [Node](https://nodejs.org) 20.19+ or 22.12+ and a recent Chrome.
+Beamkeys ships with a local **[Model Context Protocol (MCP)](mcp/README.md)** server (`mcp/`) exposing **8 tools** and **2 resources** so Claude Desktop, Claude Code, or Cursor can direct the live 3D rig in real time:
+
+> *"Run a 130 BPM techno show in the Cellar with red strobes, a 4-second buildup, a half-second blackout, and a full-rig drop."*
+
+```bash
+cd mcp && npm install && npm run build
+```
+
+Then open **[santyveloso.github.io/beamkeys/?mcp](https://santyveloso.github.io/beamkeys/?mcp)** (or `http://127.0.0.1:5180/?mcp` locally) and connect via the included [`.mcp.json`](.mcp.json). The bridge binds strictly to `127.0.0.1`, activates only when `?mcp` is in the URL, and keeps the 3 Hz strobe limiter on by default. Full tool list and setup: [`mcp/README.md`](mcp/README.md).
+
+## Run it locally
+
+Or play directly at **[santyveloso.github.io/beamkeys](https://santyveloso.github.io/beamkeys/)**. To run locally, you need [Node](https://nodejs.org) 20.19+ or 22.12+ and a WebGL2 browser.
 
 ```bash
 git clone https://github.com/santyveloso/beamkeys.git
@@ -91,17 +110,30 @@ Method, older results and what each optimisation gained: [`DESEMPENHO.md`](DESEM
 
 ## Tests
 
+GitHub Actions runs typechecks, all unit & MCP integration tests, and production builds on every push ([`ci.yml`](.github/workflows/ci.yml)).
+
 ```bash
-npm run check   # types and 178 unit tests
-npm run e2e     # seven suites in a real browser, muted and invisible
+npm run check          # TypeScript + 188 unit tests
+cd mcp && npm run check  # TypeScript + 9 MCP server & bridge tests
+npm run e2e            # 7 browser E2E suites in headless Chrome (muted)
 ```
 
 The browser suites need Google Chrome and ffmpeg. They play, edit, save and import in the venues, walk through the doors, and check that nothing makes sound before you ask.
 
+## Browser & device compatibility
+
+| Platform / Browser | Status | Notes |
+|---|---|---|
+| **Chrome** (macOS, Apple Silicon) | **Verified** | All 7 automated E2E suites passing; 60–119 FPS measured at 1440p |
+| **Chrome / Edge** (Windows, Linux) | WebGL2 compatible | Same Chromium/WebGL2 engine; not yet benchmarked |
+| **Firefox** (macOS, Windows, Linux) | WebGL2 compatible | Automated cross-browser verification planned |
+| **Safari** (macOS) | WebGL2 compatible | Automated cross-browser verification planned |
+| **Mobile** (iOS / Android) | Not supported | Physical keyboard required for the 26-key light desk |
+
 ## Known limits
 
 - Many keyboards cannot report every combination of six keys (ghosting). The app handles any number; the hardware may not.
-- It was tuned and measured on one machine. Chrome on macOS is the only browser tested.
+- Performance benchmarks were measured on one machine (Apple M5, Chrome on macOS).
 - The newest venues have no published frame rates yet.
 - People within four metres are full characters. Their faces do not move, and everybody shares one of two faces.
 
