@@ -50,6 +50,9 @@ export const HEADS: Record<string, { group: 'x' | 'columns'; p: Vec3 }> = {
   F1: { group: 'columns', p: [14.3, 5.85, 2] }, F2: { group: 'columns', p: [13.3, 5.65, 2] }, F3: { group: 'columns', p: [12.2, 4.95, 2] },
   M1: { group: 'columns', p: [14.5, 6.05, 14] }, M2: { group: 'columns', p: [13.7, 5.95, 14] }, M3: { group: 'columns', p: [12.9, 5.75, 14] },
   N1: { group: 'columns', p: [14.6, 6.25, 21] }, N2: { group: 'columns', p: [14.3, 5.45, 21] }, N3: { group: 'columns', p: [14.5, 6.35, 23.7] }, S1: { group: 'columns', p: [12.9, 6.95, 14] },
+  // In the side rooms, beyond the columns, and between the columns.
+  R1: { group: 'columns', p: [18.25, 7.73, 8] }, R2: { group: 'columns', p: [19.9, 8.1, 8] }, R3: { group: 'columns', p: [21.95, 8.57, 8] }, R4: { group: 'columns', p: [18.7, 7.66, 8] },
+  P1: { group: 'columns', p: [12.7, 5.85, 0] }, P2: { group: 'columns', p: [13.3, 5.95, 0] }, P3: { group: 'columns', p: [13.8, 5.85, 0] }, P4: { group: 'columns', p: [17.45, 7.17, 0] },
 };
 /** Washes: on the wall behind the desk, on the far and the near crowd, and in the side rooms. */
 export const WASHES: Record<string, { p: Vec3; to: Vec3 }> = {
@@ -154,13 +157,11 @@ export const SHOTS: Record<string, Shot> = {
   /** The flood: red side rooms behind the columns, two wide white cones across the sheet. */
   flood: {
     air: ['#90301c', 0.12], people: [DEEP, 45, DEEP, 4], view: high, color: '#ff6a3a', row: all(12, () => ['land', 0.9]),
-    heads: { T1: [140, 0, 0.95], T4: [580, 346, 0.7], T5: [546, 515, 0.72], T6: [542, 505, 0.66], T7: [345, 515, 0.5], T8: [465, 510, 0.45], S1: [1120, 60, 2, 2.25], M1: [610, 455, 0.36, 1.1], F1: [330, 505, 0.4, 1], F2: [316, 505, 0.4, 1], F3: [485, 515, 0.4, 1] },
+    heads: { T1: [140, 0, 0.95], T4: [580, 346, 0.7], T5: [546, 515, 0.72], T6: [542, 505, 0.66], T7: [345, 515, 0.5], T8: [465, 510, 0.45], S1: [1120, 60, 2, 2.25], M1: [610, 455, 0.36, 1.1], F1: [330, 505, 0.4, 1], F2: [316, 505, 0.4, 1], F3: [485, 515, 0.4, 1], R1: [-84, 312, 0.7, 1.6], R4: [-84, 341, 0.5, 1.3], R2: [-84, 362, 0.55, 1.4], R3: [-84, 380, 0.5, 1.3], P1: [309, 492, 0.75, 1.4], P2: [308, 492, 0.65, 1.3], P3: [306, 492, 0.65, 1.3], P4: [232, 385, 0.6, 1.4] },
     brick: ['#c88a3a', 17], wash: { wall: [0.1, AMBER], side: [0.12, DEEP] },
     glow: [[208, 411, -7.5, 85, '#ffa030', 2.6], [208, 411, -7.5, 34, '#ffd070', 2], [66, 408, -2, 62, '#ff9a28', 2.2], [66, 408, -2, 24, '#ffd070', 1.6], [230, 100, 10, 609, '#8a90a0', 0.103], [150, 410, 5, 334, DEEP, 0.723], [230, 412, -8, 133, '#ff3a0e', 1.184], [1140, 412, -8, 133, '#ff3a0e', 0.79], [490, 285, 12, 150, AMBER, 0.2], [595, 215, 14, 629, '#8a90a0', 0.13], [540, 425, -8, 150, '#c08a3a', 0.04], [603, 430, -8, 220, '#c08a3a', 0.03], [603, 385, -2, 287, AMBER, 0.114]],
     tubes: [...[0.6, 1.9, 3.1].map((x): [Vec3, Vec3, string, number] => [[x - 0.1, 6.3, -8.4], [x + 0.1, 6.3, -8.4], '#ffc060', 2]), ...[-0.05, 0, 0.05].map((e): [Vec3, Vec3, string, number] => [[-3.1, 9.55 + e, 16], [3.1, 9.55 + e, 16], WHITE, 3]),
-      // The side rooms, beyond the columns: a loose fan of thin beams, two hot lamps, a lit window, and short ones between the columns.
-      ...drawn(high, 16, [[1105, 343, 1420, 290], [1106, 343, 1420, 339], [1150, 333, 1420, 388], [1206, 320, 1420, 480]], WHITE, 0.2),
-      ...drawn(high, 0, [[892, 398, 897, 492], [905, 395, 898, 492], [916, 398, 899, 492], [964, 381, 1000, 368], [968, 378, 984, 375]], WHITE, 0.22),
+      // The side rooms, beyond the columns: two hot lamps and a lit window. The beams there are heads of their own.
       ...drawn(high, -2, [[993, 411, 1003, 411], [1138, 408, 1142, 408]], '#ffe6a8', 3), ...drawn(high, 6, [[1201, 418, 1202, 442], [1208, 418, 1209, 442], [1201, 418, 1208, 418]], '#ff8a20', 0.28), ...EXITS],
   },
   /** The sheet stands up and leans. */
