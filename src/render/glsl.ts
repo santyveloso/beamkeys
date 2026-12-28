@@ -9,6 +9,7 @@ export const CELL_TEXELS = 8;
 
 export const LIGHTS_GLSL = /* glsl */ `
 precision highp sampler3D;
+uniform float uBeamFade;
 uniform sampler2D uLights;      // 4 texels per light
 uniform sampler2D uGrid;        // light indices per cell, 255 = end
 uniform vec4 uGridBounds;       // min x, min z, cells per metre x, z
@@ -65,7 +66,7 @@ bool spotAt(int i, vec3 P, vec3 N, out vec3 L, out vec3 E, out float shadow) {
   float w = beamProfile(q, e.x);
   if (e.y > 0.5) { vec3 u, v; beamFrame(b.xyz, u, v); w *= goboMask(int(e.y + 0.5), vec2(dot(off, u), dot(off, v)) / R, e.z); }
   L = -d * inversesqrt(z * z + off2 + 1e-8);
-  E = c.rgb * w / (zz * zz);
+  E = c.rgb * w / (zz * zz) * (uBeamFade > 0.0 ? 0.2 * exp(-z * uBeamFade) : 1.0);
   return true;
 }
 /** First texel of the light list for the cell that contains P. */

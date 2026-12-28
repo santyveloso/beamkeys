@@ -7,7 +7,7 @@
  *  - blackout beats everything; the flash governor has the last word on brightness
  */
 import type { AnimContext, LightInfo, MoveOut, RigInfo } from './animations';
-import { BarDrive, aimOf } from './bar';
+import { LookDrive } from './looks';
 import { DEG, angleDelta, clamp, hexToLinear } from './math';
 import { paletteColor } from './palettes';
 import { FlashGovernor, safeRate } from './strobe';
@@ -55,9 +55,9 @@ export class Mixer {
   gate = 1;
   /** Extra brightness from pyro and screens, reported by the renderer side for the governor. */
   extraLight = 0;
-  /** Groups that are switched off, and `strips` for the LED lines. */
+  /** Groups that are switched off. */
   muted: ReadonlySet<string> = new Set();
-  readonly bar = new BarDrive();
+  readonly looks = new LookDrive();
 
   private vYaw = new Float32Array(0);
   private vPitch = new Float32Array(0);
@@ -68,11 +68,11 @@ export class Mixer {
   private rgb: RGB = [0, 0, 0];
 
   setRig(all: readonly Item[], rig: RigInfo) {
-    if (rig.bar !== this.rig.bar) this.bar.settle();
     const old = new Map(this.items.map((it, i) => [it.id, [this.yaw[i], this.pitch[i], this.level[i], ...this.color.subarray(i * 3, i * 3 + 3)]]));
     this.items = all.filter((i) => isFixture(i.kind));
     this.rig = this.ctx.rig = rig;
     const n = this.items.length;
+    this.looks.load(rig.looks, this.items);
     const order = this.items.map((it, index) => ({ it, index })).sort((a, b) => a.it.p[0] - b.it.p[0] || a.it.p[1] - b.it.p[1]);
     const groups = new Map<string, number>();
     const groupRank = new Map<number, number>();
@@ -107,22 +107,21 @@ export class Mixer {
   }
 
   update(q: MixInput) {
-    const { voices, dt } = q, ctx = this.ctx, mo = this.mo, { bar, hold, still, solo } = this.rig;
-    if (bar) this.bar.update(bar, q);
+    const { voices, dt } = q, ctx = this.ctx, mo = this.mo, looks = this.rig.looks, drive = this.looks;
+    if (looks) drive.update(looks, q);
     let rhythm = 0, busy = 0;
     for (const v of voices) {
-      if (v.anim.type === 'light' && v.anim.id !== 'blinders' && !(bar && (v.anim.id === 'strobe' || v.anim.id === 'hit'))) rhythm = Math.max(rhythm, v.env);
+      if (v.anim.type === 'light' && v.anim.id !== 'blinders' && !(looks && (v.anim.id === 'strobe' || v.anim.id === 'hit'))) rhythm = Math.max(rhythm, v.env);
       busy = Math.max(busy, v.anim.type === 'sfx' ? 0 : v.env);
     }
     const moveLevel = MOVE_LEVEL + (MOVE_LEVEL_UNDER_RHYTHM - MOVE_LEVEL) * rhythm;
     let sum = 0;
     for (let i = 0; i < this.lights.length; i++) {
-      const l = this.lights[i], head = l.kind === 'beam' || l.kind === 'spot' || l.kind === 'wash', onBar = l.group === bar?.group, fast = onBar || !!still?.includes(l.group), stays = onBar ? bar!.hold : hold?.[l.group];
-      let dYaw = 0, dPitch = 0, level = 0, zoom = this.items[i].s[0], colorOrder = -1, fixed: string | null = null;
+      const l = this.lights[i], head = l.kind === 'beam' || l.kind === 'spot' || l.kind === 'wash';
+      let dYaw = 0, dPitch = 0, level = 0, zoom = 1, colorOrder = -1, fixed: string | null = null;
       ctx.light = l;
       for (const v of voices) {
-        if (v.env <= 0 || !v.anim.kinds.includes(l.kind) || (v.layer.groups.length > 0 && !v.layer.groups.includes(l.group))) continue;
-if (solo?.[v.anim.id] && !solo[v.anim.id].includes(l.group)) continue;
+        if (v.env <= 0 || (looks && v.anim.move) || !v.anim.kinds.includes(l.kind) || (v.layer.groups.length > 0 && !v.layer.groups.includes(l.group))) continue;
         const speed = v.layer.speed * q.speed;
         const safe = q.safeStrobe && v.anim.flashes ? safeRate(v.anim.flashes, speed, q.bpm) : 1;
         ctx.beats = Math.max(0, q.beat - v.startBeat);
@@ -134,23 +133,21 @@ if (solo?.[v.anim.id] && !solo[v.anim.id].includes(l.group)) continue;
           mo.pitch = l.homePitch;
           mo.level = 1;
           v.anim.move(ctx, mo);
-          if (!fast) { dYaw += angleDelta(l.homeYaw, mo.yaw) * v.env; dPitch += (mo.pitch - l.homePitch) * v.env; }
+          dYaw += angleDelta(l.homeYaw, mo.yaw) * v.env;
+          dPitch += (mo.pitch - l.homePitch) * v.env;
           level = Math.max(level, mo.level * v.env * moveLevel);
-          if (v.anim.zoom && !fast) zoom *= 1 + (v.anim.zoom(ctx) - 1) * v.env;
+          if (v.anim.zoom) zoom *= 1 + (v.anim.zoom(ctx) - 1) * v.env;
         } else if (v.anim.level) level = Math.max(level, v.anim.level(ctx) * v.env);
         if (v.layer.color && v.order > colorOrder) {
           colorOrder = v.order;
           fixed = v.layer.color;
         }
       }
-      // Under a rhythm what stays on steps back, so the rhythm can be seen over it.
-      if (stays !== undefined) level = Math.max(level, stays * (1 - 0.75 * rhythm));
-      if (onBar) {
-        // Mirrors, not motors: the beam is where the shape needs it, on every frame.
-        aimOf(bar!, l, this.bar.t, mo);
-        this.yaw[i] = mo.yaw; this.pitch[i] = mo.pitch;
-      } else if (fast) { this.yaw[i] = l.homeYaw; this.pitch[i] = l.homePitch; }
-      else if (head) {
+      if (head && looks) {
+        // Under a rhythm the look steps back, so the rhythm can be seen over it.
+        level = Math.max(level * 0.9, drive.level[i] * (1 - 0.75 * rhythm)); zoom *= drive.zoom[i];
+        const o = i * 3; this.yaw[i] = Math.atan2(drive.dir[o], drive.dir[o + 2]); this.pitch[i] = Math.asin(clamp(drive.dir[o + 1], -1, 1));
+      } else if (head) {
         // At rest the rig glows softly and drifts, so the stage never looks switched off.
         level = Math.max(level, (l.kind === 'wash' ? 0.2 : (this.rig.rest ?? 0.2)) * (1 - busy));
         const drift = (this.rig.rest ? 0.012 : 0.05) * (1 - busy);
@@ -170,11 +167,11 @@ if (solo?.[v.anim.id] && !solo[v.anim.id].includes(l.group)) continue;
       else if (c) { const h = hexToLinear(c); t[0] = h[0]; t[1] = h[1]; t[2] = h[2]; }
       else if (l.kind === 'strobe') t[0] = 0.92, t[1] = 0.96, t[2] = 1;
       else paletteColor(q.ambience, colorPhase(l) + q.beat * 0.008, t);
-      if (onBar && !fixed) for (let ch = 0; ch < 3; ch++) t[ch] += (1 - t[ch]) * this.bar.white;
+      if (looks && head && !fixed) { if (l.group === looks.row) drive.swap(i, t); else for (let ch = 0; ch < 3; ch++) t[ch] = drive.rgb[i * 3 + ch]; }
       const k = 1 - Math.exp(-dt * 16);
       for (let ch = 0; ch < 3; ch++) this.color[i * 3 + ch] += (t[ch] - this.color[i * 3 + ch]) * k;
     }
-    const raw = clamp((sum / Math.max(1, this.lights.length)) * 1.15 + this.extraLight + (bar ? this.bar.flash * 0.2 : 0), 0, 1);
+    const raw = clamp((sum / Math.max(1, this.lights.length)) * 1.15 + this.extraLight + (looks ? drive.flash * 0.2 : 0), 0, 1);
     let gate = q.blackout ? 0 : 1;
     if (q.safeStrobe) {
       const allowed = this.governor.limit(raw * gate, q.time);

@@ -244,7 +244,7 @@ export class World {
       for (let i = 0; i < f.steps; i++) {
         const h = f.to - ((f.to - f.from) * i) / f.steps, tall = v.sculpture ? h - f.from : 0.07;
         b.box(WIDTH, tall, t + 0.03, tread, at(0, h - tall / 2, (i + 0.5) * t), [0, turn, 0], 0.008);
-        line(at(-w + 0.04, h - 0.035, (i + 1) * t + 0.02), at(w - 0.04, h - 0.035, (i + 1) * t + 0.02), 0.014, [0.75, 0.42, 0.16]);
+        if (!v.rig.looks) line(at(-w + 0.04, h - 0.035, (i + 1) * t + 0.02), at(w - 0.04, h - 0.035, (i + 1) * t + 0.02), 0.014, [0.75, 0.42, 0.16]);
       }
       for (const s of [-1, 1]) {
         if (!v.sculpture) b.tube(at(s * w, f.to - 0.08, 0), at(s * w, f.from + 0.05, f.run), 0.05, steel, 6);
@@ -258,6 +258,7 @@ export class World {
       for (const s of [-1, 1]) b.tube(at(s * (w + 0.12), 0, g), at(s * (w + 0.12), 1.02, g), 0.03, brass, 10).add(new THREE.CylinderGeometry(0.15, 0.17, 0.035, 18), brass, at(s * (w + 0.12), 0.02, g)).add(new THREE.SphereGeometry(0.052, 12, 8), brass, at(s * (w + 0.12), 1.05, g));
       const rope = (q: number): RGB => at((q * 2 - 1) * (w + 0.1), 0.94 - 0.24 * Math.sin(Math.PI * q), g);
       for (let i = 0; i < 12; i++) shut.tube(rope(i / 12), rope((i + 1) / 12), 0.026, red, 7);
+      if (v.rig.looks) continue;
       const side = at(w + 0.62, 0, g);
       b.tube(side, [side[0], 2.4, side[2]], 0.022, steel, 7).add(new THREE.CylinderGeometry(0.17, 0.19, 0.03, 18), steel, [side[0], 0.02, side[2]]).box(0.62, 0.34, 0.05, { c: 0.012, rough: 0.6, metal: 0 }, [side[0], 2.5, side[2]], [0, turn, 0]);
       sign('VIP', [side[0] + f.dx * 0.04, 2.5, side[2] + f.dz * 0.04], face, 0.5, 0.26, '#ffb648', 1.7);

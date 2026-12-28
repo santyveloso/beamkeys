@@ -80,10 +80,11 @@ void main() {
   if (hi <= lo) discard;
   float za = max(od + dd * lo, z0), zb = max(od + dd * hi, z0), dt = hi - lo;
   // Haze scatters forward: beams coming at the camera are much brighter than beams going away.
-  float mu = dot(ax, -d), g = 0.55, pb = 1.0 + g * g - 2.0 * g * mu, phase = (1.0 - g * g) / (pb * sqrt(pb));
+  float mu = dot(ax, -d), g = uBeamFade > 0.0 ? 0.3 : 0.55, pb = 1.0 + g * g - 2.0 * g * mu, phase = (1.0 - g * g) / (pb * sqrt(pb));
   float zm = 0.5 * (za + zb) - z0;
   // Only beams that hit nothing are this long: they thin out into the sky instead of ending.
   float fade = 1.0 - smoothstep(0.0, vB.w * 0.8, zm) * step(150.0, vB.w);
+  fade *= exp(-zm * uBeamFade) * (uBeamFade > 0.0 ? 0.62 : 1.0);
   // Exact integral of 1/z^2 along the ray. The extra term stands in for light scattered more than once.
   float I = dt / (za * zb) + dt * 0.00012 / (0.4 + zb * k);
   float near = smoothstep(0.0, 3.0, 0.5 * (lo + hi)), gain = I * phase * fade * near * uHaze;
@@ -120,6 +121,7 @@ void main() {
     smoke += 0.1 + 2.7 * sb * (0.35 + 1.3 * sf);
   }
   smoke /= float(n);
+  if (uBeamFade > 0.0) smoke = mix(smoke, 0.8, 0.7);
   gl_FragColor = vec4(vC.rgb * gain * w * smoke, 0.0);
 }`;
 

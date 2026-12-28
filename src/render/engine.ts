@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { TAU, clamp, hexToLinear, lerp } from '../core/math';
 import { phaseOf } from '../core/daytime';
+import type { Looks } from '../core/looks';
 import type { Mixer } from '../core/mixer';
 import { AMBIENCES } from '../core/palettes';
 import type { Item, RGB, StageId } from '../core/types';
@@ -166,7 +167,7 @@ export class Engine {
       uGlowA: u(new THREE.Vector3()), uGlowB: u(new THREE.Vector3()), uGlowSky: u(new THREE.Vector3(1, 0.86, 0.76)), uWall: u(null), uWallMatrix: u(new THREE.Matrix4()), uPlain: u(0), uClipY: u(-100), uReflection: u(null), uReflectMatrix: u(new THREE.Matrix4()), uWet: u(1), uShadow: u(this.shadow.depthTexture), uShadowMatrix: u([0, 1, 2, 3].map(() => new THREE.Matrix4())),
       uBounceTex: u(this.bounce.texture), uBounceMin: u(this.bounce.min), uBounceSize: u(this.bounce.size), uBounce: u(0), uBounceFade: u(0),
       uRelief: u(relief.array), uMacroTex: u(relief.macro),
-      uDepth: u(null), uHalfDepth: u(null), uCamForward: u(new THREE.Vector3()), uVolumeSize: u(new THREE.Vector2()), uInvViewProj: u(new THREE.Matrix4()), uHaze: u(0.05), uUseDepth: u(1), uPixel: u(0.001), uFogColor: u(new THREE.Vector3()),
+      uDepth: u(null), uHalfDepth: u(null), uCamForward: u(new THREE.Vector3()), uVolumeSize: u(new THREE.Vector2()), uInvViewProj: u(new THREE.Matrix4()), uHaze: u(0.05), uBeamFade: u(0), uThread: { value: new THREE.Vector3(1, 0.018, 0.45) }, uUseDepth: u(1), uPixel: u(0.001), uFogColor: u(new THREE.Vector3()),
     };
     this.visuals = new Visuals(noise, this.shared.uTime);
     this.shared.uVisual.value = this.visuals.target.texture;
@@ -250,7 +251,7 @@ export class Engine {
     this.lastAim.fill(99);
     this.shared.uStageBox.value.set(v.rig.cx, v.rig.cz + (v.room ? 8 : 4), this.small ? 12 : 26, v.mirror.y);
     this.shared.uWet.value = v.mirror.wet;
-    this.shared.uHaze.value = v.haze;
+    this.shared.uHaze.value = v.haze; (this.shared.uThread.value as THREE.Vector3).set(1, 0.018, 0.45); this.shared.uBeamFade.value = v.rig.looks ? 0.19 : 0;
     const cam = this.rig.camera, far = v.far ?? 420; if (cam.far !== far) { cam.far = far; cam.updateProjectionMatrix(); }
     this.sky.scale.setScalar(far / 420); this.post.upsample.uniforms.uClear.value = v.air ? 1 : 0;
     this.post.upsample.uniforms.uFog.value = v.fog;
@@ -270,7 +271,7 @@ export class Engine {
       }
     }
     this.sky.visible = !v.room;
-    (this.shared.uSunBias.value as THREE.Vector2).set(v.contact ? 0.045 : 0.09, v.contact ? 0.00025 : 0.0007);
+    (this.shared.uSunBias.value as THREE.Vector2).set(v.contact ? 0.19 : 0.09, v.contact ? 0.00025 : 0.0007);
     this.shared.uStars.value = v.stars ? 1 : 0; (this.post.final.uniforms.uGrade.value as THREE.Vector3).set(...(v.grade ?? [1, 0, 1]));
     this.shared.uDusk.value = EVENING[v.sky ?? 'night'] ?? (id === 'street' ? 2 : id === 'shards' ? 3 : 1);
     this.crowd.all = !!v.mirrorWall;
@@ -442,14 +443,12 @@ export class Engine {
     for (let i = 0; i < mixer.lights.length; i++) {
       const l = mixer.lights[i], lv = mixer.level[i], p = lv * lv, o = i * 3, r = mixer.color[o], g = mixer.color[o + 1], b = mixer.color[o + 2];
       const x = w.lensPos[o], y = w.lensPos[o + 1], z = w.lensPos[o + 2], dx = w.lensDir[o], dy = w.lensDir[o + 1], dz = w.lensDir[o + 2];
-      if (l.kind === 'laser') continue;
+      if (l.kind === 'laser' || l.group === mixer.rig.looks?.row) continue;
       if (fl < this.flares.capacity) {
         const wide = l.kind === 'strobe' || l.kind === 'blinder', gain = p * (wide ? 7 : l.kind === 'wash' ? 3 : 5.5);
         const f4 = fl * 4, f3 = fl * 3;
         fa.iPos[f4] = x; fa.iPos[f4 + 1] = y; fa.iPos[f4 + 2] = z; fa.iPos[f4 + 3] = wide ? 1.15 : l.kind === 'wash' ? 0.55 : 0.6;
         fa.iDir[f4] = dx; fa.iDir[f4 + 1] = dy; fa.iDir[f4 + 2] = dz; fa.iDir[f4 + 3] = wide ? 1.2 : l.kind === 'wash' ? 3 : 10;
-        // The lamps of a bar are a row of dots from every side.
-        if (l.group === mixer.rig.bar?.group) { const c = this.rig.camera.position, ex = c.x - x, ey = c.y - y, ez = c.z - z, e = Math.hypot(ex, ey, ez) || 1; fa.iPos[f4 + 3] = 0.16; fa.iDir[f4] = ex / e; fa.iDir[f4 + 1] = ey / e; fa.iDir[f4 + 2] = ez / e; fa.iDir[f4 + 3] = 0; }
         fa.iColor[f3] = r * gain; fa.iColor[f3 + 1] = g * gain; fa.iColor[f3 + 2] = b * gain;
         fl++;
       }
@@ -470,7 +469,7 @@ export class Engine {
       }
       ar += r * p; ag += g * p; ab += b * p;
       if (n >= MAX_LIGHTS || p < 0.0004) continue;
-      const opt = OPTICS[l.kind], k = opt.k * mixer.zoom[i], power = opt.power * p / Math.max(1, mixer.zoom[i] ** 1.3);
+      const opt = OPTICS[l.kind], lens = opt.lens * (mixer.rig.looks && l.kind === 'beam' ? (l.group === 'columns' ? 0.3 : 0.45) : 1), k = opt.k * mixer.zoom[i], power = opt.power * p / Math.max(1, mixer.zoom[i] ** 1.3);
       // The landing point is only searched again when the head has moved.
       if (Math.abs(this.lastAim[i * 2] - mixer.yaw[i]) + Math.abs(this.lastAim[i * 2 + 1] - mixer.pitch[i]) > 0.002) {
         this.lastAim[i * 2] = mixer.yaw[i]; this.lastAim[i * 2 + 1] = mixer.pitch[i];
@@ -498,15 +497,11 @@ export class Engine {
       if (near === 0) continue;
       if (dy < -0.05 && y + dy * lit < 0.05) lit += Math.min(6, (lit * k + opt.lens) * Math.sqrt(1 - dy * dy) / -dy);
       // The same on walls and ceiling, or the beam would seem to stop in mid-air in front of them. What runs past is behind the wall.
-      if (room && (this.venue.hung || mixer.rig.bar)) {
+      if (room && (this.venue.hung || mixer.rig.looks)) {
         const hx = Math.abs(x + dx * lit), hy = y + dy * lit, hz = z + dz * lit, c = hx > room.half - 0.1 ? Math.abs(dx) : hz > room.front - 0.1 || hz < room.back + 0.1 ? Math.abs(dz) : hy > room.height - 0.1 ? dy : 0;
         if (c > 0.02) lit += 0.3 + Math.min(8, (lit * k + opt.lens) * Math.sqrt(1 - c * c) / c);
       }
-      let show = power * near;
-      // A beam of the bar that leaves you is nearly lost in the smoke, so it burns stronger the more it looks away from the camera.
-      const away = l.group === mixer.rig.bar?.group ? mixer.rig.bar.away : 0;
-      if (away) { const c = this.rig.camera.position, ex = c.x - x, ey = c.y - y, ez = c.z - z; show *= 1 + (away - 1) * Math.max(0, -(ex * dx + ey * dy + ez * dz) / (Math.hypot(ex, ey, ez) || 1)); }
-      F.set(n++, x, y, z, dx, dy, dz, k, opt.lens / k, lit, r * show, g * show, b * show, opt.soft, this.gobos[i], time * 0.5 * (i % 2 ? 1 : -1), this.shadowLights.indexOf(i));
+      F.set(n++, x, y, z, dx, dy, dz, k, lens / k, lit, r * power * near, g * power * near, b * power * near, opt.soft, this.gobos[i], time * 0.5 * (i % 2 ? 1 : -1), this.shadowLights.indexOf(i));
     }
     for (const q of this.extra.beams) if (n < MAX_LIGHTS) F.set(n++, q[0], q[1], q[2], q[3], q[4], q[5], q[9], 0.12 / q[9], q[10] || this.colliders.cast(q[0], q[1], q[2], q[3], q[4], q[5], 300), q[6], q[7], q[8], q[11] ?? 0.1, 0, 0, -1);
     for (const q of this.extra.flares) if (fl < this.flares.capacity) { fa.iPos.set([q[0], q[1], q[2], q[6]], fl * 4); fa.iDir.set([q[7] ?? 0, q[8] ?? 0, q[9] ?? 1, q[10] ?? 0], fl * 4); fa.iColor.set([q[3], q[4], q[5]], fl++ * 3); }
@@ -517,6 +512,7 @@ export class Engine {
     this.flares.commit();
     const pts = this.points;
     pts.length = 0;
+    if (mixer.rig.looks) for (const [name, look] of Object.entries(mixer.rig.looks.set)) { const k = (mixer.looks.share.get(name) ?? 0) * mixer.gate; if (k > 0.01 && !mixer.muted.has('glow')) for (const q of look.lights) { const c = hexToLinear(q.color); if (pts.length < 8) pts.push({ x: q.at[0], y: q.at[1], z: q.at[2], radius: 1.5, r: c[0] * q.level * k, g: c[1] * q.level * k, b: c[2] * q.level * k }); } }
     for (const l of this.extra.lamps) if (pts.length < 8 && l.r + l.g + l.b > 1e-4) pts.push(l);
     for (const l of this.world.lamps.length > 14 ? this.nearLamps(14) : this.world.lamps) if (l.r + l.g + l.b > 1e-4) pts.push(l);
     this.fixed = pts.length;
@@ -541,7 +537,7 @@ export class Engine {
       B.update(dt);
     }
     // Bounce: a small share of all the light comes back from floor, smoke and structure.
-    const m = Math.max(1, mixer.lights.length), club = this.small ? 0.8 : this.venue.room?.style === 'hall' ? 2.4 : 1, a = this.shared.uAmbient.value as THREE.Vector3, k = 0.2 * club;
+    const m = Math.max(1, mixer.lights.length), club = this.small ? 0.8 : this.venue.room?.style === 'hall' ? 2.4 : 1, a = this.shared.uAmbient.value as THREE.Vector3, k = 0.2 * club * (this.venue.rig.looks ? 0.05 : 1);
     let fr = 0, fg = 0, fb = 0;
     for (const q of pts) { fr += q.r * 0.00009; fg += q.g * 0.00009; fb += q.b * 0.00009; }
     a.set((ar / m) * k + 0.006 + fr, (ag / m) * k + 0.0065 + fg + this.laserLight, (ab / m) * k + 0.009 + fb);
@@ -558,19 +554,19 @@ export class Engine {
     const flaresBefore = this.flares.count;
     L.count = V.count = 0;
     this.laserLight = 0;
-    for (const v of voices) {
+    if (mixer.rig.looks) this.drawLook(mixer, mixer.rig.looks, gate, intensity);
+    else for (const v of voices) {
       if (!v.anim.laser || v.env <= 0.001) continue;
-      const all = v.layer.color ? hexToLinear(v.layer.color) : laserColor(ambience), g = v.env * gate * intensity, tunnel = v.anim.laser === 'tunnel';
+      const c = v.layer.color ? hexToLinear(v.layer.color) : laserColor(ambience), g = v.env * gate * intensity, tunnel = v.anim.laser === 'tunnel';
       const cyc = v.travel * v.anim.rate;
-      this.laserLight += 0.012 * g * all[1];
+      this.laserLight += 0.012 * g * c[1];
       mixer.lights.forEach((l, i) => {
-        if (l.kind !== 'laser' || (v.layer.groups.length && !v.layer.groups.includes(l.group)) || mixer.muted.has(l.group)) return;
-        const own = mixer.items[i].color, c = own && !v.layer.color ? hexToLinear(own) : all, fan = tunnel ? undefined : mixer.rig.fans?.[l.group];
+        if (l.kind !== 'laser' || (v.layer.groups.length && !v.layer.groups.includes(l.group))) return;
         const o = i * 3, x = this.world.lensPos[o], y = this.world.lensPos[o + 1], z = this.world.lensPos[o + 2];
         d.set(this.world.lensDir[o], this.world.lensDir[o + 1], this.world.lensDir[o + 2]);
-        const tiltBase = Math.asin(clamp(d.y, -1, 1)), yaw = Math.atan2(d.x, d.z), n = tunnel ? 22 : fan ? fan.beams - 1 : 15;
-        const spread = fan ? (fan.spread * Math.PI) / 180 * v.layer.size : (tunnel ? 0.3 + 0.09 * Math.sin(TAU * cyc * 0.5) : 0.72 * (0.72 + 0.28 * Math.cos(TAU * cyc * 0.5))) * v.layer.size;
-        const tilt = tiltBase + (tunnel || fan ? 0 : 0.2 * Math.sin(TAU * cyc + l.s * 1.5)), roll = fan ? (fan.lean * Math.PI) / 180 * Math.sign(l.s) : tunnel ? TAU * cyc * 0.5 * (l.s < 0 ? -1 : 1) : 0.22 * Math.sin(TAU * cyc * 0.25) * Math.sign(l.s || 1);
+        const tiltBase = Math.asin(clamp(d.y, -1, 1)), yaw = Math.atan2(d.x, d.z), n = tunnel ? 22 : 15;
+        const spread = (tunnel ? 0.3 + 0.09 * Math.sin(TAU * cyc * 0.5) : 0.72 * (0.72 + 0.28 * Math.cos(TAU * cyc * 0.5))) * v.layer.size;
+        const tilt = tiltBase + (tunnel ? 0 : 0.2 * Math.sin(TAU * cyc + l.s * 1.5)), roll = tunnel ? TAU * cyc * 0.5 * (l.s < 0 ? -1 : 1) : 0.22 * Math.sin(TAU * cyc * 0.25) * Math.sign(l.s || 1);
         const cx = Math.sin(yaw) * Math.cos(tilt), cy = Math.sin(tilt), cz = Math.cos(yaw) * Math.cos(tilt);
         right.set(cz, 0, -cx).normalize();
         up.set(cx, cy, cz).cross(right);
@@ -606,6 +602,51 @@ export class Engine {
     L.commit();
     V.commit();
     if (this.flares.count !== flaresBefore) this.flares.commit();
+  }
+
+  /** What a look has besides its lamps: the row of threads, the lasers, the tubes and the lit smoke. */
+  private landed = 0;
+  private drawLook(mixer: Mixer, looks: Looks, gate: number, intensity: number) {
+    const L = this.lasers, w = this.world, { row, land } = looks, F = this.flares, fa = F.arrays, cam = this.rig.camera.position;
+    const line = (x: number, y: number, z: number, tx: number, ty: number, tz: number, r: number, g: number, b: number) => {
+      if (L.count >= L.capacity) return;
+      L.arrays.iFrom.set([x, y, z], L.count * 3); L.arrays.iTo.set([tx, ty, tz], L.count * 3); L.arrays.iColor.set([r, g, b], L.count++ * 3);
+    };
+    const spot = (x: number, y: number, z: number, size: number, r: number, g: number, b: number, soft = false) => {
+      if (F.count >= F.capacity) return;
+      const k = F.count++, ex = cam.x - x, ey = cam.y - y, ez = cam.z - z, e = Math.hypot(ex, ey, ez) || 1;
+      fa.iPos.set([x, y, z, size], k * 4); fa.iDir.set([ex / e, ey / e, ez / e, soft ? -1 : 0], k * 4); fa.iColor.set([r, g, b], k * 3);
+    };
+    const lit = !mixer.muted.has(row), n = mixer.lights.reduce((m, l) => m + Number(l.group === row), 0);
+    let at = 0, landed = 0;
+    mixer.lights.forEach((l, i) => {
+      if (l.group !== row) return;
+      const o = i * 3, lv = mixer.level[i], x = w.lensPos[o], y = w.lensPos[o + 1], z = w.lensPos[o + 2], dx = w.lensDir[o], dy = w.lensDir[o + 1], dz = w.lensDir[o + 2];
+      const r = mixer.color[o], g = mixer.color[o + 1], b = mixer.color[o + 2], p = lv * lv, dot = lit ? (0.05 + p) * gate * intensity : 0;
+      // The row nearer the audience: a thread that meets it ends there, and its dot lights up.
+      const far = ((at + 0.5) / n * 2 - 1) * land.half * (n / (n - 1)); at++;
+      let len = 0, hit = 0;
+      if (lv > 0.02) {
+        const s = dz > 0.05 ? (land.z - z) / dz : 0;
+        if (s > 0 && Math.abs(y + dy * s - land.y) < 0.4 && Math.abs(x + dx * s) < land.half + 0.3) { len = s; hit = p; landed = Math.max(landed, Math.min(1, p * 3)); } else len = this.colliders.cast(x, y, z, dx, dy, dz, 300);
+        line(x, y, z, x + dx * len, y + dy * len, z + dz * len, r * p * 1.9, g * p * 1.9, b * p * 1.9);
+      }
+      if (dot > 0.001) { spot(x, y, z, 0.05, r * dot, g * dot, b * dot); const q = (0.16 * this.landed + 0.9 * hit) * gate * intensity * 0.8; spot(far, land.y + 0.12, land.z, 0.05, r * q, g * q, b * q); }
+    });
+    this.landed = landed;
+    let wide = 0;
+    for (const [name, look] of Object.entries(looks.set)) wide += (mixer.looks.share.get(name) ?? 0) * (look.wide ?? 1);
+    (this.shared.uThread.value as THREE.Vector3).set(wide || 1, 0.03, 0.12);
+    for (const [name, look] of Object.entries(looks.set)) {
+      const k = (mixer.looks.share.get(name) ?? 0) * gate * intensity;
+      if (k < 0.004) continue;
+      for (const q of look.threads) {
+        if (mixer.muted.has(q.group)) continue;
+        const c = hexToLinear(q.color), p = q.level * k * 2.6;
+        line(...q.from, ...q.to, c[0] * p, c[1] * p, c[2] * p);
+      }
+      for (const q of look.glows) if (!mixer.muted.has(q.group)) { const c = hexToLinear(q.color), p = q.level * k; spot(...q.at, q.size, c[0] * p, c[1] * p, c[2] * p, true); }
+    }
   }
 
   /** Swings the hanging body and everything bolted to it. */
