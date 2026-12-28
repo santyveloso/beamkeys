@@ -88,6 +88,8 @@ interface Shot {
   fans?: Record<string, { L?: Px[]; R?: Px[]; level: number }>;
   /** What colours the crowd without being seen: far, near. */
   people?: [string, number, string, number];
+  /** Light on the brick wall behind the desk. */
+  brick?: [string, number];
   /** Tubes and small lamps, in metres. */
   tubes?: [Vec3, Vec3, string, number][];
 }
@@ -124,7 +126,7 @@ function look(q: Shot): Look {
     if (Math.abs(u - v.cx) > 8) glows.push({ group: 'tubes', at: flip(at), size, color, level, top: q.top ?? H + 1 });
   }
   const [a, m, b, n] = q.people ?? [DEEP, 0, DEEP, 0];
-  return { lamps, threads, glows, air: q.air, top: q.low ?? q.top, wide: q.wide, fade: q.fade, lights: [{ at: [0, 5, 15], color: a, level: m }, ...(v.z > 30 && m > 0 ? [-1, 1].map((s) => ({ at: [s * 9, 5, 17] as Vec3, color: a, level: m * 0.45 })) : []), { at: [0, 6, v === VIEWS.near ? 13 : v.z - 5], color: b, level: n }] };
+  return { lamps, threads, glows, air: q.air, top: q.low ?? q.top, wide: q.wide, fade: q.fade, lights: [{ at: [0, 5, 15], color: a, level: m }, ...(v.z > 30 && m > 0 ? [-1, 1].map((s) => ({ at: [s * 9, 5, 17] as Vec3, color: a, level: m * 0.45 })) : []), { at: [0, 6, v === VIEWS.near ? 13 : v.z - 5], color: b, level: n }, ...(q.brick ? [-1, 1].map((s) => ({ at: [s * 2.6, 6.6, BACK + 2.4] as Vec3, color: q.brick![0], level: q.brick![1] })) : [])] };
 }
 
 const { far, high, back, mid, near } = VIEWS;
@@ -148,8 +150,8 @@ export const SHOTS: Record<string, Shot> = {
   flood: {
     air: ['#90301c', 0.12], people: [DEEP, 45, DEEP, 4], view: high, color: '#ff6a3a', row: all(12, () => ['land', 0.9]),
     heads: { T1: [140, 0, 0.95], T4: [580, 346, 0.7], T5: [546, 515, 0.72], T6: [542, 505, 0.66], T7: [345, 515, 0.5], T8: [465, 510, 0.45], S1: [1120, 60, 2, 2.25], M1: [610, 455, 0.42, 0.55], F1: [330, 505, 0.47, 0.55], F2: [316, 505, 0.47, 0.55], F3: [485, 515, 0.38, 0.55] },
-    wash: { wall: [0.3, AMBER], side: [0.12, DEEP] },
-    glow: [[232, 410, -8, 87, '#ff8a20', 0.575], [230, 100, 10, 609, '#8a90a0', 0.103], [150, 410, 5, 334, DEEP, 0.723], [230, 412, -8, 133, '#ff3a0e', 1.184], [1140, 412, -8, 133, '#ff3a0e', 0.79], [490, 285, 12, 150, AMBER, 0.2], [595, 215, 14, 629, '#8a90a0', 0.13], [540, 425, -8, 150, '#c08a3a', 0.3], [603, 430, -8, 220, '#c08a3a', 0.2], [603, 385, -2, 287, AMBER, 0.114]],
+    brick: ['#c88a3a', 17], wash: { wall: [0.1, AMBER], side: [0.12, DEEP] },
+    glow: [[232, 410, -8, 87, '#ff8a20', 0.575], [230, 100, 10, 609, '#8a90a0', 0.103], [150, 410, 5, 334, DEEP, 0.723], [230, 412, -8, 133, '#ff3a0e', 1.184], [1140, 412, -8, 133, '#ff3a0e', 0.79], [490, 285, 12, 150, AMBER, 0.2], [595, 215, 14, 629, '#8a90a0', 0.13], [540, 425, -8, 150, '#c08a3a', 0.04], [603, 430, -8, 220, '#c08a3a', 0.03], [603, 385, -2, 287, AMBER, 0.114]],
     tubes: [...[0.6, 1.9, 3.1].map((x): [Vec3, Vec3, string, number] => [[x - 0.1, 6.3, -8.4], [x + 0.1, 6.3, -8.4], '#ffc060', 2]), ...[-0.05, 0, 0.05].map((e): [Vec3, Vec3, string, number] => [[-3.1, 9.55 + e, 16], [3.1, 9.55 + e, 16], WHITE, 3]), ...EXITS],
   },
   /** The sheet stands up and leans. */

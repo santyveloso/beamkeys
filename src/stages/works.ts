@@ -1,5 +1,4 @@
 /** "The Works": an old railway workshop. A row of 24 lamps over the desk, two trusses of white heads, columns, smoke. Built after reference frames supplied by the project owner. */
-import * as THREE from 'three';
 import { FINISH } from '../render/builder';
 import type { Vec3 } from '../core/types';
 import type { Decor, Venue } from './index';
@@ -8,19 +7,22 @@ import { BACK, D, H, HALF, HEADS, LAND, LASERS, LOOKS, ROW, WASHES, WHITE, lampX
 
 export { LOOKS, ROW };
 /** Brick piers down both sides; beyond them are the side rooms. */
-const PIER = 17, TOP = H, PIERS: [number, number][] = [[-6, 0.65], [7, 0.85], [33, 1.05], [46, 1.05], [58, 1.05]];
+const PIER = 17, TOP = H, PIERS: [number, number, number][] = [[-6, 0.65, PIER], [-6, 0.42, 14.6], [7, 0.85, PIER], [33, 1.05, PIER], [46, 1.05, PIER], [58, 1.05, PIER]];
 
 function decor({ b }: Decor) {
-  const iron = { c: 0.008, rough: 0.6, metal: 0.4 }, sheet = { c: 0.01, rough: 0.9, metal: 0 }, brick = { c: [0.014, 0.008, 0.006] as Vec3, rough: 2.84, metal: 0, course: (_: number, y: number) => y };
+  const iron = { c: 0.008, rough: 0.6, metal: 0.4 }, stone = { rough: 0.9, metal: 0 }, brick = { c: [0.014, 0.008, 0.006] as Vec3, rough: 2.84, metal: 0, course: (_: number, y: number) => y };
   for (const s of [-1, 1]) {
-    for (const [z, r] of PIERS) {
-      b.box(r * 2, TOP, r * 2, brick, [s * PIER, TOP / 2, z]);
+    for (const [z, r, x] of PIERS) {
+      b.box(r * 2, TOP, r * 2, brick, [s * x, TOP / 2, z]);
     }
     // The two trusses that run front to back, and what they hang from.
     for (const z of [0, 9]) b.tube([s * 3.2, 8.75 + z * 0.038, z], [s * 3.2, H, z], 0.01, FINISH.steel, 5);
   }
-  // Corrugated wall behind the desk.
-  for (let y = 0.1; y < 8.2; y += 0.17) b.add(new THREE.CylinderGeometry(0.085, 0.085, 12.4, 6, 1, true).rotateZ(Math.PI / 2), sheet, [0, y, BACK + 0.26], [0, 0, 0], [1, 1, 0.8]);
+  // Old brick wall behind the desk: courses that stand out by different amounts, so light from above draws them.
+  for (let i = 0; i < 36; i++) for (let j = 0; j < 7; j++) {
+    const q = Math.abs(Math.sin(i * 12.99 + j * 78.23) * 43758.5) % 1, w = 12.4 / 7;
+    b.box(w - 0.03, 0.2, 0.12 + q * 0.14, { ...stone, c: [0.04 + q * 0.12, 0.03 + q * 0.08, 0.02 + q * 0.05] }, [(j - 3 + (i % 2 ? 0.25 : -0.25)) * w, 0.12 + i * 0.228, BACK + 0.2]);
+  }
   for (const s of [-1, 1]) b.box(0.35, 8.4, 0.5, iron, [s * 6.3, 4.2, BACK + 0.3]);
   // The row, and the other one over the crowd.
   for (const [half, y, z] of [[ROW.half, ROW.y, ROW.z], [LAND.half, LAND.y, LAND.z]]) { if (z < 1) b.box(half * 2 + 0.3, 0.1, 0.12, FINISH.black, [0, y + 0.14, z]) }
@@ -38,7 +40,7 @@ export const works: Venue = {
     { id: 'stage', en: 'Smoke and stage', pt: 'Fumo e palco', groups: ['glow', 'tubes'] },
     { id: 'room', en: 'Columns', pt: 'Colunas', groups: ['columns'] },
   ],
-  crowd: [{ x0: -20, x1: 20, z0: 3.4, z1: 30, gap: 0.95, y: 0 }, { x0: -20, x1: 20, z0: 30, z1: 56, gap: 0.95, y: 0 }],
+  crowd: [{ x0: -20, x1: 20, z0: 3.4, z1: 30, gap: 0.8, y: 0 }, { x0: -20, x1: 20, z0: 30, z1: 56, gap: 0.95, y: 0 }],
   cameras: {
     crowd: { pos: [0, 3.15, 46], look: [0, 6.35, 0], fov: 42.7, dolly: 14 },
     wide: { pos: [-12, 7.5, 50], look: [1, 6, 6], fov: 50 },
@@ -48,7 +50,7 @@ export const works: Venue = {
   mirror: { y: 0, rect: [-HALF, BACK, HALF, D], wet: 0.15 },
   ground: 'floor', room: { half: HALF, height: H, back: BACK, front: D, style: 'plain', wall: [0.004, 0.0025, 0.002], brick: true }, grade: [1.25, 1, 1], aged: true,
   haze: 0.085, fog: 0.004, bounds: [-HALF - 4, -14, HALF + 4, D + 4], walk: [-HALF + 0.6, BACK + 0.6, HALF - 0.6, D - 0.3],
-  solid: [-1, 1].flatMap((s) => PIERS.map(([z, r]) => ({ x: s * PIER, z, hx: r, hz: r, sin: 0, cos: 1, bottom: 0, top: TOP }))),
+  solid: [-1, 1].flatMap((s) => PIERS.map(([z, r, x]) => ({ x: s * x, z, hx: r, hz: r, sin: 0, cos: 1, bottom: 0, top: TOP }))),
   decor,
   build() {
     const k = new StageKit(), rest = LOOKS.set[LOOKS.rest].lamps;
