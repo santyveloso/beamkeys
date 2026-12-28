@@ -45,7 +45,7 @@ describe('the bar of The Works', () => {
 });
 
 function desk() {
-  const keys = defaultKeyMap(), bank = new VoiceBank((c) => (c === 'Space' ? { layers: DROP_LAYERS } : keys[c])), mixer = new Mixer(); mixer.setRig(items, works.rig);
+  const keys = defaultKeyMap(), bank = new VoiceBank((c) => (c === 'Space' ? { layers: DROP_LAYERS } : keys[c])), mixer = new Mixer(); mixer.setRig(items, works.rig); mixer.bar.auto = false;
   let time = 0, beat = 0; const own = mixer.lights.filter((l) => l.group === 'bar').sort((a, b) => a.x - b.x).map((l) => l.index);
   const step = (n = 1, o: Partial<MixInput> = {}) => { for (let k = 0; k < n; k++) { time += DT; beat += (DT * 126) / 60; bank.update(DT, beat); mixer.update({ dt: DT, time, beat, bpm: 126, voices: bank.voices, ambience: 7, speed: 1, intensity: 1, blackout: false, safeStrobe: true, ...o }); } };
   const beam = (i: number) => { const c = Math.cos(mixer.pitch[i]); return [Math.sin(mixer.yaw[i]) * c, Math.sin(mixer.pitch[i]), Math.cos(mixer.yaw[i]) * c]; };
