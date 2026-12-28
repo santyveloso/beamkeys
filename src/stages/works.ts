@@ -46,7 +46,7 @@ export const works: Venue = {
     stage: { pos: [0, 3.4, -7.4], look: [0, 6.4, 20], fov: 80 },
   },
   mirror: { y: 0, rect: [-HALF, BACK, HALF, D], wet: 0.15 },
-  ground: 'floor', room: { half: HALF, height: H, back: BACK, front: D, style: 'plain', wall: [0.004, 0.0025, 0.002], brick: true }, grade: [1.25, 0.8, 1], aged: true,
+  ground: 'floor', room: { half: HALF, height: H, back: BACK, front: D, style: 'plain', wall: [0.004, 0.0025, 0.002], brick: true }, grade: [1.25, 1, 1], aged: true,
   haze: 0.085, fog: 0.004, bounds: [-HALF - 4, -14, HALF + 4, D + 4], walk: [-HALF + 0.6, BACK + 0.6, HALF - 0.6, D - 0.3],
   solid: [-1, 1].flatMap((s) => PIERS.map(([z, r]) => ({ x: s * PIER, z, hx: r, hz: r, sin: 0, cos: 1, bottom: 0, top: TOP }))),
   decor,

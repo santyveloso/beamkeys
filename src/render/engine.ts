@@ -469,7 +469,7 @@ export class Engine {
       }
       ar += r * p; ag += g * p; ab += b * p;
       if (n >= MAX_LIGHTS || p < 0.0004) continue;
-      const opt = OPTICS[l.kind], lens = opt.lens * (mixer.rig.looks && l.kind === 'beam' ? (l.group === 'columns' ? 0.3 : 0.45) : 1), k = opt.k * mixer.zoom[i], power = opt.power * p / Math.max(1, mixer.zoom[i] ** 1.3);
+      const opt = OPTICS[l.kind], lens = opt.lens * (mixer.rig.looks && l.kind === 'beam' ? (l.group === 'columns' ? 0.26 : 0.36) : 1), k = opt.k * mixer.zoom[i], power = opt.power * p / Math.max(1, mixer.zoom[i] ** 1.3);
       // The landing point is only searched again when the head has moved.
       if (Math.abs(this.lastAim[i * 2] - mixer.yaw[i]) + Math.abs(this.lastAim[i * 2 + 1] - mixer.pitch[i]) > 0.002) {
         this.lastAim[i * 2] = mixer.yaw[i]; this.lastAim[i * 2 + 1] = mixer.pitch[i];
@@ -537,7 +537,7 @@ export class Engine {
       B.update(dt);
     }
     // Bounce: a small share of all the light comes back from floor, smoke and structure.
-    const m = Math.max(1, mixer.lights.length), club = this.small ? 0.8 : this.venue.room?.style === 'hall' ? 2.4 : 1, a = this.shared.uAmbient.value as THREE.Vector3, k = 0.2 * club * (this.venue.rig.looks ? 0.05 : 1);
+    const m = Math.max(1, mixer.lights.length), club = this.small ? 0.8 : this.venue.room?.style === 'hall' ? 2.4 : 1, a = this.shared.uAmbient.value as THREE.Vector3, k = 0.2 * club * (this.venue.rig.looks ? 0.01 : 1);
     let fr = 0, fg = 0, fb = 0;
     for (const q of pts) { fr += q.r * 0.00009; fg += q.g * 0.00009; fb += q.b * 0.00009; }
     a.set((ar / m) * k + 0.006 + fr, (ag / m) * k + 0.0065 + fg + this.laserLight, (ab / m) * k + 0.009 + fb);
@@ -631,12 +631,12 @@ export class Engine {
         if (s > 0 && Math.abs(y + dy * s - land.y) < 0.4 && Math.abs(x + dx * s) < land.half + 0.3) { len = s; hit = p; landed = Math.max(landed, Math.min(1, p * 3)); } else len = this.colliders.cast(x, y, z, dx, dy, dz, 300);
         line(x, y, z, x + dx * len, y + dy * len, z + dz * len, r * p * 1.9, g * p * 1.9, b * p * 1.9);
       }
-      if (dot > 0.001) { spot(x, y, z, 0.05, r * dot, g * dot, b * dot); const q = (0.16 * this.landed + 0.9 * hit) * gate * intensity * 0.8; spot(far, land.y + 0.12, land.z, 0.05, r * q, g * q, b * q); }
+      if (dot > 0.001) { spot(x, y, z, 0.03, r * dot, g * dot, b * dot); const q = (0.16 * this.landed + 0.9 * hit) * gate * intensity * 0.8; spot(far, land.y + 0.12, land.z, 0.05, r * q, g * q, b * q); }
     });
     this.landed = landed;
     let wide = 0;
     for (const [name, look] of Object.entries(looks.set)) wide += (mixer.looks.share.get(name) ?? 0) * (look.wide ?? 1);
-    (this.shared.uThread.value as THREE.Vector4).set((wide || 1) * 0.8, 0.045, 0.12, 0.07);
+    (this.shared.uThread.value as THREE.Vector4).set((wide || 1) * 0.7, 0.06, 0.12, 0.06);
     for (const [name, look] of Object.entries(looks.set)) {
       const k = (mixer.looks.share.get(name) ?? 0) * gate * intensity;
       if (k < 0.004) continue;
