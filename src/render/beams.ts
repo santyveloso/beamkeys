@@ -94,7 +94,7 @@ void main() {
   // In thick smoke a beam burns white near the lamp, and past a few metres only its ghost goes on, wider and softer.
   float far = 0.0;
   if (uBeamFade > 0.0) {
-    float reach = zm * uBeamFade * (1.0 - 0.45 * smoothstep(0.018, 0.03, kb) * smoothstep(0.036, 0.031, kb));
+    float reach = zm * uBeamFade * (1.0 - 0.45 * max(smoothstep(0.018, 0.03, kb) * smoothstep(0.036, 0.031, kb), 1.15 * smoothstep(0.05, 0.065, kb)));
     far = 1.0 - exp(-reach * reach * 2.4); fade *= 0.5 * (1.0 - far) + 0.095 * exp(-reach * 0.35);
   }
   // Exact integral of 1/z^2 along the ray. The extra term stands in for light scattered more than once.

@@ -166,6 +166,8 @@ void main() {
     c += vLight * focus * pow(max(dot(N, normalize(L + V)), 0.0), tight) * (tight + 8.0) * 0.04 * amount;
     if (uSunCol.r > 0.0) c += uSunCol * pow(max(dot(N, normalize(uSunDir + V)), 0.0), tight) * (tight + 8.0) * 0.04 * amount * step(0.0, dot(N, uSunDir));
   #endif
+  // One bad sum in the reflections would show as a white dot in a dark room.
+  float sum = c.r + c.g + c.b; if (!(sum >= 0.0 && sum < 1e4)) c = vec3(0.0);
   gl_FragColor = vec4(c, 1.0);
 }`;
 
