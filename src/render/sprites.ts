@@ -55,7 +55,7 @@ export function createFlares(shared: Uniforms, capacity = 420) {
       precision highp sampler3D; uniform sampler3D uNoise; uniform float uTime; varying vec2 vP; varying vec3 vC, vAt; varying float vHot;
       void main() {
         float r2 = dot(vP, vP); if (r2 > 1.0) discard;
-        if (vHot < 0.0) { float e = 1.0 - r2, n = texture(uNoise, vec3(abs(vAt.x), vAt.yz) * 0.045 + vec3(uTime * 0.012, -uTime * 0.006, 0.0)).r; gl_FragColor = vec4(vC * exp(-sqrt(r2) * 3.6) * e * e * (0.35 + 1.5 * smoothstep(0.3, 0.72, n)), 0.0); return; }
+        if (vHot < 0.0) { float e = 1.0 - r2, n = texture(uNoise, vec3(abs(vAt.x), vAt.yz) * 0.045 + vec3(uTime * 0.012, -uTime * 0.006, 0.0)).r; gl_FragColor = vec4(vC * exp(-sqrt(r2) * 5.5) * e * e * (0.35 + 1.5 * smoothstep(0.3, 0.72, n)), 0.0); return; }
         float edge = 1.0 - r2, core = exp(-r2 * 70.0) * 9.0, halo = exp(-r2 * 9.0) * 0.5;
         float a = atan(vP.y, vP.x), rays = pow(abs(cos(a * 3.0 + 0.5)), 60.0) * exp(-sqrt(r2) * 5.0) * 1.1;
         gl_FragColor = vec4(mix(vC, vec3(max(vC.r, max(vC.g, vC.b))), exp(-r2 * 50.0) * 0.7) * (core + (halo + rays) * vHot) * vHot * edge, 0.0);

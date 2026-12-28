@@ -445,7 +445,7 @@ export class Engine {
       const x = w.lensPos[o], y = w.lensPos[o + 1], z = w.lensPos[o + 2], dx = w.lensDir[o], dy = w.lensDir[o + 1], dz = w.lensDir[o + 2];
       if (l.kind === 'laser' || l.group === mixer.rig.looks?.row) continue;
       if (fl < this.flares.capacity) {
-        const wide = l.kind === 'strobe' || l.kind === 'blinder', gain = p * (wide ? 7 : l.kind === 'wash' ? 3 : 5.5) * (mixer.rig.looks && !wide ? 0.4 : 1);
+        const wide = l.kind === 'strobe' || l.kind === 'blinder', gain = p * (wide ? 7 : l.kind === 'wash' ? 3 : 5.5) * (mixer.rig.looks && !wide ? 0.06 : 1);
         const f4 = fl * 4, f3 = fl * 3;
         fa.iPos[f4] = x; fa.iPos[f4 + 1] = y; fa.iPos[f4 + 2] = z; fa.iPos[f4 + 3] = wide ? 1.15 : l.kind === 'wash' ? 0.55 : 0.6;
         fa.iDir[f4] = dx; fa.iDir[f4 + 1] = dy; fa.iDir[f4 + 2] = dz; fa.iDir[f4 + 3] = wide ? 1.2 : l.kind === 'wash' ? 3 : 10;
@@ -540,7 +540,8 @@ export class Engine {
     const m = Math.max(1, mixer.lights.length), club = this.small ? 0.8 : this.venue.room?.style === 'hall' ? 2.4 : 1, a = this.shared.uAmbient.value as THREE.Vector3, k = 0.2 * club * (this.venue.rig.looks ? 0.01 : 1);
     let fr = 0, fg = 0, fb = 0;
     for (const q of pts) { fr += q.r * 0.00009; fg += q.g * 0.00009; fb += q.b * 0.00009; }
-    a.set((ar / m) * k + 0.006 + fr, (ag / m) * k + 0.0065 + fg + this.laserLight, (ab / m) * k + 0.009 + fb);
+    const least = this.venue.rig.looks ? 0.1 : 1;
+    a.set((ar / m) * k + 0.006 * least + fr, (ag / m) * k + 0.0065 * least + fg + this.laserLight, (ab / m) * k + 0.009 * least + fb);
     a.addScalar(this.workLight * 0.2);
     (this.shared.uFogColor.value as THREE.Vector3).copy(a).multiplyScalar(this.venue.room ? 0.15 : 0.07).addScaledVector(this.shared.uSkyLight.value as THREE.Vector3, this.venue.air ?? 0);
     mixer.extraLight = this.particles.glow();
@@ -636,7 +637,7 @@ export class Engine {
     this.landed = landed;
     let wide = 0;
     for (const [name, look] of Object.entries(looks.set)) wide += (mixer.looks.share.get(name) ?? 0) * (look.wide ?? 1);
-    (this.shared.uThread.value as THREE.Vector4).set((wide || 1) * 0.7, 0.06, 0.12, 0.06);
+    (this.shared.uThread.value as THREE.Vector4).set((wide || 1) * 0.62, 0.035, 0.12, 0.06);
     for (const [name, look] of Object.entries(looks.set)) {
       const k = (mixer.looks.share.get(name) ?? 0) * gate * intensity;
       if (k < 0.004) continue;

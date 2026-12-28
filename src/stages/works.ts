@@ -30,7 +30,7 @@ const DEG = 180 / Math.PI, aim = (d: Vec3): [number, number] => [Math.atan2(d[0]
 
 export const works: Venue = {
   id: 'works', en: 'The Works', pt: 'The Works',
-  rig: { cx: 0, cy: 7, cz: 2, floor: 1.2, halfWidth: 14, rest: 0.16, top: H, looks: LOOKS },
+  rig: { cx: 0, cy: 7, cz: 2, floor: 0.5, halfWidth: 14, rest: 0.16, top: H, looks: LOOKS },
   layers: [
     { id: 'row', en: 'Row of 24', pt: 'Fila de 24', groups: ['row'] },
     { id: 'x', en: 'White beams', pt: 'Feixes brancos', groups: ['x'] },
@@ -52,8 +52,8 @@ export const works: Venue = {
   decor,
   build() {
     const k = new StageKit(), rest = LOOKS.set[LOOKS.rest].lamps;
-    k.add('deck', 'deck', [0, 0.6, -4.6], { s: [11, 1.2, 6] });
-    k.add('booth', 'booth', [0, 1.2, -3.6], { s: [0.9, 1, 1] });
+    k.add('deck', 'deck', [0, 0.25, -4.6], { s: [11, 0.5, 6] });
+    k.add('booth', 'booth', [0, 0.5, -3.6], { s: [0.9, 1, 1] });
     const put = (kind: 'beam' | 'wash', group: string, p: Vec3, s: number) => { const it = k.add(kind, group, [s * p[0], p[1], p[2]], { content: 'mirror' }); it.aim = aim(rest[it.id]?.dir ?? [0, -1, 0.01]); };
     for (let i = 0; i < ROW.n; i++) { const it = k.add('beam', 'row', [lampX(i), ROW.y, ROW.z], { content: 'mirror', s: [0.27, 1, 1] }); it.aim = aim(rest[it.id].dir); }
     for (const h of Object.values(HEADS)) for (const s of [-1, 1]) put('beam', h.group, h.p, s);
@@ -63,12 +63,12 @@ export const works: Venue = {
       k.add('strobe', 'strobes', [s * 4.4, 8.6, -3], { r: [12, 0, 0] });
       k.add('strobe', 'strobes', [s * (PIER - 1.1), 9.4, 17.5], { r: [0, s * -90, 0] });
       k.add('blinder', 'blinders', [s * 5.6, 8.4, -3]);
-      k.add('flame', 'flames', [s * 5, 1.2, -2.2], { s: [0.6, 1, 1] });
-      k.add('co2', 'co2', [s * 4.2, 1.2, -1.9], { r: [18, 0, s * 8] });
-      k.add('spark', 'sparks', [s * 3, 1.2, -1.9], { s: [0.6, 1, 1] });
+      k.add('flame', 'flames', [s * 5, 0.5, -2.2], { s: [0.6, 1, 1] });
+      k.add('co2', 'co2', [s * 4.2, 0.5, -1.9], { r: [18, 0, s * 8] });
+      k.add('spark', 'sparks', [s * 3, 0.5, -1.9], { s: [0.6, 1, 1] });
       k.add('confetti', 'confetti', [s * 7.6, 0, 1.4], { r: [26, 0, s * 14] });
     });
-    k.add('firework', 'fireworks', [0, 1.2, -7], { s: [0.3, 1, 1] });
+    k.add('firework', 'fireworks', [0, 0.5, -7], { s: [0.3, 1, 1] });
     return { id: 'works', items: k.items };
   },
 };
