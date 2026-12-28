@@ -13,10 +13,10 @@ export interface Lamp { dir: Vec3; level: number; color: string; zoom?: number }
 /** A thread of light that is not a lamp of its own: the beams of a laser with several, or a glowing tube. */
 export interface Thread { group: string; from: Vec3; to: Vec3; color: string; level: number }
 /** Smoke lit around a source: a soft ball of colour. */
-export interface Glow { group: string; at: Vec3; size: number; color: string; level: number }
+export interface Glow { group: string; at: Vec3; size: number; color: string; level: number; /** Height where the smoke thins out to nothing. */ top: number }
 /** A lamp out of sight that only colours people and walls. */
 export interface Fill { at: Vec3; color: string; level: number }
-export interface Look { lamps: Record<string, Lamp>; threads: Thread[]; glows: Glow[]; lights: Fill[]; wide?: number }
+export interface Look { lamps: Record<string, Lamp>; threads: Thread[]; glows: Glow[]; lights: Fill[]; wide?: number; /** How fast its threads thin out per metre; below zero they grow brighter instead. */ fade?: number }
 export interface Looks {
   /** The group whose lamps are drawn as threads, with a dot where each one sits. */
   row: string;
@@ -77,7 +77,9 @@ export class LookDrive {
     const a = this.from, b = this.poses.get(this.name)!, t = this.t;
     for (let i = 0; i < this.level.length; i++) {
       const o = i * 3, off = b.level[i] < 0.001, k = off ? 0 : t;
-      let x = a.dir[o] + (b.dir[o] - a.dir[o]) * k, y = a.dir[o + 1] + (b.dir[o + 1] - a.dir[o + 1]) * k, z = a.dir[o + 2] + (b.dir[o + 2] - a.dir[o + 2]) * k;
+      // Along the shortest arc at an even pace: in a straight line, lamps that turn right round would whip past the middle.
+      const arc = Math.acos(clamp(a.dir[o] * b.dir[o] + a.dir[o + 1] * b.dir[o + 1] + a.dir[o + 2] * b.dir[o + 2], -1, 1)), s = Math.sin(arc), p = s > 1e-3 ? Math.sin(arc * (1 - k)) / s : 1 - k, q = s > 1e-3 ? Math.sin(arc * k) / s : k;
+      let x = a.dir[o] * p + b.dir[o] * q, y = a.dir[o + 1] * p + b.dir[o + 1] * q, z = a.dir[o + 2] * p + b.dir[o + 2] * q;
       const n = Math.hypot(x, y, z) || 1; x /= n; y /= n; z /= n;
       this.dir[o] = x; this.dir[o + 1] = y; this.dir[o + 2] = z;
       this.level[i] = a.level[i] + (b.level[i] - a.level[i]) * t;

@@ -84,7 +84,7 @@ void main() {
   float zm = 0.5 * (za + zb) - z0;
   // Only beams that hit nothing are this long: they thin out into the sky instead of ending.
   float fade = 1.0 - smoothstep(0.0, vB.w * 0.8, zm) * step(150.0, vB.w);
-  fade *= exp(-zm * uBeamFade) * (uBeamFade > 0.0 ? 0.42 : 1.0);
+  fade *= exp(-zm * uBeamFade * (1.0 - 0.65 * smoothstep(0.015, 0.03, k))) * (uBeamFade > 0.0 ? 0.42 : 1.0);
   // Exact integral of 1/z^2 along the ray. The extra term stands in for light scattered more than once.
   float I = dt / (za * zb) + dt * 0.00012 / (0.4 + zb * k);
   float near = smoothstep(0.0, 3.0, 0.5 * (lo + hi)), gain = I * phase * fade * near * uHaze;

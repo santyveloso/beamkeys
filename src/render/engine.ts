@@ -501,7 +501,7 @@ export class Engine {
         const hx = Math.abs(x + dx * lit), hy = y + dy * lit, hz = z + dz * lit, c = hx > room.half - 0.1 ? Math.abs(dx) : hz > room.front - 0.1 || hz < room.back + 0.1 ? Math.abs(dz) : hy > room.height - 0.1 ? dy : 0;
         if (c > 0.02) lit += 0.3 + Math.min(8, (lit * k + opt.lens) * Math.sqrt(1 - c * c) / c);
       }
-      F.set(n++, x, y, z, dx, dy, dz, k, lens / k, lit, r * power * near, g * power * near, b * power * near, opt.soft, this.gobos[i], time * 0.5 * (i % 2 ? 1 : -1), this.shadowLights.indexOf(i));
+      F.set(n++, x, y, z, dx, dy, dz, k, lens / k, lit, r * power * near, g * power * near, b * power * near, mixer.rig.looks ? Math.max(opt.soft, 0.8) : opt.soft, this.gobos[i], time * 0.5 * (i % 2 ? 1 : -1), this.shadowLights.indexOf(i));
     }
     for (const q of this.extra.beams) if (n < MAX_LIGHTS) F.set(n++, q[0], q[1], q[2], q[3], q[4], q[5], q[9], 0.12 / q[9], q[10] || this.colliders.cast(q[0], q[1], q[2], q[3], q[4], q[5], 300), q[6], q[7], q[8], q[11] ?? 0.1, 0, 0, -1);
     for (const q of this.extra.flares) if (fl < this.flares.capacity) { fa.iPos.set([q[0], q[1], q[2], q[6]], fl * 4); fa.iDir.set([q[7] ?? 0, q[8] ?? 0, q[9] ?? 1, q[10] ?? 0], fl * 4); fa.iColor.set([q[3], q[4], q[5]], fl++ * 3); }
@@ -613,10 +613,10 @@ export class Engine {
       if (L.count >= L.capacity) return;
       L.arrays.iFrom.set([x, y, z], L.count * 3); L.arrays.iTo.set([tx, ty, tz], L.count * 3); L.arrays.iColor.set([r, g, b], L.count++ * 3);
     };
-    const spot = (x: number, y: number, z: number, size: number, r: number, g: number, b: number, soft = false) => {
+    const spot = (x: number, y: number, z: number, size: number, r: number, g: number, b: number, top = 0) => {
       if (F.count >= F.capacity) return;
       const k = F.count++, ex = cam.x - x, ey = cam.y - y, ez = cam.z - z, e = Math.hypot(ex, ey, ez) || 1;
-      fa.iPos.set([x, y, z, size], k * 4); fa.iDir.set([ex / e, ey / e, ez / e, soft ? -1 : 0], k * 4); fa.iColor.set([r, g, b], k * 3);
+      fa.iPos.set([x, y, z, size], k * 4); fa.iDir.set([ex / e, ey / e, ez / e, -top], k * 4); fa.iColor.set([r, g, b], k * 3);
     };
     const lit = !mixer.muted.has(row), n = mixer.lights.reduce((m, l) => m + Number(l.group === row), 0);
     let at = 0, landed = 0;
@@ -635,9 +635,9 @@ export class Engine {
       if (dot > 0.001) { spot(x, y, z, 0.03, r * dot, g * dot, b * dot); const q = (0.16 * this.landed + 0.9 * hit) * gate * intensity * 0.8; spot(far, land.y + 0.12, land.z, 0.05, r * q, g * q, b * q); }
     });
     this.landed = landed;
-    let wide = 0;
-    for (const [name, look] of Object.entries(looks.set)) wide += (mixer.looks.share.get(name) ?? 0) * (look.wide ?? 1);
-    (this.shared.uThread.value as THREE.Vector4).set((wide || 1) * 0.62, 0.035, 0.12, 0.06);
+    let wide = 0, thin = 0;
+    for (const [name, look] of Object.entries(looks.set)) { const k = mixer.looks.share.get(name) ?? 0; wide += k * (look.wide ?? 1); thin += k * (look.fade ?? 0.03); }
+    (this.shared.uThread.value as THREE.Vector4).set((wide || 1) * 0.7, thin, 0.12, 0.09);
     for (const [name, look] of Object.entries(looks.set)) {
       const k = (mixer.looks.share.get(name) ?? 0) * gate * intensity;
       if (k < 0.004) continue;
@@ -646,7 +646,7 @@ export class Engine {
         const c = hexToLinear(q.color), p = q.level * k * 2.6;
         line(...q.from, ...q.to, c[0] * p, c[1] * p, c[2] * p);
       }
-      for (const q of look.glows) if (!mixer.muted.has(q.group)) { const c = hexToLinear(q.color), p = q.level * k; spot(...q.at, q.size, c[0] * p, c[1] * p, c[2] * p, true); }
+      for (const q of look.glows) if (!mixer.muted.has(q.group)) { const c = hexToLinear(q.color), p = q.level * k; spot(...q.at, q.size, c[0] * p, c[1] * p, c[2] * p, q.top); }
     }
   }
 

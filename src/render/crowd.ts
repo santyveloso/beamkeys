@@ -297,7 +297,7 @@ export class Crowd {
         const x = px + (hash(n, 2) - 0.5) * z.gap * 0.75, zz = pz + (hash(n, 3) - 0.5) * z.gap * (z.rake ? 0.1 : 0.75);
         if (blocked(x, zz, z.y)) continue;
         const crew = !z.rake && !z.mingle && row === 0 && hash(n, 17) < .11;
-        const r = hash(n, 4), pose = crew ? 0 : z.mingle ? CALM[Math.floor(r * CALM.length)] : Math.max(0, POSE_SHARE.findIndex((s) => r < s));
+        const r = hash(n, 4), pose = crew ? 0 : z.mingle ? CALM[Math.floor(r * CALM.length)] : (p => (this.stage === 'works' && p === 3 ? 1 : p))(Math.max(0, POSE_SHARE.findIndex((s) => r < s)));
         const yaw = z.mingle
           ? hash(n, 10) * 6.283
           : z.face
@@ -311,6 +311,8 @@ export class Crowd {
             : vibeAt(this.stage, n),
           outfitAtSpot = crew ? outfit(n, vibe) : suit(outfit(n, vibe), pose, n),
           c = outfitAtSpot.colors;
+        // Pitch dark between looks: no lit screens.
+        if (this.stage === 'works' && outfitAtSpot.hand !== 'none') outfitAtSpot.hand = 'none';
         // Clothes that have seen a few summers.
         if (this.stage === 'town' && !crew) this.fade(outfitAtSpot, n);
         if (pose === 3) {

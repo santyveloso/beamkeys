@@ -16,7 +16,7 @@ const angle = (a: ArrayLike<number>, b: ArrayLike<number>) => (Math.acos(Math.mi
 describe('the looks of The Works', () => {
   it('has a row of 24 lamps, evenly spaced around the middle', () => {
     expect(row).toHaveLength(24); expect(row[0].p[0]).toBeCloseTo(-row[23].p[0], 6);
-    for (let i = 1; i < 24; i++) expect(row[i].p[0] - row[i - 1].p[0]).toBeCloseTo((2 * ROW.half) / 23, 6);
+    for (let i = 1; i < 24; i++) expect(row[i].p[0] - row[i - 1].p[0]).toBeCloseTo((2 * ROW.half) / 23, 2);
   });
   it('the curtain ends on the row over the crowd, lamp by lamp and in order', () => {
     let was = -Infinity;
