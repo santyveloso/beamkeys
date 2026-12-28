@@ -1,6 +1,6 @@
 # Venues
 
-21 stages to play, plus the **Festival Isles** (on trial), the city street and Café Lua to walk through. Choose a stage from the menu in the top bar, click it on the [map](MANUAL.md#the-map), or walk there.
+22 stages to play, plus the **Festival Isles** (on trial), the city street and Café Lua to walk through. Choose a stage from the menu in the top bar, click it on the [map](MANUAL.md#the-map), or walk there.
 
 Every picture is the app itself, drawn in the colours that venue opens with.
 
@@ -53,3 +53,4 @@ Places outside the city, reached by trails. Each has its own dawn, day, dusk and
 | ![Pink Lagoon](venues/lagoon.jpg) | **Pink Lagoon**<br>A cloud of white tubes on a pink salt lake, with a wall of round lamps and a floor of frosted glass.<br><br>*On foot: from 8 Ball.* |
 | ![Murmuration](venues/bando.jpg) | **Murmuration**<br>A black beach under a storm. Nine thousand metal birds hang from a net and move as one, over an organ of basalt columns.<br><br>*On foot: from Helix.* |
 | ![The Dam](venues/dam.jpg) | **The Dam**<br>A stage at the foot of a working dam, 180 metres tall. Twelve falls of 150 metres come down behind five steel gates.<br><br>*On foot: from the Festival, through the tunnel.* |
+| ![The Works](venues/works.jpg) | **The Works**<br>An old railway workshop with one bar of 24 lamps over the crowd. It draws a long pyramid of light down to the desk, or opens into a sunburst over your head.<br><br>*On foot: from Pier 9.* |

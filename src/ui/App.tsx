@@ -18,7 +18,7 @@ import { POSES } from '../core/flown';
 
 export function App() {
   const canvas = useRef<HTMLCanvasElement>(null), [ctl, setCtl] = useState<Controller | null>(null), [broken, setBroken] = useState(false);
-  const { mode, intro, tab, lang, keyboard, notice, opening, mixHint, fade, nearDesk, near, menu, map, flown } = useUi(), place = useUi((s) => !!VENUES[s.doc.stage.id].place), toys = useUi((s) => !!VENUES[s.doc.stage.id].toys), hung = useUi((s) => !!VENUES[s.doc.stage.id].hung), t = tr(lang);
+  const { mode, intro, tab, lang, keyboard, notice, opening, mixHint, fade, nearDesk, near, menu, map, flown, layersOff } = useUi(), layers = useUi((s) => VENUES[s.doc.stage.id].layers), place = useUi((s) => !!VENUES[s.doc.stage.id].place), toys = useUi((s) => !!VENUES[s.doc.stage.id].toys), hung = useUi((s) => !!VENUES[s.doc.stage.id].hung), t = tr(lang);
   useEffect(() => {
     let c: Controller;
     try { c = new Controller(canvas.current!); } catch (e) { console.error(e); setBroken(true); return; }
@@ -50,6 +50,7 @@ export function App() {
             </div>
           )}
           <TopBar />
+          {mode === 'play' && layers && <div className="flown" role="group" aria-label={t('layers')}><span>{t('layers')}</span>{layers.map((l) => { const on = !layersOff.includes(l.id); return <button key={l.id} className="layer" aria-pressed={on} onClick={(e) => { setUi({ layersOff: on ? [...layersOff, l.id] : layersOff.filter((x) => x !== l.id) }); e.currentTarget.blur(); }}>{l[lang]}</button>; })}</div>}
           {mode === 'play' && hung && <div className="flown"><span>{t('cables')}</span><Segmented label={t('cables')} value={flown} onChange={(f) => setUi({ flown: f })} options={POSES.map((p) => [p, t(`hang_${p}`)])} /></div>}
           {mode === 'edit' && <aside className="panel">
             <div className="tabs" role="tablist">

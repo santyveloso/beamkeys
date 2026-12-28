@@ -2,6 +2,11 @@
 
 The big changes in Beamkeys, newest first.
 
+## 28 December 2026
+
+**New**
+- **The Works:** an old railway workshop with one bar of 24 lamps over the crowd. Hold P and its long red pyramid opens into a white sunburst; let go and it closes again. O lights the white X, Z the side lasers, A trades red for white. Each part of the show can be switched off by itself. A door in Pier 9 leads there.
+
 ## 26 December 2026
 
 **New**

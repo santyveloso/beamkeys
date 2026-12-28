@@ -34,9 +34,10 @@ import { warehouse } from './warehouse';
 import { wave } from './wave';
 import { well } from './well';
 import { wicker } from './wicker';
+import { works } from './works';
 
 export type CameraId = 'crowd' | 'wide' | 'drone' | 'stage';
-export interface CameraShot { pos: [number, number, number]; look: [number, number, number]; fov: number }
+export interface CameraShot { pos: [number, number, number]; look: [number, number, number]; fov: number; /** Metres this shot rolls forward and back, slowly and dead straight, instead of swaying. */ dolly?: number }
 
 type V3 = [number, number, number];
 /** Tools a venue uses to furnish itself. */
@@ -98,6 +99,8 @@ export interface Venue {
   loose?: string[];
   /** A body that hangs from motors and can be tilted: which groups go with it, where its cables hold and leave the ceiling, and lines on its faces, each with its radius. */
   hung?: { at: V3; groups: string[]; hooks: { on: V3; top: V3 }[]; lines?(): [V3, V3, number?][] };
+  /** Parts of the show that can be switched off one by one: the groups of each. */
+  layers?: { id: string; en: string; pt: string; groups: string[] }[];
   /** Cloth ribbons on winches. */
   fabric?: FabricPlan;
   /** Indoor shell, metres: half width, height, back z, front z. */
@@ -141,11 +144,11 @@ export interface Venue {
   outside?(x: number, z: number): boolean;
   build(): Stage;
 }
-export const VENUES: Record<StageId, Venue> = { festival, arena, club, loops, lattice, street, cafe, cellar, warehouse, monolith, well, shards, eightball, paperbark, wicker, helix, dunes, salt, champagne, wave, lagoon, bando, dam, town };
+export const VENUES: Record<StageId, Venue> = { festival, arena, club, loops, lattice, street, cafe, cellar, warehouse, monolith, well, shards, eightball, paperbark, wicker, helix, dunes, salt, champagne, wave, lagoon, bando, dam, town, works };
 /** The colours each venue opens with, as numbers in AMBIENCES. The number keys still change them. */
-export const HOUSE: Record<StageId, number> = { festival: 0, arena: 2, club: 6, loops: 5, lattice: 3, cellar: 7, warehouse: 8, monolith: 9, well: 1, shards: 5, eightball: 4, paperbark: 1, wicker: 1, helix: 0, dunes: 1, salt: 3, champagne: 9, wave: 3, lagoon: 9, bando: 1, dam: 1, street: 2, cafe: 3, town: 2 };
+export const HOUSE: Record<StageId, number> = { festival: 0, arena: 2, club: 6, loops: 5, lattice: 3, cellar: 7, warehouse: 8, monolith: 9, well: 1, shards: 5, eightball: 4, paperbark: 1, wicker: 1, helix: 0, dunes: 1, salt: 3, champagne: 9, wave: 3, lagoon: 9, bando: 1, dam: 1, street: 2, cafe: 3, town: 2, works: 7 };
 export const STAGE_IDS: StageId[] = ['festival', 'arena', 'club', 'loops', 'lattice', 'cellar', 'warehouse', 'monolith', 'well', 'shards', 'eightball', 'paperbark', 'wicker', 'helix', 'dunes', 'salt', 'champagne', 'wave', 'lagoon', 'bando', 'dam', 'street', 'cafe'];
 /** Places with nothing hidden in them yet: the pass keeps no hole for these. */
 export const BARE: StageId[] = ['dam'];
 /** Built, but not yet part of the world: you can walk there, the map and the hidden things do not know it. */
-export const TRIAL: StageId[] = ['town'];
+export const TRIAL: StageId[] = ['town', 'works'];

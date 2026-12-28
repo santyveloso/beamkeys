@@ -448,6 +448,8 @@ export class Engine {
         const f4 = fl * 4, f3 = fl * 3;
         fa.iPos[f4] = x; fa.iPos[f4 + 1] = y; fa.iPos[f4 + 2] = z; fa.iPos[f4 + 3] = wide ? 1.15 : l.kind === 'wash' ? 0.55 : 0.6;
         fa.iDir[f4] = dx; fa.iDir[f4 + 1] = dy; fa.iDir[f4 + 2] = dz; fa.iDir[f4 + 3] = wide ? 1.2 : l.kind === 'wash' ? 3 : 10;
+        // The lamps of a bar are a row of dots from every side.
+        if (l.group === mixer.rig.bar?.group) { const c = this.rig.camera.position, ex = c.x - x, ey = c.y - y, ez = c.z - z, e = Math.hypot(ex, ey, ez) || 1; fa.iPos[f4 + 3] = 0.16; fa.iDir[f4] = ex / e; fa.iDir[f4 + 1] = ey / e; fa.iDir[f4 + 2] = ez / e; fa.iDir[f4 + 3] = 0; }
         fa.iColor[f3] = r * gain; fa.iColor[f3 + 1] = g * gain; fa.iColor[f3 + 2] = b * gain;
         fl++;
       }
@@ -496,11 +498,15 @@ export class Engine {
       if (near === 0) continue;
       if (dy < -0.05 && y + dy * lit < 0.05) lit += Math.min(6, (lit * k + opt.lens) * Math.sqrt(1 - dy * dy) / -dy);
       // The same on walls and ceiling, or the beam would seem to stop in mid-air in front of them. What runs past is behind the wall.
-      if (room && this.venue.hung) {
+      if (room && (this.venue.hung || mixer.rig.bar)) {
         const hx = Math.abs(x + dx * lit), hy = y + dy * lit, hz = z + dz * lit, c = hx > room.half - 0.1 ? Math.abs(dx) : hz > room.front - 0.1 || hz < room.back + 0.1 ? Math.abs(dz) : hy > room.height - 0.1 ? dy : 0;
         if (c > 0.02) lit += 0.3 + Math.min(8, (lit * k + opt.lens) * Math.sqrt(1 - c * c) / c);
       }
-      F.set(n++, x, y, z, dx, dy, dz, k, opt.lens / k, lit, r * power * near, g * power * near, b * power * near, opt.soft, this.gobos[i], time * 0.5 * (i % 2 ? 1 : -1), this.shadowLights.indexOf(i));
+      let show = power * near;
+      // A beam of the bar that leaves you is nearly lost in the smoke, so it burns stronger the more it looks away from the camera.
+      const away = l.group === mixer.rig.bar?.group ? mixer.rig.bar.away : 0;
+      if (away) { const c = this.rig.camera.position, ex = c.x - x, ey = c.y - y, ez = c.z - z; show *= 1 + (away - 1) * Math.max(0, -(ex * dx + ey * dy + ez * dz) / (Math.hypot(ex, ey, ez) || 1)); }
+      F.set(n++, x, y, z, dx, dy, dz, k, opt.lens / k, lit, r * show, g * show, b * show, opt.soft, this.gobos[i], time * 0.5 * (i % 2 ? 1 : -1), this.shadowLights.indexOf(i));
     }
     for (const q of this.extra.beams) if (n < MAX_LIGHTS) F.set(n++, q[0], q[1], q[2], q[3], q[4], q[5], q[9], 0.12 / q[9], q[10] || this.colliders.cast(q[0], q[1], q[2], q[3], q[4], q[5], 300), q[6], q[7], q[8], q[11] ?? 0.1, 0, 0, -1);
     for (const q of this.extra.flares) if (fl < this.flares.capacity) { fa.iPos.set([q[0], q[1], q[2], q[6]], fl * 4); fa.iDir.set([q[7] ?? 0, q[8] ?? 0, q[9] ?? 1, q[10] ?? 0], fl * 4); fa.iColor.set([q[3], q[4], q[5]], fl++ * 3); }
@@ -554,16 +560,17 @@ export class Engine {
     this.laserLight = 0;
     for (const v of voices) {
       if (!v.anim.laser || v.env <= 0.001) continue;
-      const c = v.layer.color ? hexToLinear(v.layer.color) : laserColor(ambience), g = v.env * gate * intensity, tunnel = v.anim.laser === 'tunnel';
+      const all = v.layer.color ? hexToLinear(v.layer.color) : laserColor(ambience), g = v.env * gate * intensity, tunnel = v.anim.laser === 'tunnel';
       const cyc = v.travel * v.anim.rate;
-      this.laserLight += 0.012 * g * c[1];
+      this.laserLight += 0.012 * g * all[1];
       mixer.lights.forEach((l, i) => {
-        if (l.kind !== 'laser' || (v.layer.groups.length && !v.layer.groups.includes(l.group))) return;
+        if (l.kind !== 'laser' || (v.layer.groups.length && !v.layer.groups.includes(l.group)) || mixer.muted.has(l.group)) return;
+        const own = mixer.items[i].color, c = own && !v.layer.color ? hexToLinear(own) : all, fan = tunnel ? undefined : mixer.rig.fans?.[l.group];
         const o = i * 3, x = this.world.lensPos[o], y = this.world.lensPos[o + 1], z = this.world.lensPos[o + 2];
         d.set(this.world.lensDir[o], this.world.lensDir[o + 1], this.world.lensDir[o + 2]);
-        const tiltBase = Math.asin(clamp(d.y, -1, 1)), yaw = Math.atan2(d.x, d.z), n = tunnel ? 22 : 15;
-        const spread = (tunnel ? 0.3 + 0.09 * Math.sin(TAU * cyc * 0.5) : 0.72 * (0.72 + 0.28 * Math.cos(TAU * cyc * 0.5))) * v.layer.size;
-        const tilt = tiltBase + (tunnel ? 0 : 0.2 * Math.sin(TAU * cyc + l.s * 1.5)), roll = tunnel ? TAU * cyc * 0.5 * (l.s < 0 ? -1 : 1) : 0.22 * Math.sin(TAU * cyc * 0.25) * Math.sign(l.s || 1);
+        const tiltBase = Math.asin(clamp(d.y, -1, 1)), yaw = Math.atan2(d.x, d.z), n = tunnel ? 22 : fan ? fan.beams - 1 : 15;
+        const spread = fan ? (fan.spread * Math.PI) / 180 * v.layer.size : (tunnel ? 0.3 + 0.09 * Math.sin(TAU * cyc * 0.5) : 0.72 * (0.72 + 0.28 * Math.cos(TAU * cyc * 0.5))) * v.layer.size;
+        const tilt = tiltBase + (tunnel || fan ? 0 : 0.2 * Math.sin(TAU * cyc + l.s * 1.5)), roll = fan ? (fan.lean * Math.PI) / 180 * Math.sign(l.s) : tunnel ? TAU * cyc * 0.5 * (l.s < 0 ? -1 : 1) : 0.22 * Math.sin(TAU * cyc * 0.25) * Math.sign(l.s || 1);
         const cx = Math.sin(yaw) * Math.cos(tilt), cy = Math.sin(tilt), cz = Math.cos(yaw) * Math.cos(tilt);
         right.set(cz, 0, -cx).normalize();
         up.set(cx, cy, cz).cross(right);

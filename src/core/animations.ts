@@ -3,6 +3,7 @@
  * level. They are pure functions of beat time and the light's place in the rig, so the same key always
  * looks the same and everything can be tested without a GPU.
  */
+import type { Bar } from './bar';
 import { TAU, clamp, frac, hash, smooth } from './math';
 import type { FixtureKind, SfxKind } from './types';
 
@@ -37,6 +38,16 @@ export interface RigInfo {
   rest?: number;
   /** Height of the highest lights, for effects that climb. */
   top?: number;
+  /** A bar of lamps with two states and everything in between. */
+  bar?: Bar;
+  /** Groups that never go fully dark while others play, and how bright they stay, 0..1. */
+  hold?: Record<string, number>;
+  /** Groups that keep their aim whatever is played. */
+  still?: string[];
+  /** Movements that belong to some groups alone, so what they draw stands clean in the dark. */
+  solo?: Record<string, string[]>;
+  /** Lasers that draw a fan of their own: how many beams, degrees from the middle to the edge, and how far it leans, mirrored left and right. */
+  fans?: Record<string, { beams: number; spread: number; lean: number }>;
 }
 
 export interface MoveOut {

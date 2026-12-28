@@ -22,6 +22,8 @@ import { addTake, goVenue, isPlayable, redo, setUi, ui, undo, useUi, walkTo } fr
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3];
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && !['checkbox', 'range', 'color', 'button', 'file'].includes(t.type)));
 
+/** Where a place of its own sends you back to, instead of the city street. */
+const isHub = (id: StageId) => TRIAL.includes(id) && !!VENUES[id].place;
 export class Controller {
   readonly show: Show;
   readonly editor: StageEditor;
@@ -57,7 +59,7 @@ export class Controller {
     this.walker.onStep = () => this.sound.step(this.show.engine.venue.id);
     this.walker.onDoor = (to, door) => {
       if (door && !this.travelling) void this.sound.effect('door');
-      void this.travel(to === 'street' && !TRIAL.includes(this.show.engine.venue.id) ? this.hub : to);
+      void this.travel(to === 'street' && !isHub(this.show.engine.venue.id) ? this.hub : to);
     };
     this.walker.onUnlocked = () => { if (!document.hidden) setUi({ menu: true }); };
     this.show.engine.particles.onSound = (k, x, z) => this.sound.play(k, x, z);
@@ -74,7 +76,7 @@ export class Controller {
     this.show.secrets = new Secrets(this.show, this.walker, this.sound, (to) => { void this.travel(to); });
     this.applySettings();
     if (ui().mode === 'walk') {
-      if (TRIAL.includes(ui().doc.stage.id)) this.hub = ui().doc.stage.id;
+      if (isHub(ui().doc.stage.id)) this.hub = ui().doc.stage.id;
       this.walker.load(this.show.engine.venue, ui().doc.stage.items, undefined);
       this.wire();
       this.show.engine.rig.manual = true;
@@ -136,6 +138,7 @@ export class Controller {
     show.safeStrobe = !s.fullStrobe;
     show.speed = s.speed;
     show.intensity = s.intensity;
+    if (s.layersOff !== p.layersOff || s.doc.stage.id !== p.doc.stage.id) show.mixer.muted = new Set(VENUES[s.doc.stage.id].layers?.flatMap((l) => (s.layersOff.includes(l.id) ? l.groups : [])));
     show.engine.flown = s.flown; show.engine.flownStill = s.mode === 'edit' && s.tab === 'stage';
   }
 
@@ -198,7 +201,7 @@ export class Controller {
     this.show.secrets?.leave(to);
     this.show.allUp();
     walkTo(to);
-    if (to === 'street' || TRIAL.includes(to)) this.hub = to;
+    if (to === 'street' || isHub(to)) this.hub = to;
     await wait(120);
     setUi({ fade: false });
     this.travelling = false;

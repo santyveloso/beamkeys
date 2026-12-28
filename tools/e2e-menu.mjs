@@ -111,6 +111,12 @@ try {
   await press('Left');
   await page.waitForFunction(() => window.beamkeysTest.ctl.sound.motor?.gain.gain.value > 0.1);
   ok('reversing reuses the motor recording', clips.filter(c => c === 'pendulum.mp3').length === 1);
+  await page.select('.top select', 'works'); await arrived(page, 'works');
+  const bar = () => get(() => window.beamkeysTest.ctl.show.mixer.bar.t), xs = () => get(() => { const m = window.beamkeysTest.ctl.show.mixer; return Math.max(...m.lights.filter((l) => l.group === 'x').map((l) => m.level[l.index])); });
+  await page.keyboard.down('KeyP'); await skip(page, 3000); const open = await bar(); await page.keyboard.up('KeyP'); await skip(page, 3000);
+  ok('The Works: P held opens the bar, letting go closes it', open === 1 && await bar() === 0, String(open));
+  const lit = await xs(); await press('White X'); await skip(page, 200); const dark = await xs(); await press('White X'); await skip(page, 200);
+  ok('The Works: the X switches off and on by itself', lit > 0.3 && dark === 0 && await xs() > 0.3, `${lit} ${dark}`);
   await press('Turn sound off');
   ok('switching off releases every source', await get(() => !window.beamkeysTest.ctl.sound.active.size));
   ok('no console errors', errors.length === 0, [...new Set(errors)].join(' | ').slice(0, 500));

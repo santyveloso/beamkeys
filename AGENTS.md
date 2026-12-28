@@ -2,7 +2,7 @@
 
 Guide for coding agents (Codex, Antigravity/Gemini, Claude). `CLAUDE.md` and `GEMINI.md` are links to this file: edit only `AGENTS.md`.
 
-**What it is:** a 3D concert light show played on the computer keyboard, in the browser. 21 stages, a city and a café to walk through, a live 3D map, an editor, and a day and night cycle. TypeScript, three.js on WebGL2 with hand-written GLSL, React for the interface only. No backend.
+**What it is:** a 3D concert light show played on the computer keyboard, in the browser. 22 stages, a city and a café to walk through, a live 3D map, an editor, and a day and night cycle. TypeScript, three.js on WebGL2 with hand-written GLSL, React for the interface only. No backend.
 
 **Start here**
 1. If `PLANO.md` exists, read it first (local file, not in git, in Portuguese): current state, what is next, and the owner's rules. In a worktree it is only in the main folder: `../../PLANO.md`.

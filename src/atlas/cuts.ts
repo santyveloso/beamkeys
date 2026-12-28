@@ -11,5 +11,6 @@ export const CUTS: Record<StageId, Cut> = {
   lagoon: { box: [-32, -1.2, -14, 32, 32, 31], sparse: 1.8 },
   bando: { box: [-104, 0.02, -114, 104, 124, 40], sparse: 5, line: 0.5 },
   dam: { box: [-112, 0.02, -204, 112, 190, 70], sparse: 5, line: 0.6 },
+  works: { box: [-18.3, 0.02, -10.3, 18.3, 12, 40], sparse: 2 },
   dunes: { box: [-27, 0.02, -19, 27, 14, 30], cell: 0.7, sparse: 1.8 }, salt: { box: [-26, 0.02, -18, 26, 16, 30] },
 };

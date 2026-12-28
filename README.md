@@ -18,7 +18,7 @@
 - **Play it like an instrument.** 26 letter keys and a space bar cover movement (tornado, wave, fan…), rhythm (strobe, chase, pulse…) and effects (lasers, flames, CO₂…). They mix the way a synth mixes voices.
 - **Record, loop, play over it.** Loops are stored in beats, so they survive a tempo change.
 - **Change everything.** Choose what each key plays. Move, add, mirror or delete any light. Export the show as one file.
-- **Choose from 21 venues — and explore the world.** Stages range from a brick techno cellar to a 180-metre working dam. Walk between them through doors, tunnels and trails, or cross into the **Festival Isles**: six islands joined by a lit pier where you can swim, drive boats, ride the big wheel and carousel, light twelve lanterns and climb the lighthouse to trigger a show across every island at once. 25 things are hidden around the world to find as you explore.
+- **Choose from 22 venues — and explore the world.** Stages range from a brick techno cellar to a 180-metre working dam. Walk between them through doors, tunnels and trails, or cross into the **Festival Isles**: six islands joined by a lit pier where you can swim, drive boats, ride the big wheel and carousel, light twelve lanterns and climb the lighthouse to trigger a show across every island at once. 25 things are hidden around the world to find as you explore.
 - **Dress your own DJ.** The crowd has modelled bodies, simulated cloth outfits, hair and accessories; **My DJ** lets you customise your own character and save looks.
 - **See the whole world at once.** The map shows every stage in miniature, and your keys play them all together.
 - **Watch the day go by.** Twelve minutes from one sunset to the next, or stop the clock at the hour you like.

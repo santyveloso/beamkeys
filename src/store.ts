@@ -43,6 +43,8 @@ export interface UiState {
   intensity: number;
   /** How the hanging body of this stage is asked to hang. */
   flown: Pose;
+  /** Parts of this stage's show that are switched off (`Venue.layers`). */
+  layersOff: string[];
   editKey: string;
   selection: string[];
   symmetry: boolean;
@@ -66,7 +68,7 @@ const initialWalk = !testing && !!VENUES[initialDoc.stage.id].place;
 
 export const useUi = create<UiState>(() => ({
   doc: initialDoc, settings: loadSettings(), menu: false, map: false, fade: false, nearDesk: false, near: null, pass: hasPass(), mode: initialWalk ? 'walk' : 'play', intro: initialWalk ? 'orbit' : 'done', tab: 'keys', lang, camera: 'crowd', keyboard: true, sound: false, metronome: false, quantize: 'off', fullStrobe: false, recording: false, opening: !initialWalk, mixHint: false,
-  ambience: HOUSE[initialDoc.stage.id], speed: 1, intensity: 1, flown: 'auto', editKey: 'KeyQ', selection: [], symmetry: true, snap: true, gizmo: 'move', notice: null, past: [], future: [],
+  ambience: HOUSE[initialDoc.stage.id], speed: 1, intensity: 1, flown: 'auto', layersOff: [], editKey: 'KeyQ', selection: [], symmetry: true, snap: true, gizmo: 'move', notice: null, past: [], future: [],
 }));
 export const ui = useUi.getState;
 export const setUi = useUi.setState;

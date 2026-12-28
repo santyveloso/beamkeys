@@ -757,8 +757,8 @@ export class World {
   /** Strips animate in the vertex shader; CPU only updates uniforms and the handful of merged stripLamps. */
   private updateStrips(mixer: Mixer, beat: number, ambience: number) {
     if (!this.strips) return;
-    const u = this.stripMat.uniforms;
-    (u.uStripAnim.value as THREE.Vector4).set(beat, mixer.gate, mixer.energy, 0);
+    const u = this.stripMat.uniforms, on = mixer.muted.has('strips') ? 0 : mixer.gate;
+    (u.uStripAnim.value as THREE.Vector4).set(beat, on, mixer.energy, 0);
     if (this.stripAmb !== ambience) {
       this.stripAmb = ambience;
       const cols = AMBIENCES[ambience].colors, pal = u.uStripPal.value as THREE.Vector3[];
@@ -766,7 +766,7 @@ export class World {
       for (let i = 0; i < cols.length; i++) pal[i].set(...hexToLinear(cols[i]));
     }
     const { avgAt, sumGain } = this.strips, lamps = this.stripLamps, c = this._rgb;
-    const gate = mixer.gate, energy = mixer.energy, baseL = 0.1 + 0.16 * energy, waveL = 1.5 * energy, b5 = beat * 0.5, b02 = beat * 0.02;
+    const gate = on, energy = mixer.energy, baseL = 0.1 + 0.16 * energy, waveL = 1.5 * energy, b5 = beat * 0.5, b02 = beat * 0.02;
     for (let k = 0; k < lamps.length; k++) {
       const t = avgAt[k], x = t * 0.8 - b5, w = Math.exp(-(1 - (x - Math.floor(x))) * 5), l = gate * (baseL + waveL * w) * sumGain[k] * 0.013;
       paletteColor(ambience, t * 0.3 + b02, c);

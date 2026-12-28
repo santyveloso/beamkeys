@@ -43,7 +43,9 @@ export class CameraRig {
       const a = time * 0.07, r = s.pos[2];
       this.pos.set(Math.sin(a) * Math.min(r * 0.62, this.limit(venue).x), s.pos[1] + Math.sin(time * 0.11) * 3.2 * scale, Math.cos(a * 0.8) * r * 0.22 + r * 0.72);
     }
-    const hand = this.shot === 'crowd' ? 1 : 0.45;
+    const hand = s.dolly ? 0 : this.shot === 'crowd' ? 1 : 0.45;
+    // On rails down the middle of the room: in and out, never to the side.
+    if (s.dolly) this.pos.z -= s.dolly * (0.5 - 0.5 * Math.cos(time * 0.16));
     this.pos.x += n(0.31, 0) * 0.16 * hand * scale;
     this.pos.y += n(0.43, 2) * 0.09 * hand * scale + kick * 0.02 * hand;
     this.b.x += n(0.37, 4) * 0.22 * hand * scale;
