@@ -7,6 +7,7 @@ import { MAX_FLASHES } from '../src/core/strobe';
 import { isFixture, isSfx } from '../src/core/types';
 import { VoiceBank } from '../src/core/voices';
 import { VENUES } from '../src/stages';
+import { DOORS } from '../src/stages/doors';
 import { LOOKS, ROW, works } from '../src/stages/works';
 import { LAND, SHOTS, pixel, seen } from '../src/stages/works.looks';
 
@@ -63,6 +64,7 @@ describe('playing it', () => {
     for (const c of codes) { d.press(c); run(140); d.bank.release(c); run(35); }
     expect(pop).toBeLessThan(0.05); expect(turn).toBeLessThan(6);
   });
+  it('you can reach the way out from inside', () => { const [x0, z0, x1, z1] = works.walk!; for (const d of DOORS.works) { expect(d.x).toBeGreaterThan(x0); expect(d.x).toBeLessThan(x1); expect(d.z).toBeGreaterThan(z0); expect(d.z - z1).toBeLessThan(0.15); } });
   it('the curtain is red and the burst is white', () => {
     const d = desk(), o = d.mixer.lights.find((l) => l.group === 'row')!.index * 3; d.step(60); expect(d.mixer.color[o]).toBeGreaterThan(d.mixer.color[o + 1] * 5);
     d.press('KeyP'); d.step(200); expect(d.mixer.color[o + 1]).toBeGreaterThan(0.7);

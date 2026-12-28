@@ -50,7 +50,7 @@ export const DOORS: Record<StageId, Door[]> = {
   monolith: [{ to: 'street', x: 0, z: 23.8, n: 180, own: true }],
   shards: [{ to: 'warehouse', x: 0, z: 12.6, n: 180 }],
   warehouse: [{ to: 'street', x: 0, z: 23.8, n: 180 }, { to: 'shards', x: -11.7, z: 17, n: 90, own: true }, { to: 'works', x: 11.7, z: 14, n: -90 }],
-  works: [{ to: 'warehouse', x: 0, z: 63.8, n: 180 }],
+  works: [{ to: 'warehouse', x: 0, z: 61.8, n: 180 }],
   festival: [{ to: 'street', x: 0, z: 64, n: 180, w: 2, look: 'arch' }, { to: 'dam', x: 59.2, z: 24, n: -90, w: 1.8, look: 'trail' }],
   dam: [{ to: 'festival', x: 82.4, z: 5, n: -90, w: 2.2, own: true }],
   arena: [{ to: 'street', x: -18.4, z: 47.6, n: 180 }],
