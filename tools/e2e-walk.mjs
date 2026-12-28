@@ -3,7 +3,7 @@ import { build, preview } from 'vite';
 import { launch } from './browser.mjs';
 import { arrived, skip } from './skip.mjs';
 await build({ logLevel: 'error', build: { outDir: '.tmp/dist-walk' } });
-const server = await preview({ build: { outDir: '.tmp/dist-walk' }, preview: { port: 5195, host: '127.0.0.1' } }), browser = await launch(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const port = Number(process.env.PORT ?? 5195), server = await preview({ build: { outDir: '.tmp/dist-walk' }, preview: { port, host: '127.0.0.1' } }), browser = await launch(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0; const ok = (n, v, x = '') => { if (!v) failed++; console.log(v ? 'ok  ' : 'FAIL', n, x); };
 try {
   const page = await browser.newPage(), errors = [];
@@ -11,7 +11,7 @@ try {
   await page.evaluateOnNewDocument(() => localStorage.setItem('beamkeys.settings.v1', JSON.stringify({ volume: 0.5, resolution: '720', graphics: 'low', crowd: 0.25, look: 1 })));
   await page.evaluateOnNewDocument(() => { window.audioMade = 0; const A = window.AudioContext; window.AudioContext = class extends A { constructor(...a) { super(...a); window.audioMade++; } }; });
   page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (['error', 'warn'].includes(m.type())) errors.push(m.text()); });
-  await page.setViewport({ width: 960, height: 600 }); await page.goto('http://127.0.0.1:5195/?test'); await page.waitForSelector('.key'); await wait(1000);
+  await page.setViewport({ width: 960, height: 600 }); await page.goto(`http://127.0.0.1:${port}/?test`); await page.waitForSelector('.key'); await wait(1000);
   const get = (f, ...a) => page.evaluate(f, ...a), shot = (n) => page.screenshot({ path: `.tmp/s/k-${n}.png` });
   const at = () => get(() => { const { ctl, store } = window.beamkeysTest, w = ctl.walker, s = store(); return { x: w.x, y: w.y, z: w.z, yaw: w.yaw, stage: s.doc.stage.id, mode: s.mode, near: s.nearDesk, fade: s.fade, undo: s.past.length }; });
   const press = (text) => get((text) => [...document.querySelectorAll('.top button')].find((b) => b.textContent.trim() === text).click(), text);

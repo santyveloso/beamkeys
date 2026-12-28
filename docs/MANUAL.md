@@ -39,7 +39,7 @@ These are the keys of a new show, by their position on a QWERTY keyboard. You ca
 | `Tab` | Switch between Play and Edit |
 | `Esc` | Stop the opening show, or open the menu |
 
-In **The Works** some keys play the big bar of lamps: hold `P` to open it into a sunburst and let go to close it, `O` for the white X, `Z` for the side lasers, `A` to trade its colour for white and back. `Shift` keeps a key on, as everywhere. The buttons at the top right switch off the X, the lasers, the stage or the room.
+In **The Works** the letters from `Q` to `P`, and `Z` and `X`, each call a whole picture of light: hold one to go there, let go to return to the red curtain. `Z` and `X` together make one more. `A` trades red for white and back. `Shift` keeps a key on, as everywhere. The buttons at the top right switch off the row, the white beams, the lasers, the smoke and stage, or the columns.
 
 **Tempo.** Click **Tap** in time with your music. The rhythm follows the tempo.
 

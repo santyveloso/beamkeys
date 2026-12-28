@@ -32,6 +32,7 @@ All test tools use an invisible, muted Chrome (`tools/browser.mjs`). Suites that
 | To change | Go to |
 |---|---|
 | What a key does, movements, rhythm | `src/core/animations.ts`, `voices.ts`, `mixer.ts` |
+| The Works: whole pictures of light, one per key, and the travel between them | `src/stages/works.looks.ts` (the pictures), `src/core/looks.ts` (the travel) |
 | A stage: rig, props, crowd, camera limits | `src/stages/<id>.ts`; shared pieces in `kit.ts`, `grounds.ts`, `vip.ts` |
 | Stage list, opening colours, `Venue` type | `src/stages/index.ts` |
 | Doors between places | `src/stages/doors.ts` |
