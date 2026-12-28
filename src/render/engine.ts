@@ -167,7 +167,7 @@ export class Engine {
       uGlowA: u(new THREE.Vector3()), uGlowB: u(new THREE.Vector3()), uGlowSky: u(new THREE.Vector3(1, 0.86, 0.76)), uWall: u(null), uWallMatrix: u(new THREE.Matrix4()), uPlain: u(0), uClipY: u(-100), uReflection: u(null), uReflectMatrix: u(new THREE.Matrix4()), uWet: u(1), uShadow: u(this.shadow.depthTexture), uShadowMatrix: u([0, 1, 2, 3].map(() => new THREE.Matrix4())),
       uBounceTex: u(this.bounce.texture), uBounceMin: u(this.bounce.min), uBounceSize: u(this.bounce.size), uBounce: u(0), uBounceFade: u(0),
       uRelief: u(relief.array), uMacroTex: u(relief.macro),
-      uDepth: u(null), uHalfDepth: u(null), uCamForward: u(new THREE.Vector3()), uVolumeSize: u(new THREE.Vector2()), uInvViewProj: u(new THREE.Matrix4()), uHaze: u(0.05), uBeamFade: u(0), uThread: { value: new THREE.Vector4(1, 0.018, 0.45, 0) }, uUseDepth: u(1), uPixel: u(0.001), uFogColor: u(new THREE.Vector3()),
+      uDepth: u(null), uHalfDepth: u(null), uCamForward: u(new THREE.Vector3()), uVolumeSize: u(new THREE.Vector2()), uInvViewProj: u(new THREE.Matrix4()), uHaze: u(0.05), uSmoke: u(1), uBeamFade: u(0), uThread: { value: new THREE.Vector4(1, 0.018, 0.45, 0) }, uUseDepth: u(1), uPixel: u(0.001), uFogColor: u(new THREE.Vector3()),
     };
     this.visuals = new Visuals(noise, this.shared.uTime);
     this.shared.uVisual.value = this.visuals.target.texture;
@@ -251,7 +251,7 @@ export class Engine {
     this.lastAim.fill(99);
     this.shared.uStageBox.value.set(v.rig.cx, v.rig.cz + (v.room ? 8 : 4), this.small ? 12 : 26, v.mirror.y);
     this.shared.uWet.value = v.mirror.wet;
-    this.shared.uHaze.value = v.haze; (this.shared.uThread.value as THREE.Vector4).set(1, 0.018, 0.45, 0); this.shared.uBeamFade.value = v.rig.looks ? 0.19 : 0;
+    this.shared.uHaze.value = v.haze; (this.shared.uThread.value as THREE.Vector4).set(1, 0.018, 0.45, 0); this.shared.uBeamFade.value = v.rig.looks ? 0.15 : 0;
     const cam = this.rig.camera, far = v.far ?? 420; if (cam.far !== far) { cam.far = far; cam.updateProjectionMatrix(); }
     this.sky.scale.setScalar(far / 420); this.post.upsample.uniforms.uClear.value = v.air ? 1 : 0;
     this.post.upsample.uniforms.uFog.value = v.fog;
@@ -544,6 +544,12 @@ export class Engine {
     a.set((ar / m) * k + 0.006 * least + fr, (ag / m) * k + 0.0065 * least + fg + this.laserLight, (ab / m) * k + 0.009 * least + fb);
     a.addScalar(this.workLight * 0.2);
     (this.shared.uFogColor.value as THREE.Vector3).copy(a).multiplyScalar(this.venue.room ? 0.15 : 0.07).addScaledVector(this.shared.uSkyLight.value as THREE.Vector3, this.venue.air ?? 0);
+    const wet = this.smokeNow += (this.smoke - this.smokeNow) * Math.min(1, dt * 0.9); this.shared.uSmoke.value = wet; this.post.upsample.uniforms.uFog.value = this.venue.fog * wet;
+    const under = this.post.upsample.uniforms.uFogTop.value as THREE.Vector4; under.w = 1e5;
+    if (this.venue.rig.looks) {
+      this.shared.uBeamFade.value = 0.15 * Math.sqrt(wet); const f = this.shared.uFogColor.value as THREE.Vector3, e = this.rig.camera.matrixWorld.elements; under.set(e[13], -e[9], Math.tan((this.rig.camera.fov * Math.PI) / 360) * e[5], 0);
+      for (const [name, look] of Object.entries(this.venue.rig.looks.set)) { const k = (mixer.looks.share.get(name) ?? 0) * mixer.gate; under.w += (look.top ?? 14) * (mixer.looks.share.get(name) ?? 0); if (look.air && k > 0.01) { const c = hexToLinear(look.air[0]); f.x += c[0] * look.air[1] * k; f.y += c[1] * look.air[1] * k; f.z += c[2] * look.air[1] * k; } }
+    }
     mixer.extraLight = this.particles.glow();
   }
 
@@ -607,6 +613,8 @@ export class Engine {
 
   /** What a look has besides its lamps: the row of threads, the lasers, the tubes and the lit smoke. */
   private landed = 0;
+  /** How thick the smoke is, everywhere: 1 is what each place was designed with. It drifts there, as smoke does. */
+  smoke = 1; private smokeNow = 1;
   private drawLook(mixer: Mixer, looks: Looks, gate: number, intensity: number) {
     const L = this.lasers, w = this.world, { row, land } = looks, F = this.flares, fa = F.arrays, cam = this.rig.camera.position;
     const line = (x: number, y: number, z: number, tx: number, ty: number, tz: number, r: number, g: number, b: number) => {
@@ -646,7 +654,7 @@ export class Engine {
         const c = hexToLinear(q.color), p = q.level * k * 2.6;
         line(...q.from, ...q.to, c[0] * p, c[1] * p, c[2] * p);
       }
-      for (const q of look.glows) if (!mixer.muted.has(q.group)) { const c = hexToLinear(q.color), p = q.level * k; spot(...q.at, q.size, c[0] * p, c[1] * p, c[2] * p, q.top); }
+      for (const q of look.glows) if (!mixer.muted.has(q.group)) { const c = hexToLinear(q.color), p = q.level * k * this.smokeNow; spot(...q.at, q.size, c[0] * p, c[1] * p, c[2] * p, q.top); }
     }
   }
 

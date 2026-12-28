@@ -16,7 +16,7 @@ export interface Thread { group: string; from: Vec3; to: Vec3; color: string; le
 export interface Glow { group: string; at: Vec3; size: number; color: string; level: number; /** Height where the smoke thins out to nothing. */ top: number }
 /** A lamp out of sight that only colours people and walls. */
 export interface Fill { at: Vec3; color: string; level: number }
-export interface Look { lamps: Record<string, Lamp>; threads: Thread[]; glows: Glow[]; lights: Fill[]; wide?: number; /** How fast its threads thin out per metre; below zero they grow brighter instead. */ fade?: number }
+export interface Look { lamps: Record<string, Lamp>; threads: Thread[]; glows: Glow[]; lights: Fill[]; /** What the smoke glows with, all over the room, and how much. */ air?: [string, number]; /** Height the smoke hangs under. */ top?: number; wide?: number; /** How fast its threads thin out per metre; below zero they grow brighter instead. */ fade?: number }
 export interface Looks {
   /** The group whose lamps are drawn as threads, with a dot where each one sits. */
   row: string;

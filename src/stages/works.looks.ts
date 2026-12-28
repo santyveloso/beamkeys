@@ -72,6 +72,8 @@ interface Shot {
   /** What the lamps of the row do, left to right; twelve entries are mirrored. `null` is dark; `'land'` goes to the row over the crowd. */
   row: ([number, number, number] | ['land', number] | null)[];
   color: string;
+  /** What the smoke glows with, all over the room. */
+  air?: [string, number];
   /** Width of the threads, and how fast they thin out. */
   wide?: number; fade?: number;
   /** Where the lit smoke ends, in metres. */
@@ -97,7 +99,7 @@ function look(q: Shot): Look {
   for (const [name, [u, w, level, zoom]] of Object.entries(q.heads ?? {})) {
     const from = flip(HEADS[name].p), to = seen(v, ...beyond(v, from, u, w), v.z > 30 && (u <= 0 || u >= 1268) ? 14 : undefined);
     const long = v.z > 30 && name[0] === 'T' && (u <= 0 || u >= 1268);
-    for (const s of [-1, 1]) lamps[headId(name, s)] = { dir: s < 0 ? sub(to, from) : sub(flip(to), flip(from)), level: long ? Math.min(1, level * 1.25) : Math.min(1, level * (v.z <= 30 ? 1 : name[0] === 'T' ? 1 : 1.2)), color: WHITE, zoom: (zoom ?? 1) * (long ? 2.6 : name[0] === 'T' ? 1.45 : name === 'S1' ? 1.1 : 1.3) };
+    for (const s of [-1, 1]) lamps[headId(name, s)] = { dir: s < 0 ? sub(to, from) : sub(flip(to), flip(from)), level: long ? Math.min(1, level * 1.25) : name[0] !== 'T' && name[0] !== 'S' && v.z > 30 ? level * 0.8 : Math.min(1, level * (v === VIEWS.near ? 0.62 : v.z <= 30 ? 1.25 : 0.85)), color: WHITE, zoom: (zoom ?? 1) * (long ? 2.6 : name[0] === 'T' ? 1.45 : name === 'S1' ? 1.1 : 1.3) };
   }
   for (const [name, [level, color]] of Object.entries(q.wash ?? {})) for (const s of [-1, 1]) { const a = WASHES[name]; lamps[washId(name, s)] = { dir: s > 0 ? sub(a.to, a.p) : sub(flip(a.to), flip(a.p)), level, color }; }
   for (let i = 0; i < ROW.n; i++) {
@@ -120,7 +122,7 @@ function look(q: Shot): Look {
     if (Math.abs(u - v.cx) > 8) glows.push({ group: 'tubes', at: flip(at), size, color, level, top: q.top ?? H + 1 });
   }
   const [a, m, b, n] = q.people ?? [DEEP, 0, DEEP, 0];
-  return { lamps, threads, glows, wide: q.wide, fade: q.fade, lights: [{ at: [0, 5, 15], color: a, level: m }, { at: [0, 6, v === VIEWS.near ? 13 : v.z - 5], color: b, level: n }] };
+  return { lamps, threads, glows, air: q.air, top: q.top, wide: q.wide, fade: q.fade, lights: [{ at: [0, 5, 15], color: a, level: m }, { at: [0, 6, v === VIEWS.near ? 13 : v.z - 5], color: b, level: n }] };
 }
 
 const { far, high, back, mid, near } = VIEWS;
@@ -134,7 +136,7 @@ const EXITS: [Vec3, Vec3, string, number][] = [];
 export const SHOTS: Record<string, Shot> = {
   /** Red sheet up to the row over the crowd, white cage in front of it, amber smoke. */
   curtain: {
-    people: [DEEP, 42, AMBER, 1.5], view: back, color: RED, row: all(12, (i) => ['land', i < 5 ? 0.95 : 0.62]),
+    air: ['#78601c', 0.2], people: [DEEP, 42, AMBER, 1.5], view: back, color: RED, row: all(12, (i) => ['land', i < 5 ? 0.95 : 0.62]),
     heads: { T1: [830, 520, 0.8], T2: [516, 515, 0.95], T4: [446, 515, 0.8], T5: [390, 520, 0.72], T6: [0, 78, 0.95], T7: [0, 310, 0.95], T8: [235, 415, 0.5], M1: [385, 515, 0.59, 0.55], M2: [165, 515, 0.51, 0.55], M3: [140, 515, 0.51, 0.55], F1: [242, 435, 0.51, 0.55], F2: [246, 435, 0.51, 0.55], F3: [250, 435, 0.51, 0.55] },
     wash: { side: [0.1, DEEP] },
     glow: [[600, 260, 6, 1015, '#a05010', 0.148], [388, 126, 27, 150, AMBER, 0.2], [494, 444, 0, 157, AMBER, 0.259], [602, 495, 2, 410, DEEP, 0.094], [20, 410, 6, 364, DEEP, 0.174], [602, 160, 10, 1100, '#8a5510', 0.025]],
@@ -142,7 +144,7 @@ export const SHOTS: Record<string, Shot> = {
   },
   /** The flood: red side rooms behind the columns, two wide white cones across the sheet. */
   flood: {
-    people: [DEEP, 45, DEEP, 4], view: high, color: '#ff6a3a', row: all(12, () => ['land', 0.9]),
+    air: ['#90301c', 0.12], people: [DEEP, 45, DEEP, 4], view: high, color: '#ff6a3a', row: all(12, () => ['land', 0.9]),
     heads: { T1: [140, 0, 0.95], T4: [580, 346, 0.7], T5: [546, 515, 0.72], T6: [542, 505, 0.66], T7: [345, 515, 0.5], T8: [465, 510, 0.45], S1: [1120, 60, 2, 2.25], M1: [610, 455, 0.42, 0.55], F1: [330, 505, 0.47, 0.55], F2: [316, 505, 0.47, 0.55], F3: [485, 515, 0.38, 0.55] },
     wash: { wall: [0.3, AMBER], side: [0.12, DEEP] },
     glow: [[232, 410, -8, 87, '#ff8a20', 0.575], [230, 100, 10, 609, '#8a90a0', 0.103], [150, 410, 5, 334, DEEP, 0.723], [230, 412, -8, 133, '#ff3a0e', 1.184], [1140, 412, -8, 133, '#ff3a0e', 0.79], [490, 285, 12, 150, AMBER, 0.2], [595, 215, 14, 629, '#8a90a0', 0.13], [603, 400, -8, 190, '#c07a20', 0.22], [603, 385, -2, 287, AMBER, 0.114]],
@@ -150,7 +152,7 @@ export const SHOTS: Record<string, Shot> = {
   },
   /** The sheet stands up and leans. */
   lean: {
-    people: [DEEP, 6, AMBER, 6], view: mid, color: RED, row: all(24, (i) => [484 + 6.61 * i, 0, i > 16 ? 1 : i < 4 ? 0.8 : 0.5]),
+    air: ['#78581c', 0.13], people: [DEEP, 6, AMBER, 6], view: mid, color: RED, row: all(24, (i) => [484 + 6.61 * i, 0, i > 16 ? 1 : i < 4 ? 0.8 : 0.5]),
     heads: { M3: [520, 480, 1.7, 8], M1: [300, 610, 0.75, 0.9] },
     wash: { wall: [0.12, DEEP] },
     glow: [[425, 172, 8, 230, AMBER, 0.1], [505, 300, 1, 157, AMBER, 0.07], [614, 200, 2, 900, '#a05010', 0.05], [614, 415, -6, 410, DEEP, 0.035]],
@@ -158,51 +160,51 @@ export const SHOTS: Record<string, Shot> = {
   },
   /** Three knots along the row. */
   knots: {
-    fade: -0.22, people: [AMBER, 3, '#ff7a30', 9], view: near, color: RED, row: all(24, (i) => { const k = i % 8, u = 452 + 14.2 * i; return [u + [17, 36, 36, -24, -38, -48, -36, -8][k], 0, k > 2 && k < 6 ? 0.4 : 0.62]; }),
+    air: ['#70601c', 0.15], fade: -0.22, people: [AMBER, 3, '#ff7a30', 9], view: near, color: RED, row: all(24, (i) => { const k = i % 8, u = 452 + 14.2 * i; return [u + [17, 36, 36, -24, -38, -48, -36, -8][k], 0, k > 2 && k < 6 ? 0.4 : 0.62]; }),
     heads: { T7: [0, 265, 0.75], T6: [0, 448, 0.9], T3: [-20, 200, 0.4, 1.8] },
     wash: {  }, glow: [[616, 120, 2, 1500, '#7a4410', 0.16], [375, 66, 0, 280, AMBER, 0.15]], tubes: [...along(-0.9, 1.5, AMBER, 1, 8.2), ...EXITS],
   },
   /** A tent with a pole. */
   tent: {
-    fade: -0.22, people: [DEEP, 4, DEEP, 19], view: near, color: RED, row: all(24, (i) => (i === 12 ? null : i === 11 ? [608, 0, 0.62] : i < 11 ? [[417, 427, 437, 447, 457, 467, 477, 486, 495, 503, 510][i], 0, 0.46 + 0.015 * i] : [1232 - [417, 427, 437, 447, 457, 467, 477, 486, 495, 503, 510][23 - i], 0, 0.46 + 0.015 * (23 - i)])),
+    air: ['#80481c', 0.13], fade: -0.22, people: [DEEP, 4, DEEP, 19], view: near, color: RED, row: all(24, (i) => (i === 12 ? null : i === 11 ? [608, 0, 0.62] : i < 11 ? [[417, 427, 437, 447, 457, 467, 477, 486, 495, 503, 510][i], 0, 0.46 + 0.015 * i] : [1232 - [417, 427, 437, 447, 457, 467, 477, 486, 495, 503, 510][23 - i], 0, 0.46 + 0.015 * (23 - i)])),
     heads: { F1: [600, 480, 2.3, 5], F3: [300, 535, 1.3, 1.1] },
     wash: {  }, glow: [[616, 120, 2, 1500, '#7a4410', 0.16], [345, 65, 0, 420, AMBER, 0.16], [430, 180, 0, 400, DEEP, 0.05]],
     tubes: [...along(-0.6, 1.6, AMBER, 1, 8.25), ...[0, 0.12].map((e): [Vec3, Vec3, string, number] => [[2.75, 8.2 + e / 2, 0.4], [3.1, 8.2 + e / 2, 0.4], AMBER, 1.8]), ...EXITS],
   },
   /** Every other lamp to the other side. */
   net: {
-    fade: -0.22, people: [AMBER, 3, '#ff7a30', 9], view: near, color: RED, row: all(12, (i) => [[405, 562, 438, 588, 468, 612, 498, 644, 526, 674, 555, 704][i], 0, i % 3 === 0 ? 0.95 : 0.72]),
+    air: ['#70601c', 0.15], fade: -0.22, people: [AMBER, 3, '#ff7a30', 9], view: near, color: RED, row: all(12, (i) => [[405, 562, 438, 588, 468, 612, 498, 644, 526, 674, 555, 704][i], 0, i % 3 === 0 ? 0.95 : 0.72]),
     heads: { T7: [795, 605, 0.55, 0.45], T5: [1280, 318, 0.55, 0.7] },
     wash: {  }, glow: [[616, 120, 2, 1500, '#7a4410', 0.16], [375, 66, 0, 280, AMBER, 0.15]], tubes: [...along(-0.9, 1.5, AMBER, 1, 8.2), ...EXITS],
   },
   /** A few white threads, red smoke around the desk, a low X. */
   few: {
-    top: 10.6, fade: -0.05, people: [DEEP, 40, DEEP, 3], view: { ...far, cx: 622 }, color: WHITE, row: few,
+    air: ['#c01008', 0.12], top: 10.6, fade: -0.05, people: [DEEP, 40, DEEP, 3], view: { ...far, cx: 622 }, color: WHITE, row: few,
     heads: { T1: [545, 226, 0.4], T2: [95, 305, 0.8], T3: [475, 495, 0.9, 0.65], T4: [782, 468, 0.9, 0.6], T5: [310, 376, 0.85], T6: [732, 462, 0.6], T7: [548, 372, 0.5], N3: [0, 304, 0.42, 0.55], N1: [0, 386, 0.47, 0.55], N2: [0, 444, 0.42, 0.55], M1: [322, 468, 0.68, 0.55], M2: [192, 480, 0.68, 0.55], M3: [175, 382, 0.59, 0.55], F1: [372, 465, 0.51, 0.55], F3: [425, 462, 0.34, 0.55] },
     wash: { wall: [0.05, DEEP] }, glow: [[524, 272, 10, 102, '#ff8a20', 0.46], [526, 286, 10, 218, '#ff3a0a', 0.632], [622, 365, -2, 957, DEEP, 0.258]], tubes: [...along(9, 17, '#ff6a2a', 1.4), ...EXITS],
   },
   /** The white X. */
   cross: {
-    top: 7.8, fade: -0.05, people: [DEEP, 26, DEEP, 0], view: { ...far, cx: 630 }, color: WHITE, row: few,
+    air: ['#c01008', 0.05], top: 7.8, fade: -0.05, people: [DEEP, 26, DEEP, 0], view: { ...far, cx: 630 }, color: WHITE, row: few,
     heads: { T1: [765, 540, 0.9, 0.7], T2: [0, 154, 0.97], T3: [408, 498, 0.95], T4: [730, 505, 0.85, 0.6], T5: [0, 336, 0.95], N3: [0, 295, 0.59, 0.55], N1: [0, 360, 0.36, 0.55], N2: [0, 485, 0.3, 0.5], M1: [278, 482, 0.64, 0.55], M2: [170, 462, 0.64, 0.55], M3: [176, 374, 0.59, 0.55], F1: [360, 445, 0.26, 0.55] },
     wash: { wall: [0.05, DEEP] }, glow: [[630, 405, -3, 368, DEEP, 0.508], [555, 350, 0, 64, DEEP, 0.179]],
     tubes: [[[5.4, 2.15, 0], [5.4, 4.75, 0], '#ff5a1e', 2.4], [[4.8, 7.05, 0], [5, 7.05, 0], DEEP, 2], [[3.4, 7.15, 0], [3.6, 7.15, 0], DEEP, 2]],
   },
   /** Pillars and crossed swords, the row at rest. */
   pillars: {
-    top: 10.6, people: [DEEP, 40, DEEP, 3], view: { ...far, cx: 623 }, color: WHITE, row: all(12, () => null),
+    air: ['#c01008', 0.17], top: 10.6, people: [DEEP, 40, DEEP, 3], view: { ...far, cx: 623 }, color: WHITE, row: all(12, () => null),
     heads: { T1: [484, 262, 0.6], T4: [546, 468, 0.85], T5: [842, 468, 0.95], T6: [380, 468, 0.7], T7: [760, 468, 0.85], T8: [606, 468, 0.6], T9: [532, 468, 0.6], N3: [155, 455, 0.3, 0.55], M1: [315, 478, 0.68, 0.55], M2: [194, 468, 0.68, 0.55], M3: [174, 382, 0.59, 0.55], F1: [342, 455, 0.51, 0.55], F2: [392, 470, 0.59, 0.55], F3: [456, 470, 0.59, 0.55] },
     wash: { wall: [0.05, DEEP] }, glow: [[498, 268, 14, 102, '#ff8a20', 0.431], [508, 280, 11, 278, '#ff3208', 0.712], [623, 350, -2, 1044, DEEP, 0.338]], tubes: [...along(12, 24, '#ff9a4a', 2, 7.85), ...EXITS],
   },
   /** Open V, all white, straight past everybody. */
   open: {
-    top: 11.2, fade: -0.012, wide: 1.9, people: [DEEP, 40, DEEP, 3], view: far, color: WHITE, row: [[0, 150, 0.45], [0, 116, 0.56], [0, 76, 0.68], [0, 32, 0.74], [25, 0, 0.78], [95, 0, 0.78], [166, 0, 0.78], [242, 0, 0.76], [318, 0, 0.68], [395, 0, 0.58], [462, 0, 0.48], null],
+    air: ['#c01008', 0.14], top: 11.2, fade: -0.012, wide: 1.9, people: [DEEP, 40, DEEP, 3], view: far, color: WHITE, row: [[0, 150, 0.45], [0, 116, 0.56], [0, 76, 0.68], [0, 32, 0.74], [25, 0, 0.78], [95, 0, 0.78], [166, 0, 0.78], [242, 0, 0.76], [318, 0, 0.68], [395, 0, 0.58], [462, 0, 0.48], null],
     heads: { T1: [445, 232, 0.4], T3: [0, 265, 0.95], T4: [455, 488, 0.9, 0.6], T5: [205, 378, 1, 1.6], T6: [712, 488, 0.9, 0.7], T7: [555, 385, 0.35], N3: [130, 495, 0.55, 0.55], N1: [36, 405, 0.51, 0.55], N2: [0, 400, 0.47, 0.55], M1: [252, 488, 0.59, 0.55], M2: [170, 408, 0.55, 0.55], M3: [175, 358, 0.59, 0.55], F1: [346, 392, 0.34, 0.55] },
     wash: { wall: [0.05, DEEP] }, glow: [[516, 262, 13, 102, '#ff8a20', 0.517], [518, 265, 13, 242, '#ff3a0a', 0.853], [634, 355, -2, 928, DEEP, 0.218]], tubes: [...along(12, 21, '#ffb060', 2.2), ...EXITS],
   },
   /** The same row crossed: the left lamps go right. */
   burst: {
-    top: 9.4, fade: 0.005, wide: 1.9, people: [DEEP, 46, DEEP, 1.5], view: far, color: WHITE, row: [[737, 0, 0.8], [773, 0, 0.8], [809, 0, 0.8], [870, 0, 0.64], [940, 0, 0.58], [1030, 0, 0.58], [1120, 0, 0.61], [1210, 0, 0.64], [1268, 30, 0.72], [1268, 78, 0.8], [1268, 126, 0.8], [1268, 178, 0.8]],
+    air: ['#c01008', 0.08], top: 9.4, fade: 0.005, wide: 1.9, people: [DEEP, 46, DEEP, 1.5], view: far, color: WHITE, row: [[737, 0, 0.8], [773, 0, 0.8], [809, 0, 0.8], [870, 0, 0.64], [940, 0, 0.58], [1030, 0, 0.58], [1120, 0, 0.61], [1210, 0, 0.64], [1268, 30, 0.72], [1268, 78, 0.8], [1268, 126, 0.8], [1268, 178, 0.8]],
     heads: { T3: [588, 286, 0.49], T4: [260, 485, 0.35], T5: [575, 495, 0.75], T6: [950, 490, 0.95, 1.3], T7: [595, 480, 0.61], T8: [350, 440, 0.4], N3: [125, 505, 0.21, 0.55], M1: [315, 525, 0.31, 0.55], M3: [262, 364, 0.42, 0.55], F1: [475, 505, 0.52, 0.55], F2: [318, 485, 0.39, 0.55] },
     wash: { wall: [0.05, DEEP] }, glow: [[543, 318, 6, 218, '#ff2408', 0.79], [634, 385, -2, 784, DEEP, 0.203]], fans: { top: { L: [[340, 0], [366, 0], [394, 0], [420, 0]], level: 0.16 } }, tubes: EXITS,
   },

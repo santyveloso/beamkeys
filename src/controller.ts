@@ -97,6 +97,7 @@ export class Controller {
     if (!p || p.resolution !== s.resolution) this.quality = new Quality(pixelsFor(s.resolution));
     if (!p || p.graphics !== s.graphics) e.setGraphics(s.graphics);
     if (!p || p.crowd !== s.crowd) e.crowdDensity = s.crowd;
+    e.smoke = s.smoke;
     if (!p || p.resolution !== s.resolution || p.graphics !== s.graphics) this.resize();
     if (!p || p.graphics !== s.graphics || p.crowd !== s.crowd) { if (p && this.dirty === 'none') this.dirty = 'items'; this.quality.pause(1.5); }
   }

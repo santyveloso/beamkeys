@@ -99,6 +99,7 @@ export function Menu() {
             <OpticalChoice label={t('graphics')} value={s.graphics} onChange={(graphics) => set({ graphics })} options={[['low', t('low')], ['medium', t('medium')], ['high', t('high')]]} />
             <OpticalChoice label={t('resolution')} value={s.resolution} onChange={(resolution) => set({ resolution })} options={[['auto', t('auto')], ['720', '720p'], ['1080', '1080p'], ['1440', '1440p'], ['2160', '4K']]} />
             <OpticalSlider label={t('crowdSize')} value={s.crowd} text={s.crowd === 0 ? t('nobody') : pc(s.crowd)} min={0} max={1.5} step={0.25} onChange={(crowd) => set({ crowd })} />
+            <OpticalSlider label={t('smoke')} value={s.smoke} text={s.smoke < 0.75 ? t('thin') : s.smoke > 1.25 ? t('dense') : pc(s.smoke)} min={0.25} max={2} step={0.25} onChange={(smoke) => set({ smoke })} />
           </section>
 
           <section className="menu-sec">

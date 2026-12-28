@@ -5,7 +5,11 @@ import type { Uniforms } from './lit';
 
 const SIDES = 14;
 
+/** In a room of pictures (`Rig.looks`) the smoke glows around each beam too: the cone is drawn this much wider, with the beam itself in the middle. */
+const HALO = 2.6;
+
 const VERT = /* glsl */ `
+uniform float uBeamFade;
 uniform sampler2D uLights;
 flat varying vec4 vA, vB, vC, vE, vCone; // vCone: od, m, C, 1/(k*k)
 flat varying vec3 vU, vV, vO;
@@ -19,6 +23,7 @@ void main() {
   if (max(vC.r, max(vC.g, vC.b)) < 0.5 || vB.w <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec3 d = vB.xyz, u = normalize(cross(abs(d.y) < 0.95 ? vec3(0, 1, 0) : vec3(1, 0, 0), d)), v = cross(d, u);
   vU = u; vV = v;
+  if (uBeamFade > 0.0) vA.w *= ${HALO.toFixed(1)};
   float k = vA.w, k2 = k * k, m = 1.0 + k2;
   vec3 o = cameraPosition - vA.xyz + d * vC.w;
   float od = dot(o, d);
@@ -33,13 +38,15 @@ const FRAG = /* glsl */ `
 ${LIGHTS_GLSL}
 uniform sampler2D uHalfDepth;
 uniform vec3 uCamForward;
-uniform float uHaze;
+uniform float uHaze, uSmoke;
 uniform float uUseDepth;
 uniform float uClipY;
 flat varying vec4 vA, vB, vC, vE, vCone;
 flat varying vec3 vU, vV, vO;
 varying vec3 vW;
 
+/** The beam, and the light the smoke around it has caught from it. */
+float body(float q, float soft) { return uBeamFade > 0.0 ? 0.62 * beamProfile(min(q * ${(HALO * HALO).toFixed(2)}, 1.0), soft) + 0.12 * uSmoke * (1.0 - q) * (1.0 - q) * exp(-2.2 * q) : beamProfile(q, soft); }
 float goboWeight(vec3 p, vec3 ax, vec3 u, vec3 v) {
   float z = max(dot(p, ax), 1e-3), R = z * vA.w;
   vec3 off = p - ax * z;
@@ -58,7 +65,7 @@ void main() {
     start = max((uClipY - cam.y) / d.y, 0.0);
   }
   // Quadratic for the infinite cone whose tip sits z0 behind the lens.
-  float k = vA.w, z0 = vC.w, od = vCone.x, m = vCone.y, C = vCone.z, invK2 = vCone.w;
+  float k = vA.w, kb = uBeamFade > 0.0 ? k / ${HALO.toFixed(1)} : k, z0 = vC.w, od = vCone.x, m = vCone.y, C = vCone.z, invK2 = vCone.w;
   vec3 o = vO;
   float dd = dot(d, ax);
   float A = 1.0 - m * dd * dd, B = dot(o, d) - m * od * dd, q = B * B - A * C;
@@ -84,10 +91,15 @@ void main() {
   float zm = 0.5 * (za + zb) - z0;
   // Only beams that hit nothing are this long: they thin out into the sky instead of ending.
   float fade = 1.0 - smoothstep(0.0, vB.w * 0.8, zm) * step(150.0, vB.w);
-  fade *= exp(-zm * uBeamFade * (1.0 - 0.65 * smoothstep(0.018, 0.03, k) * smoothstep(0.036, 0.031, k))) * (uBeamFade > 0.0 ? 0.42 : 1.0);
+  // In thick smoke a beam burns white near the lamp, and past a few metres only its ghost goes on, wider and softer.
+  float far = 0.0;
+  if (uBeamFade > 0.0) {
+    float reach = zm * uBeamFade * (1.0 - 0.45 * smoothstep(0.018, 0.03, kb) * smoothstep(0.036, 0.031, kb));
+    far = 1.0 - exp(-reach * reach * 2.4); fade *= 0.5 * (1.0 - far) + 0.095 * exp(-reach * 0.35);
+  }
   // Exact integral of 1/z^2 along the ray. The extra term stands in for light scattered more than once.
   float I = dt / (za * zb) + dt * 0.00012 / (0.4 + zb * k);
-  float near = smoothstep(0.0, 3.0, 0.5 * (lo + hi)), gain = I * phase * fade * near * uHaze;
+  float near = smoothstep(0.0, 3.0, 0.5 * (lo + hi)), gain = I * phase * fade * near * uHaze * uSmoke;
   // Too faint to see even in the thickest smoke: skip the expensive part.
   if (max(vC.r, max(vC.g, vC.b)) * gain < 0.0004) discard;
   float w;
@@ -100,13 +112,13 @@ void main() {
     float tm = (lo + hi) * 0.5, zm1 = max(od + dd * tm, 1e-3);
     float qm = clamp(1.0 + ((A * tm + 2.0 * B) * tm + C) * invK2 / (zm1 * zm1), 0.0, 1.0);
     if (uUseDepth < 0.5) {
-      w = beamProfile(qm, vE.x);
+      w = body(qm, vE.x);
     } else {
       float t0 = lo + dt * 0.2, z0t = max(od + dd * t0, 1e-3);
       float t2 = lo + dt * 0.8, z2t = max(od + dd * t2, 1e-3);
       float q0 = clamp(1.0 + ((A * t0 + 2.0 * B) * t0 + C) * invK2 / (z0t * z0t), 0.0, 1.0);
       float q2 = clamp(1.0 + ((A * t2 + 2.0 * B) * t2 + C) * invK2 / (z2t * z2t), 0.0, 1.0);
-      w = (4.0 * beamProfile(qm, vE.x) + beamProfile(q0, vE.x) + beamProfile(q2, vE.x)) * (1.0 / 6.0);
+      w = uBeamFade > 0.0 ? body(qm, mix(vE.x, 1.0, far)) : (4.0 * beamProfile(qm, vE.x) + beamProfile(q0, vE.x) + beamProfile(q2, vE.x)) * (1.0 / 6.0);
     }
   }
   // Drifting smoke: big banks that hide parts of the beam, and fine curls inside it.
