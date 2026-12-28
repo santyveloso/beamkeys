@@ -44,6 +44,9 @@ try {
   const full = p.crowd; await slide('Crowd', 0.5); await wait(700); p = await st(); ok('half the crowd', p.crowd > full * 0.4 && p.crowd < full * 0.6, `${full} > ${p.crowd}`);
   await slide('Crowd', 1.5); await wait(900); p = await st(); ok('a bigger crowd', p.crowd > full * 1.3, String(p.crowd));
   await slide('Crowd', 0); await wait(700); ok('an empty venue', (await st()).crowd === 0); await slide('Crowd', 1); await wait(700); ok('and back', (await st()).crowd === full);
+  const smoke = () => get(() => window.beamkeysTest.ctl.show.engine.smoke);
+  await slide('Smoke', 0.25); await wait(300); const thin = await smoke(); await slide('Smoke', 2); await wait(300); const dense = await smoke(); await slide('Smoke', 1); await wait(300);
+  ok('the smoke goes thin, dense and back', thin === 0.25 && dense === 2 && await smoke() === 1, `${thin} ${dense}`);
   await press('720p'); await wait(300); p = await st(); ok('720p', p.w === 1280, String(p.w)); await press('1080p'); await wait(300); p = await st(); ok('1080p is capped by the window', p.w === 1600, String(p.w));
   for (const q of ['Low', 'High', 'Medium']) { await press(q); await wait(900); await shot(q); } ok('quality can be changed', (await st()).set.graphics === 'medium');
   await key('Escape'); await wait(200); p = await st(); ok('Escape closes it', !p.menu && p.mode === 'walk');

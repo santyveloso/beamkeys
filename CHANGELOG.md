@@ -6,6 +6,7 @@ The big changes in Beamkeys, newest first.
 
 **New**
 - **The Works:** an old railway workshop with a row of 24 lamps over the desk. Fourteen whole pictures of light, called from the keys: hold P and the red curtain opens into a white burst, let go and it comes back. A trades red for white. Each part of the show can be switched off by itself. A door in Pier 9 leads there.
+- **Smoke:** a control in the menu makes the smoke thinner or denser, in every venue.
 
 ## 26 December 2026
 

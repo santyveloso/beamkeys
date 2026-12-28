@@ -123,6 +123,7 @@ The button in the top bar opens it, or `M` on foot. Every stage is there in mini
 
 - **Time of day:** a full day takes twelve minutes. Leave it running, or stop at dawn, day, dusk or night.
 - **Quality, resolution and crowd:** *Auto* resolution adjusts itself to keep the show smooth. If it still stutters, lower the crowd.
+- **Smoke:** from thin to dense, in every venue. Dense smoke makes the beams thicker and brighter.
 - **Sound and controls:** effect sounds, volume and mouse speed.
 - **My DJ:** hair, face, outfit, shoes and accessories for your character. Looks can be saved.
 
