@@ -135,24 +135,33 @@ const all = (n: number, f: (i: number) => [number, number, number] | ['land', nu
 const few = all(12, (i) => ([1, 4, 7, 10].includes(i) ? ['land', 0.2] : null));
 /** Tubes along the trusses between two depths. */
 const along = (z0: number, z1: number, color = AMBER, level = 1.4, y = 8.25): [Vec3, Vec3, string, number][] => [-0.04, -0.02, 0, 0.02, 0.04].map((e) => [[3.2 + e, y, z0], [3.2 + e, y, z1], color, level * 0.16]);
+/** A thin line of light between two pixels of a picture, at one depth in the room. */
+const drawn = (v: View, z: number, lines: [number, number, number, number][], color: string, level: number) => lines.map(([u0, w0, u1, w1]): [Vec3, Vec3, string, number] => {
+  const at = (u: number, w: number): Vec3 => { const d = through(v, u, w), t = (z - v.z) / d[2]; return [d[0] * t, v.h + d[1] * t, z]; };
+  return [at(u0, w0), at(u1, w1), color, level];
+});
 const EXITS: [Vec3, Vec3, string, number][] = [];
 
 export const SHOTS: Record<string, Shot> = {
   /** Red sheet up to the row over the crowd, white cage in front of it, amber smoke. */
   curtain: {
     air: ['#78601c', 0.2], people: [DEEP, 42, AMBER, 1.5], view: back, color: RED, row: all(12, (i) => ['land', i < 5 ? 0.95 : 0.62]),
-    heads: { T1: [830, 520, 0.8], T2: [516, 515, 0.95], T4: [446, 515, 0.8], T5: [390, 520, 0.72], T6: [0, 78, 0.95], T7: [0, 310, 0.95], T8: [235, 415, 0.5], M1: [385, 515, 0.59, 0.55], M2: [165, 515, 0.51, 0.55], M3: [140, 515, 0.51, 0.55], F1: [242, 435, 0.51, 0.55], F2: [246, 435, 0.51, 0.55], F3: [250, 435, 0.51, 0.55] },
+    heads: { T1: [830, 520, 0.8], T2: [516, 515, 0.95], T4: [446, 515, 0.8], T5: [390, 520, 0.72], T6: [0, 78, 0.95], T7: [0, 310, 0.95], T8: [235, 415, 0.5], M1: [385, 515, 0.55, 1], M2: [165, 515, 0.5, 1], M3: [140, 515, 0.5, 1], F1: [242, 435, 0.5, 1], F2: [246, 435, 0.5, 1], F3: [250, 435, 0.5, 1] },
     wash: { side: [0.1, DEEP] },
     glow: [[600, 260, 6, 1015, '#a05010', 0.148], [388, 126, 27, 150, AMBER, 0.2], [494, 444, 0, 157, AMBER, 0.259], [602, 495, 2, 410, DEEP, 0.094], [20, 410, 6, 364, DEEP, 0.174], [602, 160, 10, 1100, '#8a5510', 0.025]],
-    tubes: [...along(27, 28), [[4.4, 3.05, 0.2], [4.4, 3.75, 0.2], AMBER, 2.4], ...[0, 0.05].map((e): [Vec3, Vec3, string, number] => [[-2.2, 7.03 - e, 0.1], [2.2, 7.03 - e, 0.1], WHITE, 2]), ...EXITS],
+    tubes: [...along(27, 28), [[4.4, 3.05, 0.2], [4.4, 3.75, 0.2], AMBER, 2.4], ...[0, 0.05].map((e): [Vec3, Vec3, string, number] => [[-2.2, 7.03 - e, 0.1], [2.2, 7.03 - e, 0.1], WHITE, 2]), ...drawn(back, -3, [414, 420, 426, 432].map((w): [number, number, number, number] => [1060, w, 1134, w]), DEEP, 0.3), ...EXITS],
   },
   /** The flood: red side rooms behind the columns, two wide white cones across the sheet. */
   flood: {
     air: ['#90301c', 0.12], people: [DEEP, 45, DEEP, 4], view: high, color: '#ff6a3a', row: all(12, () => ['land', 0.9]),
-    heads: { T1: [140, 0, 0.95], T4: [580, 346, 0.7], T5: [546, 515, 0.72], T6: [542, 505, 0.66], T7: [345, 515, 0.5], T8: [465, 510, 0.45], S1: [1120, 60, 2, 2.25], M1: [610, 455, 0.42, 0.55], F1: [330, 505, 0.47, 0.55], F2: [316, 505, 0.47, 0.55], F3: [485, 515, 0.38, 0.55] },
+    heads: { T1: [140, 0, 0.95], T4: [580, 346, 0.7], T5: [546, 515, 0.72], T6: [542, 505, 0.66], T7: [345, 515, 0.5], T8: [465, 510, 0.45], S1: [1120, 60, 2, 2.25], M1: [610, 455, 0.36, 1.1], F1: [330, 505, 0.4, 1], F2: [316, 505, 0.4, 1], F3: [485, 515, 0.4, 1] },
     brick: ['#c88a3a', 17], wash: { wall: [0.1, AMBER], side: [0.12, DEEP] },
-    glow: [[232, 410, -8, 87, '#ff8a20', 0.575], [230, 100, 10, 609, '#8a90a0', 0.103], [150, 410, 5, 334, DEEP, 0.723], [230, 412, -8, 133, '#ff3a0e', 1.184], [1140, 412, -8, 133, '#ff3a0e', 0.79], [490, 285, 12, 150, AMBER, 0.2], [595, 215, 14, 629, '#8a90a0', 0.13], [540, 425, -8, 150, '#c08a3a', 0.04], [603, 430, -8, 220, '#c08a3a', 0.03], [603, 385, -2, 287, AMBER, 0.114]],
-    tubes: [...[0.6, 1.9, 3.1].map((x): [Vec3, Vec3, string, number] => [[x - 0.1, 6.3, -8.4], [x + 0.1, 6.3, -8.4], '#ffc060', 2]), ...[-0.05, 0, 0.05].map((e): [Vec3, Vec3, string, number] => [[-3.1, 9.55 + e, 16], [3.1, 9.55 + e, 16], WHITE, 3]), ...EXITS],
+    glow: [[208, 411, -7.5, 85, '#ffa030', 2.6], [208, 411, -7.5, 34, '#ffd070', 2], [66, 408, -2, 62, '#ff9a28', 2.2], [66, 408, -2, 24, '#ffd070', 1.6], [230, 100, 10, 609, '#8a90a0', 0.103], [150, 410, 5, 334, DEEP, 0.723], [230, 412, -8, 133, '#ff3a0e', 1.184], [1140, 412, -8, 133, '#ff3a0e', 0.79], [490, 285, 12, 150, AMBER, 0.2], [595, 215, 14, 629, '#8a90a0', 0.13], [540, 425, -8, 150, '#c08a3a', 0.04], [603, 430, -8, 220, '#c08a3a', 0.03], [603, 385, -2, 287, AMBER, 0.114]],
+    tubes: [...[0.6, 1.9, 3.1].map((x): [Vec3, Vec3, string, number] => [[x - 0.1, 6.3, -8.4], [x + 0.1, 6.3, -8.4], '#ffc060', 2]), ...[-0.05, 0, 0.05].map((e): [Vec3, Vec3, string, number] => [[-3.1, 9.55 + e, 16], [3.1, 9.55 + e, 16], WHITE, 3]),
+      // The side rooms, beyond the columns: a loose fan of thin beams, two hot lamps, a lit window, and short ones between the columns.
+      ...drawn(high, 16, [[1105, 343, 1420, 290], [1106, 343, 1420, 339], [1150, 333, 1420, 388], [1206, 320, 1420, 480]], WHITE, 0.2),
+      ...drawn(high, 0, [[892, 398, 897, 492], [905, 395, 898, 492], [916, 398, 899, 492], [964, 381, 1000, 368], [968, 378, 984, 375]], WHITE, 0.22),
+      ...drawn(high, -2, [[993, 411, 1003, 411], [1138, 408, 1142, 408]], '#ffe6a8', 3), ...drawn(high, 6, [[1201, 418, 1202, 442], [1208, 418, 1209, 442], [1201, 418, 1208, 418]], '#ff8a20', 0.28), ...EXITS],
   },
   /** The sheet stands up and leans. */
   lean: {

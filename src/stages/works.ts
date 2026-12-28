@@ -7,7 +7,7 @@ import { BACK, D, H, HALF, HEADS, LAND, LASERS, LOOKS, ROW, WASHES, WHITE, lampX
 
 export { LOOKS, ROW };
 /** Brick piers down both sides; beyond them are the side rooms. */
-const PIER = 17, TOP = H, PIERS: [number, number, number][] = [[-6, 0.65, PIER], [-6, 0.42, 14.6], [7, 0.85, PIER], [33, 1.05, PIER], [46, 1.05, PIER], [58, 1.05, PIER]];
+const PIER = 17, TOP = H, PIERS: [number, number, number][] = [[-6, 0.4, 15.95], [-6, 0.4, 17.65], [7, 0.42, 15.9], [7, 0.46, 17.8], [33, 1.05, PIER], [46, 1.05, PIER], [58, 1.05, PIER]];
 
 function decor({ b }: Decor) {
   const iron = { c: 0.008, rough: 0.6, metal: 0.4 }, stone = { rough: 0.9, metal: 0 }, brick = { c: [0.014, 0.008, 0.006] as Vec3, rough: 2.84, metal: 0, course: (_: number, y: number) => y };
