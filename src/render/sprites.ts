@@ -38,7 +38,7 @@ export function createFlares(shared: Uniforms, capacity = 420) {
   return new Instances(capacity, { iPos: 4, iDir: 4, iColor: 3 }, new THREE.ShaderMaterial({
     uniforms: shared, ...ADD,
     vertexShader: /* glsl */ `
-      attribute vec4 iPos, iDir; attribute vec3 iColor; varying vec2 vP; varying vec3 vC; varying float vHot; uniform float uClipY;
+      attribute vec4 iPos, iDir; attribute vec3 iColor; varying vec2 vP; varying vec3 vC, vAt; varying float vHot; uniform float uClipY;
       void main() {
         vec3 to = cameraPosition - iPos.xyz; float dist = length(to); to /= dist;
         // iDir.w: how wide the source throws light. A beam only blinds you when it points at you.
@@ -48,14 +48,14 @@ export function createFlares(shared: Uniforms, capacity = 420) {
         if (iPos.y < uClipY || max(iColor.r, max(iColor.g, iColor.b)) < 0.002) { gl_Position = vec4(2.0); return; }
         float size = soft ? iPos.w : iPos.w * (0.55 + 1.7 * blaze) + dist * 0.0022;
         vec3 right = normalize(cross(vec3(0, 1, 0), to)), up = cross(to, right);
-        vP = position.xy; vC = iColor;
+        vP = position.xy; vC = iColor; vAt = iPos.xyz + (right * position.x + up * position.y) * size;
         gl_Position = projectionMatrix * viewMatrix * vec4(iPos.xyz + to * 0.22 + (right * position.x + up * position.y) * size, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      varying vec2 vP; varying vec3 vC; varying float vHot;
+      precision highp sampler3D; uniform sampler3D uNoise; uniform float uTime; varying vec2 vP; varying vec3 vC, vAt; varying float vHot;
       void main() {
         float r2 = dot(vP, vP); if (r2 > 1.0) discard;
-        if (vHot < 0.0) { float e = 1.0 - r2; gl_FragColor = vec4(vC * exp(-sqrt(r2) * 3.6) * e * e, 0.0); return; }
+        if (vHot < 0.0) { float e = 1.0 - r2, n = texture(uNoise, vAt * 0.045 + vec3(uTime * 0.012, -uTime * 0.006, 0.0)).r; gl_FragColor = vec4(vC * exp(-sqrt(r2) * 3.6) * e * e * (0.35 + 1.5 * smoothstep(0.3, 0.72, n)), 0.0); return; }
         float edge = 1.0 - r2, core = exp(-r2 * 70.0) * 9.0, halo = exp(-r2 * 9.0) * 0.5;
         float a = atan(vP.y, vP.x), rays = pow(abs(cos(a * 3.0 + 0.5)), 60.0) * exp(-sqrt(r2) * 5.0) * 1.1;
         gl_FragColor = vec4(mix(vC, vec3(max(vC.r, max(vC.g, vC.b))), exp(-r2 * 50.0) * 0.7) * (core + (halo + rays) * vHot) * vHot * edge, 0.0);
@@ -68,20 +68,20 @@ export function createLasers(shared: Uniforms, capacity = 600) {
   return new Instances(capacity, { iFrom: 3, iTo: 3, iColor: 3 }, new THREE.ShaderMaterial({
     uniforms: shared, ...ADD, side: THREE.DoubleSide,
     vertexShader: /* glsl */ `
-      attribute vec3 iFrom, iTo, iColor; varying float vX, vD; varying vec3 vC, vW; uniform float uPixel; uniform vec3 uThread;
+      attribute vec3 iFrom, iTo, iColor; varying float vX, vD; varying vec3 vC, vW; uniform float uPixel; uniform vec4 uThread;
       void main() {
         vec3 d = iTo - iFrom; float len = length(d); d /= len;
         vec3 p = iFrom + d * len * (position.y * 0.5 + 0.5), to = cameraPosition - p; float dist = length(to);
-        float w = max(0.022, dist * uPixel * 1.6) * uThread.x;
-        p += normalize(cross(d, to)) * position.x * w;
-        vX = position.x; vD = len * (position.y * 0.5 + 0.5); vW = p; vC = iColor * (0.022 / w * 0.6 + 0.4) * (1.0 + 1.6 * pow(max(dot(d, to / dist), 0.0), 6.0));
+        float w = max(0.022, dist * uPixel * 1.6) * uThread.x, halo = 1.0 + 5.0 * step(0.001, uThread.w);
+        p += normalize(cross(d, to)) * position.x * w * halo;
+        vX = position.x * halo; vD = len * (position.y * 0.5 + 0.5); vW = p; vC = iColor * (0.022 / w * 0.6 + 0.4) * (1.0 + 1.6 * pow(max(dot(d, to / dist), 0.0), 6.0));
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      precision highp sampler3D; uniform sampler3D uNoise; uniform float uTime, uClipY; uniform vec3 uThread; varying float vX, vD; varying vec3 vC, vW;
+      precision highp sampler3D; uniform sampler3D uNoise; uniform float uTime, uClipY; uniform vec4 uThread; varying float vX, vD; varying vec3 vC, vW;
       void main() {
         if (vW.y < uClipY) discard;
-        float n = texture(uNoise, vW * 0.05 + vec3(uTime * 0.02, 0.0, 0.0)).r, k = exp(-vX * vX * 5.0);
+        float n = texture(uNoise, vW * 0.05 + vec3(uTime * 0.02, 0.0, 0.0)).r, k = exp(-vX * vX * 5.0) + uThread.w * exp(-vX * vX * 0.16) * (1.0 - vX * vX / 36.0);
         vec3 c = mix(vC, vec3(max(vC.r, max(vC.g, vC.b))), k * k * uThread.z);
         gl_FragColor = vec4(c * k * (0.35 + 1.5 * smoothstep(0.3, 0.7, n)) * exp(-vD * uThread.y), 0.0);
       }`,

@@ -6,21 +6,21 @@
 import type { Glow, Lamp, Look, Looks, Thread } from '../core/looks';
 import type { Vec3 } from '../core/types';
 
-export const HALF = 26, H = 14.4, D = 62, BACK = -9;
-export const ROW = { n: 24, half: 2.2, y: 7.65, z: 0 }, LAND = { half: 2.2, y: 9.9, z: 25.4 };
+export const HALF = 26, H = 13.95, D = 62, BACK = -9;
+export const ROW = { n: 24, half: 2.2, y: 7.2, z: 0 }, LAND = { half: 2.2, y: 9.45, z: 25.4 };
 export const RED = '#ff5220', DEEP = '#ff1406', AMBER = '#ff9a1e', WHITE = '#eef2ff';
 
 /** Where a picture was taken: height, distance from the stage, focal length and row of the horizon in pixels, and the middle of the room in it. */
 export interface View { h: number; z: number; f: number; hor: number; cx: number }
 export const VIEWS = {
-  far: { h: 3.6, z: 46, f: 921, hor: 424, cx: 634 },
-  high: { h: 5.6, z: 45.9, f: 1045, hor: 414, cx: 603 },
-  back: { h: 4.1, z: 43.7, f: 1085, hor: 438, cx: 602 },
-  mid: { h: 3.8, z: 28, f: 1085, hor: 425, cx: 614 },
-  near: { h: 3.3, z: 28, f: 2080, hor: 447, cx: 616 },
-  black1: { h: 3.6, z: 49.5, f: 921, hor: 431, cx: 620 },
-  black2: { h: 3.6, z: 39, f: 921, hor: 415, cx: 620 },
-  black3: { h: 3.6, z: 24.7, f: 921, hor: 379, cx: 626 },
+  far: { h: 3.15, z: 46, f: 921, hor: 424, cx: 634 },
+  high: { h: 5.15, z: 45.9, f: 1045, hor: 414, cx: 603 },
+  back: { h: 3.65, z: 43.7, f: 1085, hor: 438, cx: 602 },
+  mid: { h: 3.35, z: 28, f: 1085, hor: 425, cx: 614 },
+  near: { h: 3, z: 28, f: 2080, hor: 453, cx: 616 },
+  black1: { h: 3.15, z: 49.5, f: 921, hor: 431, cx: 620 },
+  black2: { h: 3.15, z: 39, f: 921, hor: 415, cx: 620 },
+  black3: { h: 3.15, z: 24.7, f: 921, hor: 379, cx: 626 },
 } satisfies Record<string, View>;
 
 /** Direction through a pixel, for a camera that looks up until the horizon is on its row. */
@@ -45,17 +45,17 @@ export function pixel(v: View, p: Vec3): [number, number] {
 
 /** Moving heads, right-hand side. T: on the two trusses that run front to back. C: on the columns, far, middle and near. */
 export const HEADS: Record<string, { group: 'x' | 'columns'; p: Vec3 }> = {
-  T1: { group: 'x', p: [3.2, 9.75, 21.5] }, T2: { group: 'x', p: [3.2, 9.2, 18.2] }, T3: { group: 'x', p: [3.2, 8.8, 14.5] }, T4: { group: 'x', p: [3.2, 8.9, 7.5] },
-  T5: { group: 'x', p: [3.2, 8.6, 5.5] }, T6: { group: 'x', p: [3.2, 9.3, 1.5] }, T7: { group: 'x', p: [2.6, 7.7, 0.3] }, T8: { group: 'x', p: [1.4, 6.6, 0.5] }, T9: { group: 'x', p: [5.2, 6.5, 0.5] },
-  F1: { group: 'columns', p: [14.3, 6.3, 2] }, F2: { group: 'columns', p: [13.3, 6.1, 2] }, F3: { group: 'columns', p: [12.2, 5.4, 2] },
-  M1: { group: 'columns', p: [14.5, 6.5, 14] }, M2: { group: 'columns', p: [13.7, 6.4, 14] }, M3: { group: 'columns', p: [12.9, 6.2, 14] },
-  N1: { group: 'columns', p: [14.6, 6.7, 21] }, N2: { group: 'columns', p: [14.3, 5.9, 21] }, N3: { group: 'columns', p: [14.5, 6.8, 23.7] }, S1: { group: 'columns', p: [12.9, 7.4, 14] },
+  T1: { group: 'x', p: [3.2, 9.3, 21.5] }, T2: { group: 'x', p: [3.2, 8.75, 18.2] }, T3: { group: 'x', p: [3.2, 8.35, 14.5] }, T4: { group: 'x', p: [3.2, 8.45, 7.5] },
+  T5: { group: 'x', p: [3.2, 8.15, 5.5] }, T6: { group: 'x', p: [3.2, 9.4, 1.5] }, T7: { group: 'x', p: [2.6, 7.5, 0.3] }, T8: { group: 'x', p: [1.4, 6.15, 0.5] }, T9: { group: 'x', p: [5.2, 6.05, 0.5] },
+  F1: { group: 'columns', p: [14.3, 5.85, 2] }, F2: { group: 'columns', p: [13.3, 5.65, 2] }, F3: { group: 'columns', p: [12.2, 4.95, 2] },
+  M1: { group: 'columns', p: [14.5, 6.05, 14] }, M2: { group: 'columns', p: [13.7, 5.95, 14] }, M3: { group: 'columns', p: [12.9, 5.75, 14] },
+  N1: { group: 'columns', p: [14.6, 6.25, 21] }, N2: { group: 'columns', p: [14.3, 5.45, 21] }, N3: { group: 'columns', p: [14.5, 6.35, 23.7] }, S1: { group: 'columns', p: [12.9, 6.95, 14] },
 };
 /** Washes: on the wall behind the desk, on the far and the near crowd, and in the side rooms. */
 export const WASHES: Record<string, { p: Vec3; to: Vec3 }> = {
-  wall: { p: [2.6, 9.0, -1], to: [2, 3.0, -8.6] }, far: { p: [3.2, 8.7, 9], to: [5, 1.4, 6] }, near: { p: [13, 12.9, 13], to: [2, 1.4, 9] }, side: { p: [16.4, 8.9, 7], to: [23, 1.0, 5] },
+  wall: { p: [2.6, 8.55, -1], to: [2, 3.0, -8.6] }, far: { p: [3.2, 8.25, 9], to: [5, 1.4, 6] }, near: { p: [13, 12.45, 13], to: [2, 1.4, 9] }, side: { p: [16.4, 8.45, 7], to: [23, 1.0, 5] },
 };
-export const LASERS: Record<string, { p: Vec3 }> = { mid: { p: [6.65, 7.55, 0.6] }, low: { p: [7.35, 5.2, 0.6] }, top: { p: [3.05, 10.0, 23.5] } };
+export const LASERS: Record<string, { p: Vec3 }> = { mid: { p: [6.65, 7.1, 0.6] }, low: { p: [7.35, 4.75, 0.6] }, top: { p: [3.05, 9.55, 23.5] } };
 /** Item ids, as `works.ts` creates them: left first, then right. */
 const order = Object.keys(HEADS);
 const headId = (name: string, s: number) => { const g = HEADS[name].group; return `${g}-${order.filter((k) => HEADS[k].group === g).indexOf(name) * 2 + (s < 0 ? 1 : 2)}`; };
@@ -125,83 +125,83 @@ const all = (n: number, f: (i: number) => [number, number, number] | ['land', nu
 /** Ten threads out of twenty-four. */
 const few = all(12, (i) => ([1, 3, 6, 8, 11].includes(i) ? ['land', 0.5] : null));
 /** Tubes along the trusses between two depths. */
-const along = (z0: number, z1: number, color = AMBER, level = 1.4, y = 8.7): [Vec3, Vec3, string, number][] => [-0.03, 0.03].map((e) => [[3.2 + e, y, z0], [3.2 + e, y, z1], color, level]);
+const along = (z0: number, z1: number, color = AMBER, level = 1.4, y = 8.25): [Vec3, Vec3, string, number][] => [-0.04, -0.02, 0, 0.02, 0.04].map((e) => [[3.2 + e, y, z0], [3.2 + e, y, z1], color, level * 0.16]);
 const EXITS: [Vec3, Vec3, string, number][] = [];
 
 export const SHOTS: Record<string, Shot> = {
   /** Red sheet up to the row over the crowd, white cage in front of it, amber smoke. */
   curtain: {
     people: [DEEP, 70, AMBER, 3], view: back, color: RED, row: all(12, (i) => ['land', i < 5 ? 0.95 : 0.62]),
-    heads: { T1: [830, 520, 0.8], T2: [516, 515, 0.95], T4: [446, 515, 0.8], T5: [390, 520, 0.72], T6: [0, 78, 0.95], T7: [0, 300, 0.95, 1.2], T8: [235, 415, 0.5], M1: [385, 515, 0.59, 0.55], M2: [165, 515, 0.51, 0.55], M3: [140, 515, 0.51, 0.55], F1: [242, 435, 0.51, 0.55], F2: [246, 435, 0.51, 0.55], F3: [250, 435, 0.51, 0.55] },
+    heads: { T1: [830, 520, 0.8], T2: [516, 515, 0.95], T4: [446, 515, 0.8], T5: [390, 520, 0.72], T6: [0, 78, 0.95], T7: [0, 310, 0.95, 1.9], T8: [235, 415, 0.5], M1: [385, 515, 0.59, 0.55], M2: [165, 515, 0.51, 0.55], M3: [140, 515, 0.51, 0.55], F1: [242, 435, 0.51, 0.55], F2: [246, 435, 0.51, 0.55], F3: [250, 435, 0.51, 0.55] },
     wash: { side: [0.1, DEEP] },
-    glow: [[388, 126, 27, 150, AMBER, 0.184], [494, 444, 0, 117, AMBER, 0.196], [602, 495, 2, 283, DEEP, 0.048], [20, 410, 6, 251, DEEP, 0.089], [602, 200, 10, 700, AMBER, 0.019]],
-    tubes: [...along(27, 28), [[4.4, 3.5, 0.2], [4.4, 4.2, 0.2], AMBER, 2.4], ...[0, 0.05].map((e): [Vec3, Vec3, string, number] => [[-2.2, 7.48 - e, 0.1], [2.2, 7.48 - e, 0.1], WHITE, 2]), ...EXITS],
+    glow: [[600, 260, 6, 700, '#a05010', 0.05], [388, 126, 27, 172, AMBER, 0.212], [494, 444, 0, 135, AMBER, 0.225], [602, 495, 2, 283, DEEP, 0.082], [20, 410, 6, 251, DEEP, 0.151], [602, 200, 10, 805, AMBER, 0.022]],
+    tubes: [...along(27, 28), [[4.4, 3.05, 0.2], [4.4, 3.75, 0.2], AMBER, 2.4], ...[0, 0.05].map((e): [Vec3, Vec3, string, number] => [[-2.2, 7.03 - e, 0.1], [2.2, 7.03 - e, 0.1], WHITE, 2]), ...EXITS],
   },
   /** The flood: red side rooms behind the columns, two wide white cones across the sheet. */
   flood: {
     people: [DEEP, 45, DEEP, 4], view: high, color: '#ff6a3a', row: all(12, () => ['land', 0.9]),
-    heads: { T1: [140, 0, 0.95], T4: [580, 346, 0.7], T5: [546, 515, 0.72], T6: [542, 505, 0.66], T7: [345, 515, 0.5], T8: [465, 510, 0.45], S1: [1120, 60, 1.5, 2.6], M1: [610, 455, 0.42, 0.55], F1: [330, 505, 0.47, 0.55], F2: [316, 505, 0.47, 0.55], F3: [485, 515, 0.38, 0.55], N1: [0, 326, 0.38, 0.55] },
+    heads: { T1: [140, 0, 0.95], T3: [0, 226, 0.75, 1.8], T4: [580, 346, 0.7], T5: [546, 515, 0.72], T6: [542, 505, 0.66], T7: [345, 515, 0.5], T8: [465, 510, 0.45], S1: [1120, 60, 1.5, 2.6], M1: [610, 455, 0.42, 0.55], F1: [330, 505, 0.47, 0.55], F2: [316, 505, 0.47, 0.55], F3: [485, 515, 0.38, 0.55], N1: [0, 326, 0.38, 0.55] },
     wash: { wall: [0.35, AMBER], side: [0.12, DEEP] },
-    glow: [[150, 410, 5, 230, DEEP, 0.37], [230, 412, 3, 92, '#ff3a0e', 0.606], [1140, 412, 3, 92, '#ff3a0e', 0.404], [490, 285, 12, 133, AMBER, 0.275], [595, 215, 14, 434, '#8a90a0', 0.04], [603, 385, -2, 216, AMBER, 0.086]],
-    tubes: [...[-0.05, 0, 0.05].map((e): [Vec3, Vec3, string, number] => [[-3.1, 10 + e, 16], [3.1, 10 + e, 16], WHITE, 3]), ...EXITS],
+    glow: [[232, 410, 3, 60, '#ff8a20', 0.5], [230, 100, 10, 420, '#8a90a0', 0.09], [150, 410, 5, 230, DEEP, 0.629], [230, 412, 3, 92, '#ff3a0e', 1.03], [1140, 412, 3, 92, '#ff3a0e', 0.687], [490, 285, 12, 153, AMBER, 0.316], [595, 215, 14, 434, '#8a90a0', 0.068], [603, 385, -2, 248, AMBER, 0.099]],
+    tubes: [...[-0.05, 0, 0.05].map((e): [Vec3, Vec3, string, number] => [[-3.1, 9.55 + e, 16], [3.1, 9.55 + e, 16], WHITE, 3]), ...EXITS],
   },
   /** The sheet stands up and leans. */
   lean: {
     people: [DEEP, 60, AMBER, 14], view: mid, color: RED, row: all(24, (i) => [484 + 6.61 * i, 0, i < 4 || i > 16 ? 0.95 : 0.66]),
     heads: { M3: [520, 505, 0.95, 3], M1: [300, 610, 0.8, 1.3] },
     wash: { wall: [0.12, DEEP] },
-    glow: [[425, 172, 8, 150, AMBER, 0.159], [505, 300, 1, 117, AMBER, 0.147], [614, 415, -6, 283, DEEP, 0.121]],
-    tubes: [...along(7.6, 8.4), ...[0.4, 1.9, 3.1].map((x): [Vec3, Vec3, string, number] => [[x - 0.13, 6.56, 0.2], [x + 0.13, 6.56, 0.2], '#ffe2b4', 2.6]), ...EXITS],
+    glow: [[425, 172, 8, 172, AMBER, 0.183], [505, 300, 1, 135, AMBER, 0.169], [614, 415, -6, 283, DEEP, 0.206]],
+    tubes: [...along(7.6, 7.95), ...[0.4, 1.9, 3.1].map((x): [Vec3, Vec3, string, number] => [[x - 0.13, 6.11, 0.2], [x + 0.13, 6.11, 0.2], '#ffe2b4', 2.6]), ...EXITS],
   },
   /** Three knots along the row. */
   knots: {
     people: [AMBER, 3, '#ff7a30', 12], view: near, color: RED, row: all(24, (i) => { const k = i % 8, u = 452 + 14.2 * i; return [u + [17, 36, 36, -24, -38, -48, -36, -8][k], 0, k > 2 && k < 6 ? 0.55 : 0.95]; }),
-    heads: { T7: [0, 265, 0.75], T6: [0, 448, 0.9], T4: [-110, 500, 0.4] },
-    wash: {  }, glow: [[375, 78, 0, 251, AMBER, 0.184], [616, 65, 0, 400, RED, 0.02]], tubes: [...along(-0.4, 1, AMBER, 1.4, 8.3), ...EXITS],
+    heads: { T7: [0, 265, 0.75], T6: [0, 448, 0.9], T3: [-20, 200, 0.4, 1.8] },
+    wash: {  }, glow: [[616, 200, 2, 620, '#a05010', 0.045], [375, 78, 0, 289, AMBER, 0.212], [616, 65, 0, 400, RED, 0.034]], tubes: [...along(-0.4, 1, AMBER, 1.4, 7.85), ...EXITS],
   },
   /** A tent with a pole. */
   tent: {
     people: [DEEP, 6, DEEP, 60], view: near, color: RED, row: all(24, (i) => (i === 12 ? null : i === 11 ? [608, 0, 0.95] : i < 11 ? [[417, 427, 437, 447, 457, 467, 477, 486, 495, 503, 510][i], 0, 0.7 + 0.025 * i] : [1232 - [417, 427, 437, 447, 457, 467, 477, 486, 495, 503, 510][23 - i], 0, 0.7 + 0.025 * (23 - i)])),
     heads: { F3: [620, 520, 0.95, 2.2], F1: [340, 595, 0.8, 1.1] },
-    wash: {  }, glow: [[345, 65, 0, 299, AMBER, 0.326], [430, 190, 0, 299, DEEP, 0.135]],
-    tubes: [...along(-0.2, 1.2, AMBER, 1.4, 8.4), ...[0, 0.12].map((e): [Vec3, Vec3, string, number] => [[2.75, 8.4 + e / 2, 0.4], [3.1, 8.4 + e / 2, 0.4], AMBER, 1.8]), ...EXITS],
+    wash: {  }, glow: [[616, 200, 2, 620, '#a05010', 0.045], [345, 65, 0, 344, AMBER, 0.375], [430, 190, 0, 299, DEEP, 0.23]],
+    tubes: [...along(-0.2, 1.2, AMBER, 1.4, 7.95), ...[0, 0.12].map((e): [Vec3, Vec3, string, number] => [[2.75, 7.95 + e / 2, 0.4], [3.1, 7.95 + e / 2, 0.4], AMBER, 1.8]), ...EXITS],
   },
   /** Every other lamp to the other side. */
   net: {
     people: [AMBER, 3, '#ff7a30', 12], view: near, color: RED, row: all(12, (i) => [[405, 562, 438, 588, 468, 612, 498, 644, 526, 674, 555, 704][i], 0, i % 3 === 0 ? 0.95 : 0.72]),
-    heads: { T7: [795, 605, 0.85], T5: [1280, 318, 0.8] },
-    wash: {  }, glow: [[375, 78, 0, 251, AMBER, 0.184], [616, 62, 0, 434, RED, 0.024]], tubes: [...along(-0.4, 1, AMBER, 1.4, 8.3), ...EXITS],
+    heads: { T7: [795, 605, 0.75, 0.7], T5: [1280, 318, 0.55, 0.7] },
+    wash: {  }, glow: [[616, 200, 2, 620, '#a05010', 0.045], [375, 78, 0, 289, AMBER, 0.212], [616, 62, 0, 434, RED, 0.041]], tubes: [...along(-0.4, 1, AMBER, 1.4, 7.85), ...EXITS],
   },
   /** A few white threads, red smoke around the desk, a low X. */
   few: {
     people: [DEEP, 110, DEEP, 1], view: { ...far, cx: 622 }, color: WHITE, row: few,
     heads: { T1: [545, 226, 0.4], T2: [95, 305, 0.8], T3: [475, 495, 0.95], T4: [782, 468, 0.95], T5: [310, 376, 0.85], T6: [732, 462, 0.6], T7: [548, 372, 0.5], N3: [0, 304, 0.42, 0.55], N1: [0, 386, 0.47, 0.55], N2: [0, 444, 0.42, 0.55], M1: [322, 468, 0.68, 0.55], M2: [192, 480, 0.68, 0.55], M3: [175, 382, 0.59, 0.55], F1: [372, 465, 0.51, 0.55], F3: [425, 462, 0.34, 0.55] },
-    wash: { wall: [0.05, DEEP] }, glow: [[524, 272, 10, 70, '#ff8a20', 0.5], [526, 286, 10, 150, '#ff3a0a', 0.404], [622, 365, -2, 550, DEEP, 0.061]], tubes: [...along(9, 17, '#ff6a2a', 1.4), ...EXITS],
+    wash: { wall: [0.05, DEEP] }, glow: [[524, 272, 10, 70, '#ff8a20', 0.5], [526, 286, 10, 150, '#ff3a0a', 0.687], [622, 365, -2, 550, DEEP, 0.104]], tubes: [...along(9, 17, '#ff6a2a', 1.4), ...EXITS],
   },
   /** The white X. */
   cross: {
     people: [DEEP, 45, DEEP, 0], view: { ...far, cx: 630 }, color: WHITE, row: few,
-    heads: { T1: [765, 540, 1], T2: [0, 154, 0.97], T3: [408, 498, 0.95], T4: [730, 505, 0.95], T5: [0, 336, 0.95], N3: [0, 295, 0.59, 0.55], N1: [0, 360, 0.51, 0.55], N2: [0, 485, 0.51, 0.55], M1: [278, 482, 0.64, 0.55], M2: [170, 462, 0.64, 0.55], M3: [176, 374, 0.59, 0.55], F1: [360, 445, 0.26, 0.55] },
-    wash: { wall: [0.05, DEEP] }, glow: [[630, 405, -3, 317, DEEP, 0.2], [555, 350, 0, 44, DEEP, 0.156]],
-    tubes: [[[5.4, 2.6, 0], [5.4, 5.2, 0], '#ff5a1e', 2.4], [[4.8, 7.5, 0], [5, 7.5, 0], DEEP, 2], [[3.4, 7.6, 0], [3.6, 7.6, 0], DEEP, 2]],
+    heads: { T1: [765, 540, 0.9, 0.7], T2: [0, 154, 0.97], T3: [408, 498, 0.95], T4: [730, 505, 0.85, 0.6], T5: [0, 336, 0.95], N3: [0, 295, 0.59, 0.55], N1: [0, 360, 0.51, 0.55], N2: [0, 485, 0.51, 0.55], M1: [278, 482, 0.64, 0.55], M2: [170, 462, 0.64, 0.55], M3: [176, 374, 0.59, 0.55], F1: [360, 445, 0.26, 0.55] },
+    wash: { wall: [0.05, DEEP] }, glow: [[630, 405, -3, 317, DEEP, 0.34], [555, 350, 0, 44, DEEP, 0.156]],
+    tubes: [[[5.4, 2.15, 0], [5.4, 4.75, 0], '#ff5a1e', 2.4], [[4.8, 7.05, 0], [5, 7.05, 0], DEEP, 2], [[3.4, 7.15, 0], [3.6, 7.15, 0], DEEP, 2]],
   },
   /** Pillars and crossed swords, the row at rest. */
   pillars: {
     people: [DEEP, 110, DEEP, 1], view: { ...far, cx: 623 }, color: WHITE, row: all(12, () => null),
     heads: { T1: [482, 248, 0.6], T4: [546, 468, 0.85], T5: [842, 468, 0.95], T6: [380, 468, 0.7], T7: [760, 468, 0.85], T8: [620, 468, 0.8], T9: [532, 468, 0.8], N3: [155, 455, 0.3, 0.55], M1: [315, 478, 0.68, 0.55], M2: [194, 468, 0.68, 0.55], M3: [174, 382, 0.59, 0.55], F1: [342, 455, 0.51, 0.55], F2: [392, 470, 0.59, 0.55], F3: [456, 470, 0.59, 0.55] },
-    wash: { wall: [0.05, DEEP] }, glow: [[498, 268, 14, 70, '#ff8a20', 0.5], [508, 280, 11, 192, '#ff3208', 0.485], [623, 350, -2, 600, DEEP, 0.068]], tubes: [...along(12, 24, '#ff9a4a', 2, 8.3), ...EXITS],
+    wash: { wall: [0.05, DEEP] }, glow: [[498, 268, 14, 70, '#ff8a20', 0.5], [508, 280, 11, 192, '#ff3208', 0.825], [623, 350, -2, 600, DEEP, 0.116]], tubes: [...along(12, 24, '#ff9a4a', 2, 7.85), ...EXITS],
   },
   /** Open V, all white, straight past everybody. */
   open: {
     wide: 1.9, people: [DEEP, 110, DEEP, 1], view: far, color: WHITE, row: [null, [0, 116, 0.7], [0, 76, 0.85], [0, 32, 0.92], [25, 0, 0.97], [95, 0, 0.97], [166, 0, 0.97], [242, 0, 0.95], [318, 0, 0.85], [395, 0, 0.72], [462, 0, 0.6], null],
     heads: { T1: [445, 232, 0.4], T3: [0, 265, 0.95], T4: [455, 488, 0.95], T5: [205, 378, 0.9], T6: [712, 488, 0.9], T7: [555, 385, 0.35], N3: [130, 495, 0.55, 0.55], N1: [36, 405, 0.51, 0.55], N2: [0, 400, 0.47, 0.55], M1: [252, 488, 0.59, 0.55], M2: [170, 408, 0.55, 0.55], M3: [175, 358, 0.59, 0.55], F1: [346, 392, 0.34, 0.55] },
-    wash: { wall: [0.05, DEEP] }, glow: [[516, 262, 13, 70, '#ff8a20', 0.5], [518, 265, 13, 167, '#ff3a0a', 0.485], [634, 355, -2, 534, DEEP, 0.073]], tubes: [...along(12, 21, '#ffb060', 2.2), ...EXITS],
+    wash: { wall: [0.05, DEEP] }, glow: [[516, 262, 13, 70, '#ff8a20', 0.5], [518, 265, 13, 167, '#ff3a0a', 0.825], [634, 355, -2, 534, DEEP, 0.124]], tubes: [...along(12, 21, '#ffb060', 2.2), ...EXITS],
   },
   /** The same row crossed: the left lamps go right. */
   burst: {
     wide: 1.9, people: [DEEP, 110, DEEP, 1], view: far, color: WHITE, row: [[737, 0, 1], [773, 0, 1], [809, 0, 1], [870, 0, 0.8], [940, 0, 0.72], [1030, 0, 0.72], [1120, 0, 0.76], [1210, 0, 0.8], [1268, 30, 0.9], [1268, 78, 1], [1268, 126, 1], [1268, 178, 1]],
     heads: { T3: [588, 286, 0.6], T4: [260, 485, 0.7], T5: [575, 495, 0.92], T6: [910, 465, 0.9], T7: [595, 480, 0.75], T8: [505, 425, 0.6], T9: [532, 490, 0.7], N3: [125, 505, 0.26, 0.55], M1: [315, 525, 0.38, 0.55], M3: [262, 364, 0.51, 0.55], F1: [475, 505, 0.64, 0.55], F2: [318, 485, 0.47, 0.55] },
-    wash: { wall: [0.05, DEEP] }, glow: [[543, 318, 6, 150, '#ff2408', 0.404], [634, 385, -2, 451, DEEP, 0.068]], fans: { top: { L: [[340, 0], [366, 0], [394, 0], [420, 0]], level: 0.16 } }, tubes: EXITS,
+    wash: { wall: [0.05, DEEP] }, glow: [[543, 318, 6, 150, '#ff2408', 0.687], [634, 385, -2, 451, DEEP, 0.116]], fans: { top: { L: [[340, 0], [366, 0], [394, 0], [420, 0]], level: 0.16 } }, tubes: EXITS,
   },
   /** Nothing but threads: three pictures of the row and four lasers beside it. */
   threads: {

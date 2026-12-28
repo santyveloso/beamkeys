@@ -167,7 +167,7 @@ export class Engine {
       uGlowA: u(new THREE.Vector3()), uGlowB: u(new THREE.Vector3()), uGlowSky: u(new THREE.Vector3(1, 0.86, 0.76)), uWall: u(null), uWallMatrix: u(new THREE.Matrix4()), uPlain: u(0), uClipY: u(-100), uReflection: u(null), uReflectMatrix: u(new THREE.Matrix4()), uWet: u(1), uShadow: u(this.shadow.depthTexture), uShadowMatrix: u([0, 1, 2, 3].map(() => new THREE.Matrix4())),
       uBounceTex: u(this.bounce.texture), uBounceMin: u(this.bounce.min), uBounceSize: u(this.bounce.size), uBounce: u(0), uBounceFade: u(0),
       uRelief: u(relief.array), uMacroTex: u(relief.macro),
-      uDepth: u(null), uHalfDepth: u(null), uCamForward: u(new THREE.Vector3()), uVolumeSize: u(new THREE.Vector2()), uInvViewProj: u(new THREE.Matrix4()), uHaze: u(0.05), uBeamFade: u(0), uThread: { value: new THREE.Vector3(1, 0.018, 0.45) }, uUseDepth: u(1), uPixel: u(0.001), uFogColor: u(new THREE.Vector3()),
+      uDepth: u(null), uHalfDepth: u(null), uCamForward: u(new THREE.Vector3()), uVolumeSize: u(new THREE.Vector2()), uInvViewProj: u(new THREE.Matrix4()), uHaze: u(0.05), uBeamFade: u(0), uThread: { value: new THREE.Vector4(1, 0.018, 0.45, 0) }, uUseDepth: u(1), uPixel: u(0.001), uFogColor: u(new THREE.Vector3()),
     };
     this.visuals = new Visuals(noise, this.shared.uTime);
     this.shared.uVisual.value = this.visuals.target.texture;
@@ -251,7 +251,7 @@ export class Engine {
     this.lastAim.fill(99);
     this.shared.uStageBox.value.set(v.rig.cx, v.rig.cz + (v.room ? 8 : 4), this.small ? 12 : 26, v.mirror.y);
     this.shared.uWet.value = v.mirror.wet;
-    this.shared.uHaze.value = v.haze; (this.shared.uThread.value as THREE.Vector3).set(1, 0.018, 0.45); this.shared.uBeamFade.value = v.rig.looks ? 0.19 : 0;
+    this.shared.uHaze.value = v.haze; (this.shared.uThread.value as THREE.Vector4).set(1, 0.018, 0.45, 0); this.shared.uBeamFade.value = v.rig.looks ? 0.19 : 0;
     const cam = this.rig.camera, far = v.far ?? 420; if (cam.far !== far) { cam.far = far; cam.updateProjectionMatrix(); }
     this.sky.scale.setScalar(far / 420); this.post.upsample.uniforms.uClear.value = v.air ? 1 : 0;
     this.post.upsample.uniforms.uFog.value = v.fog;
@@ -434,7 +434,7 @@ export class Engine {
   private updateLights({ mixer, time, dt }: FrameInput) {
     const w = this.world, F = this.field;
     let n = 0, ar = 0, ag = 0, ab = 0, fl = 0;
-    const B = this.bounce, hasBounce = !!(this.venue.bounce && this.detail.bounce), room = hasBounce ? this.venue.room : null;
+    const B = this.bounce, hasBounce = !!(this.venue.bounce && this.detail.bounce), room = hasBounce || mixer.rig.looks ? this.venue.room : null;
     const isCellar = this.venue.id === 'cellar';
     const [btr, btg, btb] = bounceTint(this.venue);
     B.begin();
@@ -445,7 +445,7 @@ export class Engine {
       const x = w.lensPos[o], y = w.lensPos[o + 1], z = w.lensPos[o + 2], dx = w.lensDir[o], dy = w.lensDir[o + 1], dz = w.lensDir[o + 2];
       if (l.kind === 'laser' || l.group === mixer.rig.looks?.row) continue;
       if (fl < this.flares.capacity) {
-        const wide = l.kind === 'strobe' || l.kind === 'blinder', gain = p * (wide ? 7 : l.kind === 'wash' ? 3 : 5.5);
+        const wide = l.kind === 'strobe' || l.kind === 'blinder', gain = p * (wide ? 7 : l.kind === 'wash' ? 3 : 5.5) * (mixer.rig.looks && !wide ? 0.4 : 1);
         const f4 = fl * 4, f3 = fl * 3;
         fa.iPos[f4] = x; fa.iPos[f4 + 1] = y; fa.iPos[f4 + 2] = z; fa.iPos[f4 + 3] = wide ? 1.15 : l.kind === 'wash' ? 0.55 : 0.6;
         fa.iDir[f4] = dx; fa.iDir[f4 + 1] = dy; fa.iDir[f4 + 2] = dz; fa.iDir[f4 + 3] = wide ? 1.2 : l.kind === 'wash' ? 3 : 10;
@@ -636,7 +636,7 @@ export class Engine {
     this.landed = landed;
     let wide = 0;
     for (const [name, look] of Object.entries(looks.set)) wide += (mixer.looks.share.get(name) ?? 0) * (look.wide ?? 1);
-    (this.shared.uThread.value as THREE.Vector3).set(wide || 1, 0.03, 0.12);
+    (this.shared.uThread.value as THREE.Vector4).set((wide || 1) * 0.8, 0.045, 0.12, 0.07);
     for (const [name, look] of Object.entries(looks.set)) {
       const k = (mixer.looks.share.get(name) ?? 0) * gate * intensity;
       if (k < 0.004) continue;

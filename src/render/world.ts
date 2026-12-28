@@ -585,7 +585,7 @@ export class World {
     }
     if (feet.length) this.apart(baseGeo, feet, this.lit);
     for (const [kind, make] of [['strobe', M.strobe], ['blinder', M.blinder], ['laser', M.laserBox]] as const) {
-      const list = mixer.items.map((it, light) => ({ it, light })).filter(({ it }) => it.kind === kind);
+      const list = mixer.items.map((it, light) => ({ it, light })).filter(({ it }) => it.kind === kind && !(kind === 'laser' && it.content === 'mirror'));
       if (!list.length) continue;
       const mesh = this.instanced(shape(kind, make), list.length, this.glowing);
       this.dynamic.push(mesh);
