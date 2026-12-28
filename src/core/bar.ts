@@ -58,6 +58,8 @@ const OPENS = ['breathe', 'fan'];
 export class BarDrive {
   /** 0 is the pyramid, 1 the sunburst. */
   t = 0;
+  /** Lets `Bar.loop` run. Off while somebody is at the desk. */
+  auto = true;
   /** Share of white over its own colour, 0..1. */
   white = 0;
   /** The part of it that flashes; the flash limiter has to know. */
@@ -80,7 +82,7 @@ export class BarDrive {
     // Changing to saturated red and back counts as a flash of its own, whatever keys cause it.
     this.time += q.dt;
     if (q.safeStrobe) flash = this.governor.limit(flash, this.time);
-    const want = q.voices.length || !b.loop ? Number(open) : 0.5 - 0.5 * Math.cos((TAU * q.beat) / b.loop), step = q.dt / (quick ? SNAP : MORPH);
+    const want = !b.loop || !this.auto || q.voices.some((v) => v.source !== 'opening') ? Number(open) : 0.5 - 0.5 * Math.cos((TAU * q.beat) / b.loop), step = q.dt / (quick ? SNAP : MORPH);
     this.p += clamp(want - this.p, -step, step);
     this.t = smooth(0, 1, this.p);
     this.flash = flash;
